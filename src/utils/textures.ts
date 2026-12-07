@@ -1,0 +1,792 @@
+import * as THREE from 'three';
+import { Lang } from '../i18n/translations';
+import { VehicleState } from '../store/useStationStore';
+import { buildPbrMapsFromSource, PbrTextureSet } from './pbrMaps';
+
+function setupTexture(canvas: HTMLCanvasElement, repeatX = 1, repeatY = 1): THREE.CanvasTexture {
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  if (repeatX !== 1 || repeatY !== 1) {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+  }
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function drawRoundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+function drawLeaf(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, fill = '#22c55e') {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.28);
+  const grad = ctx.createLinearGradient(-size * 0.5, -size * 0.6, size * 0.5, size * 0.6);
+  grad.addColorStop(0, '#4ade80');
+  grad.addColorStop(1, fill);
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.moveTo(0, -size * 0.72);
+  ctx.bezierCurveTo(size * 0.55, -size * 0.3, size * 0.55, size * 0.45, 0, size * 0.65);
+  ctx.bezierCurveTo(-size * 0.55, size * 0.45, -size * 0.55, -size * 0.3, 0, -size * 0.72);
+  ctx.fill();
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+  ctx.lineWidth = Math.max(1.5, size * 0.055);
+  ctx.beginPath();
+  ctx.moveTo(0, size * 0.68);
+  ctx.quadraticCurveTo(size * 0.05, 0, 0, -size * 0.45);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawPadlock(ctx: CanvasRenderingContext2D, cx: number, cy: number, size: number, color = '#ffffff') {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = Math.max(2, size * 0.14);
+  ctx.beginPath();
+  ctx.arc(0, -size * 0.18, size * 0.28, Math.PI, 0, false);
+  ctx.stroke();
+
+  drawRoundedRect(ctx, -size * 0.42, -size * 0.12, size * 0.84, size * 0.66, size * 0.12);
+  ctx.fill();
+
+  ctx.fillStyle = '#111827';
+  ctx.beginPath();
+  ctx.arc(0, size * 0.14, size * 0.1, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillRect(-size * 0.045, size * 0.14, size * 0.09, size * 0.22);
+  ctx.restore();
+}
+
+export function createSolarPanelTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#091a3a';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const cols = 6;
+  const rows = 10;
+  const pad = 10;
+  const cellW = (512 - pad * 2) / cols;
+  const cellH = (512 - pad * 2) / rows;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = pad + c * cellW;
+      const y = pad + r * cellH;
+      const shade = ((r * 7 + c * 13) % 5) * 3;
+      ctx.fillStyle = `rgb(${12 + shade}, ${38 + shade}, ${96 + shade * 2})`;
+      ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
+
+      // Silver busbars (3 vertical per cell)
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.55)';
+      for (let b = 1; b <= 3; b++) {
+        ctx.fillRect(x + (cellW * b) / 4 - 0.6, y + 2, 1.2, cellH - 4);
+      }
+
+      // Fine horizontal fingers
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+      for (let f = 1; f < 6; f++) {
+        ctx.fillRect(x + 2, y + (cellH * f) / 6, cellW - 4, 0.7);
+      }
+    }
+  }
+
+  // White diamond intersections between cells (classic monocrystalline look)
+  ctx.fillStyle = '#dbeafe';
+  for (let r = 1; r < rows; r++) {
+    for (let c = 1; c < cols; c++) {
+      const ix = pad + c * cellW;
+      const iy = pad + r * cellH;
+      ctx.beginPath();
+      ctx.moveTo(ix, iy - 4.5);
+      ctx.lineTo(ix + 4.5, iy);
+      ctx.lineTo(ix, iy + 4.5);
+      ctx.lineTo(ix - 4.5, iy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // Grid gaps
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(pad, pad, 512 - pad * 2, 512 - pad * 2);
+
+  return setupTexture(canvas);
+}
+
+export function createSolarPanelPbrSet(): PbrTextureSet {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#091a3a';
+  ctx.fillRect(0, 0, 512, 512);
+
+  const cols = 6;
+  const rows = 10;
+  const pad = 10;
+  const cellW = (512 - pad * 2) / cols;
+  const cellH = (512 - pad * 2) / rows;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const x = pad + c * cellW;
+      const y = pad + r * cellH;
+      const shade = ((r * 7 + c * 13) % 5) * 3;
+      ctx.fillStyle = `rgb(${12 + shade}, ${38 + shade}, ${96 + shade * 2})`;
+      ctx.fillRect(x + 2, y + 2, cellW - 4, cellH - 4);
+
+      ctx.fillStyle = 'rgba(203, 213, 225, 0.58)';
+      for (let b = 1; b <= 3; b++) {
+        ctx.fillRect(x + (cellW * b) / 4 - 0.6, y + 2, 1.2, cellH - 4);
+      }
+
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+      for (let f = 1; f < 6; f++) {
+        ctx.fillRect(x + 2, y + (cellH * f) / 6, cellW - 4, 0.7);
+      }
+    }
+  }
+
+  ctx.fillStyle = '#dbeafe';
+  for (let r = 1; r < rows; r++) {
+    for (let c = 1; c < cols; c++) {
+      const ix = pad + c * cellW;
+      const iy = pad + r * cellH;
+      ctx.beginPath();
+      ctx.moveTo(ix, iy - 4.5);
+      ctx.lineTo(ix + 4.5, iy);
+      ctx.lineTo(ix, iy + 4.5);
+      ctx.lineTo(ix - 4.5, iy);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(pad, pad, 512 - pad * 2, 512 - pad * 2);
+
+  return buildPbrMapsFromSource(canvas, {
+    strength: 2.0,
+    invertRoughness: true,
+    roughnessMin: 0.1,
+    roughnessMax: 0.34,
+    maxSize: 512,
+  });
+}
+
+export function createAsphaltTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, 512);
+  grad.addColorStop(0, '#272c33');
+  grad.addColorStop(0.5, '#333942');
+  grad.addColorStop(1, '#252930');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  // Subtle asphalt aggregate noise
+  for (let i = 0; i < 14000; i++) {
+    const x = (i * 97) % 1024;
+    const y = ((i * 53 + (i % 19) * 11) % 512);
+    const v = 35 + (i % 28);
+    ctx.fillStyle = `rgba(${v},${v + 2},${v + 5},0.35)`;
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Crisp white lane markings matching the reference photos
+  ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';
+  // Horizontal dashed lines across bays
+  const dashes = [90, 240, 390, 620, 770, 910];
+  for (const dx of dashes) {
+    ctx.fillRect(dx, 355, 70, 12);
+  }
+  // Vertical center divider dash
+  ctx.fillRect(506, 225, 12, 65);
+  ctx.fillRect(506, 405, 12, 55);
+
+  return setupTexture(canvas);
+}
+
+export function createPlinthFrontTexture(lang: Lang): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  const bg = ctx.createLinearGradient(0, 0, 0, 256);
+  bg.addColorStop(0, '#f1f5f9');
+  bg.addColorStop(1, '#dce3ec');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 2048, 256);
+
+  // Top & bottom thin border lines
+  ctx.fillStyle = '#1e293b';
+  ctx.fillRect(0, 0, 2048, 8);
+  ctx.fillStyle = '#10b981';
+  ctx.fillRect(0, 244, 2048, 12);
+
+  // Left & right city skyline silhouettes in emerald green matching reference photo #2
+  const drawSkyline = (startX: number, dir: 1 | -1) => {
+    const heights = [62, 110, 78, 138, 92, 122, 70, 102, 58, 88, 65];
+    ctx.fillStyle = '#16a34a';
+    heights.forEach((h, idx) => {
+      const w = 36;
+      const x = dir === 1 ? startX + idx * 40 : startX - (idx + 1) * 40;
+      ctx.fillRect(x, 244 - h, w - 4, h);
+      // Tiny window dots
+      ctx.fillStyle = '#dcfce7';
+      for (let wy = 244 - h + 12; wy < 230; wy += 18) {
+        ctx.fillRect(x + 7, wy, 6, 7);
+        ctx.fillRect(x + 18, wy, 6, 7);
+      }
+      ctx.fillStyle = '#16a34a';
+    });
+  };
+  drawSkyline(20, 1);
+  drawSkyline(2028, -1);
+
+  // Leaf icons flanking the center text
+  drawLeaf(ctx, 560, 128, 72, '#16a34a');
+  drawLeaf(ctx, 1490, 128, 72, '#16a34a');
+
+  // Main title ECOCHARGE
+  ctx.fillStyle = '#1e293b';
+  ctx.font = 'bold 88px Inter, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('ECOCHARGE', 1024, 96);
+
+  // Subtitle
+  ctx.fillStyle = '#334155';
+  ctx.font = '600 38px Inter, Arial, sans-serif';
+  const sub =
+    lang === 'fr'
+      ? 'Une solution intelligente pour une mobilité durable'
+      : 'A smart solution for sustainable mobility';
+  ctx.fillText(sub, 1024, 178);
+
+  return setupTexture(canvas);
+}
+
+export function createCanopyHeaderTextures(lang: Lang): {
+  map: THREE.CanvasTexture;
+  emissiveMap: THREE.CanvasTexture;
+} {
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = 2048;
+  colorCanvas.height = 256;
+  const ctx = colorCanvas.getContext('2d')!;
+
+  const emCanvas = document.createElement('canvas');
+  emCanvas.width = 2048;
+  emCanvas.height = 256;
+  const ectx = emCanvas.getContext('2d')!;
+
+  // Dark metallic fascia
+  ctx.fillStyle = '#11161c';
+  ctx.fillRect(0, 0, 2048, 256);
+  ectx.fillStyle = '#000000';
+  ectx.fillRect(0, 0, 2048, 256);
+
+  // Subtle green bottom trim line
+  ctx.fillStyle = '#10b981';
+  ctx.fillRect(24, 240, 2000, 10);
+  ectx.fillStyle = '#10b981';
+  ectx.fillRect(24, 240, 2000, 10);
+
+  // Leaf logo on left
+  drawLeaf(ctx, 150, 126, 95, '#22c55e');
+  drawLeaf(ectx, 150, 126, 95, '#22c55e');
+
+  // ECO (green) + CHARGE (white)
+  const drawTitle = (c: CanvasRenderingContext2D) => {
+    c.font = 'bold 122px Space Grotesk, Inter, Arial, sans-serif';
+    c.textBaseline = 'middle';
+    c.textAlign = 'left';
+    c.fillStyle = '#22c55e';
+    c.fillText('ECO', 245, 132);
+    const ecoW = c.measureText('ECO').width;
+    c.fillStyle = '#ffffff';
+    c.fillText('CHARGE', 245 + ecoW + 4, 132);
+  };
+  drawTitle(ctx);
+  drawTitle(ectx);
+
+  // Right tagline
+  const tagline = lang === 'fr' ? 'Recharge • Sécurisé • Durable' : 'Smart Solar Mobility Hub';
+  ctx.font = '600 44px Inter, Arial, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText(tagline, 1965, 132);
+
+  ectx.font = '600 44px Inter, Arial, sans-serif';
+  ectx.textAlign = 'right';
+  ectx.textBaseline = 'middle';
+  ectx.fillStyle = '#94a3b8';
+  ectx.fillText(tagline, 1965, 132);
+
+  return {
+    map: setupTexture(colorCanvas),
+    emissiveMap: setupTexture(emCanvas),
+  };
+}
+
+export function createBaySignTexture(type: 'bike' | 'scooter', lang: Lang): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 176;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#181e24';
+  ctx.fillRect(0, 0, 512, 176);
+
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 6;
+  drawRoundedRect(ctx, 6, 6, 500, 164, 20);
+  ctx.stroke();
+
+  drawPadlock(ctx, 84, 88, 66, '#f8fafc');
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = 'bold 42px Inter, Arial, sans-serif';
+
+  if (type === 'bike') {
+    const l1 = lang === 'fr' ? 'Vélo' : 'Secured';
+    const l2 = lang === 'fr' ? 'Sécurisé' : 'E-Bike';
+    ctx.fillText(l1, 154, 64);
+    ctx.fillText(l2, 154, 118);
+  } else {
+    const l1 = lang === 'fr' ? 'Trottinette' : 'Secured';
+    const l2 = lang === 'fr' ? 'Sécurisée' : 'E-Scooter';
+    ctx.fillText(l1, 154, 64);
+    ctx.fillText(l2, 154, 118);
+  }
+
+  return setupTexture(canvas);
+}
+
+export function createPowerBankHeaderTexture(lang: Lang): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#161b22';
+  ctx.fillRect(0, 0, 512, 192);
+
+  // Glowing green battery outline with lightning bolt
+  ctx.strokeStyle = '#22c55e';
+  ctx.lineWidth = 7;
+  drawRoundedRect(ctx, 42, 46, 64, 108, 12);
+  ctx.stroke();
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(62, 32, 24, 14);
+
+  // Lightning bolt
+  ctx.fillStyle = '#86efac';
+  ctx.beginPath();
+  ctx.moveTo(80, 68);
+  ctx.lineTo(58, 102);
+  ctx.lineTo(74, 102);
+  ctx.lineTo(66, 134);
+  ctx.lineTo(92, 96);
+  ctx.lineTo(75, 96);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 46px Inter, Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('Power Bank', 135, 78);
+
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '500 32px Inter, Arial, sans-serif';
+  ctx.fillText(lang === 'fr' ? '(À emporter)' : '(To Go)', 135, 132);
+
+  return setupTexture(canvas);
+}
+
+export function createEcoTotemTexture(lang: Lang): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 1024;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#12181d';
+  ctx.fillRect(0, 0, 512, 1024);
+
+  // Outer emerald neon border
+  ctx.strokeStyle = '#22c55e';
+  ctx.lineWidth = 10;
+  drawRoundedRect(ctx, 18, 18, 476, 988, 36);
+  ctx.stroke();
+
+  // 1. Sun Icon + Énergie Solaire
+  ctx.save();
+  ctx.translate(256, 150);
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.arc(0, 0, 34, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 8;
+  for (let i = 0; i < 8; i++) {
+    const a = (i * Math.PI) / 4;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 46, Math.sin(a) * 46);
+    ctx.lineTo(Math.cos(a) * 66, Math.sin(a) * 66);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 40px Inter, Arial, sans-serif';
+  ctx.fillText(lang === 'fr' ? 'Énergie' : 'Solar', 256, 255);
+  ctx.fillText(lang === 'fr' ? 'Solaire' : 'Energy', 256, 305);
+
+  // 2. Battery Icon + Stockage Intelligent
+  ctx.save();
+  ctx.translate(256, 455);
+  ctx.strokeStyle = '#22c55e';
+  ctx.lineWidth = 8;
+  drawRoundedRect(ctx, -34, -52, 68, 104, 12);
+  ctx.stroke();
+  ctx.fillStyle = '#22c55e';
+  ctx.fillRect(-14, -66, 28, 14);
+  ctx.fillRect(-20, 14, 40, 24);
+  ctx.fillRect(-20, -18, 40, 24);
+  ctx.fillStyle = '#86efac';
+  ctx.fillRect(-20, -40, 40, 14);
+  ctx.restore();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 40px Inter, Arial, sans-serif';
+  ctx.fillText(lang === 'fr' ? 'Stockage' : 'Smart', 256, 560);
+  ctx.fillText(lang === 'fr' ? 'Intelligent' : 'Storage', 256, 610);
+
+  // 3. Eco Globe + Leaf + Pour une ville verte
+  ctx.save();
+  ctx.translate(256, 760);
+  ctx.strokeStyle = '#22c55e';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.arc(0, 12, 42, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(0, 12, 20, 42, 0, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-42, 12);
+  ctx.lineTo(42, 12);
+  ctx.stroke();
+  drawLeaf(ctx, 18, -28, 48, '#22c55e');
+  ctx.restore();
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 38px Inter, Arial, sans-serif';
+  ctx.fillText(lang === 'fr' ? 'Pour une' : 'For a', 256, 868);
+  ctx.fillText(lang === 'fr' ? 'ville verte' : 'Green City', 256, 918);
+
+  return setupTexture(canvas);
+}
+
+export function createGrassTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#365e24';
+  ctx.fillRect(0, 0, 256, 256);
+
+  const greens = ['#4d7c0f', '#65a30d', '#3f6212', '#84cc16', '#2e4e1c'];
+  for (let i = 0; i < 3600; i++) {
+    const x = (i * 73) % 256;
+    const y = (i * 131 + (i % 7) * 5) % 256;
+    ctx.fillStyle = greens[i % greens.length];
+    ctx.fillRect(x, y, 2, 4);
+  }
+  return setupTexture(canvas, 2, 2);
+}
+
+export function createPcbTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#064e3b';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Copper traces
+  ctx.strokeStyle = '#34d399';
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 24; i++) {
+    const y = 24 + i * 20;
+    ctx.beginPath();
+    ctx.moveTo(20, y);
+    ctx.lineTo(140 + (i % 5) * 35, y);
+    ctx.lineTo(180 + (i % 5) * 35, y + 18);
+    ctx.lineTo(480, y + 18);
+    ctx.stroke();
+  }
+  // Solder pads
+  ctx.fillStyle = '#fbbf24';
+  for (let r = 0; r < 8; r++) {
+    for (let c = 0; c < 8; c++) {
+      ctx.beginPath();
+      ctx.arc(52 + c * 58, 52 + r * 58, 5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  return setupTexture(canvas);
+}
+
+export interface KioskDrawParams {
+  lang: Lang;
+  solarWatts: number;
+  batterySoc: number;
+  bike: VehicleState;
+  scooter: VehicleState;
+  powerOutage: boolean;
+  tamperAlarm: boolean;
+}
+
+export function drawKioskScreen(canvas: HTMLCanvasElement, params: KioskDrawParams) {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width;
+  const h = canvas.height;
+
+  // Deep slate-black OLED screen background
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#070b0f');
+  bg.addColorStop(1, '#0d141b');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Header leaf + ECOCHARGE + Welcome
+  drawLeaf(ctx, w / 2, 74, 64, '#22c55e');
+
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 48px Space Grotesk, Inter, Arial, sans-serif';
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillText('ECOCHARGE', w / 2, 152);
+
+  ctx.font = '600 30px Inter, Arial, sans-serif';
+  ctx.fillStyle = '#86efac';
+  ctx.fillText(params.lang === 'fr' ? 'Bienvenue !' : 'Welcome!', w / 2, 198);
+
+  ctx.font = '500 20px Inter, Arial, sans-serif';
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillText(
+    params.lang === 'fr' ? 'Rechargez • Protégez • Avancez' : 'Charge • Protect • Move Forward',
+    w / 2,
+    232
+  );
+
+  // 2x2 glowing blue service tiles matching Reference Photo #2
+  const tiles = [
+    {
+      label: params.lang === 'fr' ? 'Téléphones' : 'Phones',
+      active: !params.powerOutage,
+      icon: 'phone',
+    },
+    {
+      label: params.lang === 'fr' ? 'Ordinateurs' : 'Laptops',
+      active: !params.powerOutage,
+      icon: 'laptop',
+    },
+    {
+      label: params.lang === 'fr' ? 'Vélos' : 'E-Bikes',
+      active: params.bike.stage === 'charging',
+      icon: 'bike',
+    },
+    {
+      label: params.lang === 'fr' ? 'Trottinettes' : 'Scooters',
+      active: params.scooter.stage === 'charging',
+      icon: 'scooter',
+    },
+  ];
+
+  const tileW = 200;
+  const tileH = 136;
+  const startX = 44;
+  const startY = 266;
+  const gapX = 24;
+  const gapY = 22;
+
+  tiles.forEach((t, idx) => {
+    const col = idx % 2;
+    const row = Math.floor(idx / 2);
+    const tx = startX + col * (tileW + gapX);
+    const ty = startY + row * (tileH + gapY);
+
+    ctx.fillStyle = t.active ? 'rgba(14, 165, 233, 0.14)' : 'rgba(15, 23, 42, 0.7)';
+    drawRoundedRect(ctx, tx, ty, tileW, tileH, 16);
+    ctx.fill();
+
+    ctx.strokeStyle = t.active ? '#38bdf8' : '#334155';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Draw clean crisp vector icon inside tile
+    const cx = tx + tileW / 2;
+    const cy = ty + 54;
+    ctx.strokeStyle = t.active ? '#7dd3fc' : '#64748b';
+    ctx.fillStyle = t.active ? '#7dd3fc' : '#64748b';
+    ctx.lineWidth = 3.5;
+
+    if (t.icon === 'phone') {
+      drawRoundedRect(ctx, cx - 18, cy - 28, 36, 56, 6);
+      ctx.stroke();
+      ctx.fillRect(cx - 5, cy + 19, 10, 4);
+    } else if (t.icon === 'laptop') {
+      drawRoundedRect(ctx, cx - 28, cy - 22, 56, 36, 4);
+      ctx.stroke();
+      ctx.fillRect(cx - 34, cy + 16, 68, 6);
+    } else if (t.icon === 'bike') {
+      ctx.beginPath();
+      ctx.arc(cx - 22, cy + 12, 14, 0, Math.PI * 2);
+      ctx.arc(cx + 22, cy + 12, 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 22, cy + 12);
+      ctx.lineTo(cx - 4, cy - 12);
+      ctx.lineTo(cx + 16, cy - 12);
+      ctx.lineTo(cx + 22, cy + 12);
+      ctx.moveTo(cx - 4, cy - 12);
+      ctx.lineTo(cx + 2, cy + 12);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(cx - 20, cy + 16, 10, 0, Math.PI * 2);
+      ctx.arc(cx + 20, cy + 16, 10, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx - 20, cy + 10);
+      ctx.lineTo(cx + 14, cy + 10);
+      ctx.lineTo(cx + 20, cy - 22);
+      ctx.lineTo(cx + 8, cy - 22);
+      ctx.stroke();
+    }
+
+    ctx.font = '600 22px Inter, Arial, sans-serif';
+    ctx.fillStyle = '#e2e8f0';
+    ctx.textAlign = 'center';
+    ctx.fillText(t.label, cx, ty + 112);
+  });
+
+  // QR Code block (bottom-left)
+  const qrX = 56;
+  const qrY = 602;
+  const qrSize = 164;
+  ctx.fillStyle = '#ffffff';
+  drawRoundedRect(ctx, qrX, qrY, qrSize, qrSize, 10);
+  ctx.fill();
+
+  const cells = 11;
+  const cSize = (qrSize - 20) / cells;
+  ctx.fillStyle = '#0f172a';
+  for (let r = 0; r < cells; r++) {
+    for (let c = 0; c < cells; c++) {
+      const inTL = r < 3 && c < 3;
+      const inTR = r < 3 && c >= cells - 3;
+      const inBL = r >= cells - 3 && c < 3;
+      const pattern = (r * 5 + c * 3 + r * c) % 2 === 0;
+      if (inTL || inTR || inBL || pattern) {
+        ctx.fillRect(qrX + 10 + c * cSize, qrY + 10 + r * cSize, cSize - 1, cSize - 1);
+      }
+    }
+  }
+
+  // NFC Contactless Icon (bottom-right)
+  const nfcX = 368;
+  const nfcY = 674;
+  ctx.strokeStyle = params.bike.authMethod === 'nfc' || params.scooter.authMethod === 'nfc' ? '#22c55e' : '#f8fafc';
+  ctx.lineWidth = 6;
+  for (let i = 1; i <= 4; i++) {
+    ctx.beginPath();
+    ctx.arc(nfcX - 30, nfcY, i * 16, -0.75, 0.75);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = 'bold 28px Inter, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('NFC', nfcX, 756);
+
+  // Dynamic Live Telemetry / Alert Footer Strip
+  const footY = 790;
+  if (params.tamperAlarm) {
+    ctx.fillStyle = '#991b1b';
+    drawRoundedRect(ctx, 28, footY, w - 56, 86, 12);
+    ctx.fill();
+    ctx.fillStyle = '#fecaca';
+    ctx.font = 'bold 24px Inter, Arial, sans-serif';
+    ctx.fillText(params.lang === 'fr' ? '⚠ ALARME ANTI-ARRACHEMENT' : '⚠ ANTI-TAMPER ALARM', w / 2, footY + 34);
+    ctx.font = '600 18px Inter, Arial, sans-serif';
+    ctx.fillText(params.lang === 'fr' ? 'Verrous maintenus fermés' : 'Locks secured', w / 2, footY + 64);
+  } else if (params.powerOutage) {
+    ctx.fillStyle = '#78350f';
+    drawRoundedRect(ctx, 28, footY, w - 56, 86, 12);
+    ctx.fill();
+    ctx.fillStyle = '#fde68a';
+    ctx.font = 'bold 22px Inter, Arial, sans-serif';
+    ctx.fillText(params.lang === 'fr' ? 'COUPURE • MODE FAIL-SECURE' : 'OUTAGE • FAIL-SECURE ACTIVE', w / 2, footY + 34);
+    ctx.font = '600 18px Inter, Arial, sans-serif';
+    ctx.fillText(params.lang === 'fr' ? 'Verrouillage mécanique actif' : 'Mechanical lock maintained', w / 2, footY + 64);
+  } else {
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
+    drawRoundedRect(ctx, 28, footY, w - 56, 86, 12);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(16, 185, 129, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = '#4ade80';
+    ctx.font = 'bold 22px JetBrains Mono, monospace';
+    ctx.fillText(`PV ${params.solarWatts}W  •  LiFePO4 ${params.batterySoc.toFixed(0)}%`, w / 2, footY + 34);
+    ctx.fillStyle = '#cbd5e1';
+    ctx.font = '600 18px Inter, Arial, sans-serif';
+    const bikeStr = `${params.lang === 'fr' ? 'Vélo' : 'Bike'}: ${Math.round(params.bike.batteryPct)}%`;
+    const scootStr = `${params.lang === 'fr' ? 'Trott' : 'Scoot'}: ${Math.round(params.scooter.batteryPct)}%`;
+    ctx.fillText(`${bikeStr}   |   ${scootStr}`, w / 2, footY + 64);
+  }
+}

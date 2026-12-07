@@ -1,0 +1,212 @@
+import React, { useMemo } from 'react';
+import { Html } from '@react-three/drei';
+import { useStationStore } from '../../store/useStationStore';
+import { createPcbTexture } from '../../utils/textures';
+
+export const InternalElectronics: React.FC = () => {
+  const { viewMode, explodeAmount, powerOutage, solarWatts, lang, bike, scooter } = useStationStore();
+  const pcbTex = useMemo(() => createPcbTexture(), []);
+
+  const showLabels = viewMode === 'xray' || explodeAmount > 0.35;
+  const activeGlow = powerOutage ? 0.05 : 2.1;
+
+  return (
+    <group position={[0, 0.3, -0.05]}>
+      {/* Internal Structural Galvanized Steel DIN Rack */}
+      <mesh position={[-0.36, 1.35, 0]}>
+        <boxGeometry args={[0.04, 2.5, 0.32]} />
+        <meshStandardMaterial color="#64748b" metalness={0.85} roughness={0.3} />
+      </mesh>
+      <mesh position={[0.36, 1.35, 0]}>
+        <boxGeometry args={[0.04, 2.5, 0.32]} />
+        <meshStandardMaterial color="#64748b" metalness={0.85} roughness={0.3} />
+      </mesh>
+      <mesh position={[0, 1.35, -0.14]}>
+        <boxGeometry args={[0.74, 2.5, 0.03]} />
+        <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.4} />
+      </mesh>
+
+      {/* 1. MPPT SOLAR CHARGE CONTROLLER (Top Section) */}
+      <group position={[0, 2.22, 0.02]}>
+        <mesh castShadow>
+          <boxGeometry args={[0.56, 0.36, 0.18]} />
+          <meshStandardMaterial color="#0f172a" metalness={0.65} roughness={0.35} />
+        </mesh>
+        {/* Finned blue/silver aluminum heatsink */}
+        {[-0.22, -0.14, -0.06, 0.02, 0.1, 0.18].map((fx, i) => (
+          <mesh key={i} position={[fx, 0, -0.1]}>
+            <boxGeometry args={[0.03, 0.34, 0.04]} />
+            <meshStandardMaterial color="#38bdf8" metalness={0.8} roughness={0.25} />
+          </mesh>
+        ))}
+        {/* Live mini LCD screen */}
+        <mesh position={[-0.1, 0.04, 0.095]}>
+          <planeGeometry args={[0.2, 0.11]} />
+          <meshStandardMaterial
+            color="#0ea5e9"
+            emissive="#0284c7"
+            emissiveIntensity={powerOutage || solarWatts === 0 ? 0.1 : 1.5}
+            toneMapped={false}
+          />
+        </mesh>
+        {/* PV Status LED */}
+        <mesh position={[0.16, 0.06, 0.095]}>
+          <sphereGeometry args={[0.022, 12, 12]} />
+          <meshStandardMaterial
+            color="#22c55e"
+            emissive="#22c55e"
+            emissiveIntensity={solarWatts > 0 && !powerOutage ? activeGlow : 0.1}
+            toneMapped={false}
+          />
+        </mesh>
+        {showLabels && (
+          <Html position={[0.42, 0.05, 0]} center distanceFactor={6}>
+            <div className="px-2 py-0.5 rounded bg-slate-950/90 border border-sky-400/50 text-[10px] font-mono text-sky-300 whitespace-nowrap shadow-lg">
+              MPPT 48V/40A ({solarWatts}W)
+            </div>
+          </Html>
+        )}
+      </group>
+
+      {/* 2. MICROCONTROLLER / PLC LOGIC BOARD + RFID/NFC + FAIL-SECURE RELAYS (Upper-Mid) */}
+      <group position={[0, 1.66, 0.04]}>
+        {/* PCB board */}
+        <mesh>
+          <boxGeometry args={[0.6, 0.44, 0.03]} />
+          <meshStandardMaterial map={pcbTex} roughness={0.45} metalness={0.2} />
+        </mesh>
+        {/* Main ARM/PLC MCU IC */}
+        <mesh position={[-0.12, 0.06, 0.03]}>
+          <boxGeometry args={[0.14, 0.14, 0.03]} />
+          <meshStandardMaterial color="#111827" roughness={0.4} metalness={0.3} />
+        </mesh>
+        {/* RFID/NFC RF Module */}
+        <mesh position={[0.16, 0.08, 0.03]}>
+          <boxGeometry args={[0.16, 0.12, 0.03]} />
+          <meshStandardMaterial color="#1e3a8a" roughness={0.35} metalness={0.5} />
+        </mesh>
+        {/* 2 Fail-Secure Solenoid Relays (Copper Coil + Blue Housing) */}
+        <mesh position={[-0.16, -0.13, 0.045]}>
+          <boxGeometry args={[0.11, 0.09, 0.06]} />
+          <meshStandardMaterial color="#0284c7" roughness={0.35} />
+        </mesh>
+        <mesh position={[-0.02, -0.13, 0.045]}>
+          <boxGeometry args={[0.11, 0.09, 0.06]} />
+          <meshStandardMaterial color="#0284c7" roughness={0.35} />
+        </mesh>
+        {/* DIN-Rail Circuit Breakers */}
+        {[0.12, 0.2, 0.28].map((bx, idx) => (
+          <group key={idx} position={[bx, -0.12, 0.05]}>
+            <mesh>
+              <boxGeometry args={[0.065, 0.13, 0.07]} />
+              <meshStandardMaterial color="#e2e8f0" roughness={0.4} />
+            </mesh>
+            <mesh position={[0, 0.01, 0.04]}>
+              <boxGeometry args={[0.035, 0.025, 0.025]} />
+              <meshStandardMaterial color={powerOutage ? '#ef4444' : '#10b981'} />
+            </mesh>
+          </group>
+        ))}
+        {showLabels && (
+          <Html position={[-0.45, 0.04, 0.06]} center distanceFactor={6}>
+            <div className="px-2 py-0.5 rounded bg-slate-950/90 border border-emerald-400/50 text-[10px] font-mono text-emerald-300 whitespace-nowrap shadow-lg">
+              {lang === 'fr' ? 'Automate PLC + NFC + Relais Fail-Secure' : 'PLC Logic + NFC + Fail-Secure Relays'}
+            </div>
+          </Html>
+        )}
+      </group>
+
+      {/* 3. DC-TO-AC 220V PURE SINE WAVE INVERTER & DC-DC CONVERTERS (Mid-Lower) */}
+      <group position={[0, 1.06, 0.02]}>
+        {/* 220V Inverter */}
+        <mesh position={[-0.15, 0, 0]} castShadow>
+          <boxGeometry args={[0.34, 0.42, 0.22]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.78} roughness={0.3} />
+        </mesh>
+        {/* Cooling fan grille */}
+        <mesh position={[-0.15, 0.05, 0.115]} rotation={[Math.PI / 2, 0, 0]}>
+          <cylinderGeometry args={[0.09, 0.09, 0.015, 20]} />
+          <meshStandardMaterial color="#0f172a" metalness={0.8} roughness={0.3} />
+        </mesh>
+        <mesh position={[-0.15, -0.13, 0.115]}>
+          <sphereGeometry args={[0.018, 10, 10]} />
+          <meshStandardMaterial
+            color="#22c55e"
+            emissive="#22c55e"
+            emissiveIntensity={powerOutage ? 0.05 : activeGlow}
+            toneMapped={false}
+          />
+        </mesh>
+
+        {/* DC-DC Step-Down Buck Converter (5V/12V/20V USB) */}
+        <mesh position={[0.19, 0.02, 0.01]} castShadow>
+          <boxGeometry args={[0.24, 0.34, 0.16]} />
+          <meshStandardMaterial color="#334155" metalness={0.7} roughness={0.32} />
+        </mesh>
+        {/* Copper toroid coils visible on buck module */}
+        <mesh position={[0.19, 0.08, 0.095]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.04, 0.014, 10, 20]} />
+          <meshStandardMaterial color="#d97706" metalness={0.88} roughness={0.22} />
+        </mesh>
+        <mesh position={[0.19, -0.05, 0.095]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[0.04, 0.014, 10, 20]} />
+          <meshStandardMaterial color="#d97706" metalness={0.88} roughness={0.22} />
+        </mesh>
+
+        {showLabels && (
+          <Html position={[0.45, 0, 0.06]} center distanceFactor={6}>
+            <div className="px-2 py-0.5 rounded bg-slate-950/90 border border-amber-400/50 text-[10px] font-mono text-amber-300 whitespace-nowrap shadow-lg">
+              {lang === 'fr' ? 'Onduleur 220V + Buck DC-DC USB' : '220V Inverter + DC-DC USB'}
+            </div>
+          </Html>
+        )}
+      </group>
+
+      {/* 4. LiFePO4 BATTERY STORAGE BANK (Bottom Bay) */}
+      <group position={[0, 0.4, 0.0]}>
+        {/* Modular 4-cell rack */}
+        {[-0.22, -0.075, 0.075, 0.22].map((cx, i) => (
+          <group key={i} position={[cx, 0, 0]}>
+            <mesh castShadow>
+              <boxGeometry args={[0.13, 0.56, 0.26]} />
+              <meshStandardMaterial color="#065f46" metalness={0.45} roughness={0.35} />
+            </mesh>
+            {/* Top copper busbars */}
+            <mesh position={[0, 0.29, 0]}>
+              <boxGeometry args={[0.11, 0.02, 0.16]} />
+              <meshStandardMaterial color="#f59e0b" metalness={0.9} roughness={0.2} />
+            </mesh>
+            {/* BMS LED pip */}
+            <mesh position={[0, 0.21, 0.135]}>
+              <boxGeometry args={[0.07, 0.025, 0.01]} />
+              <meshStandardMaterial
+                color="#4ade80"
+                emissive="#22c55e"
+                emissiveIntensity={powerOutage ? 0.12 : 2.0}
+                toneMapped={false}
+              />
+            </mesh>
+          </group>
+        ))}
+
+        {showLabels && (
+          <Html position={[0, -0.34, 0.18]} center distanceFactor={6}>
+            <div className="px-2 py-0.5 rounded bg-slate-950/90 border border-emerald-400/60 text-[10px] font-mono text-emerald-300 whitespace-nowrap shadow-lg">
+              LiFePO4 48V 100Ah (4.8 kWh) • {bike.stage === 'charging' || scooter.stage === 'charging' ? 'DISCHARGING/BUFFER' : 'READY'}
+            </div>
+          </Html>
+        )}
+      </group>
+
+      {/* Color-coded internal power bus wiring */}
+      <mesh position={[-0.27, 1.35, 0.09]}>
+        <cylinderGeometry args={[0.012, 0.012, 2.15, 8]} />
+        <meshStandardMaterial color="#ef4444" roughness={0.4} />
+      </mesh>
+      <mesh position={[0.27, 1.35, 0.09]}>
+        <cylinderGeometry args={[0.012, 0.012, 2.15, 8]} />
+        <meshStandardMaterial color="#0f172a" roughness={0.4} />
+      </mesh>
+    </group>
+  );
+};

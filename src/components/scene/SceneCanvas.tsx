@@ -1,0 +1,187 @@
+import React, { useEffect, useRef } from 'react';
+import * as THREE from 'three';
+import { Canvas } from '@react-three/fiber';
+import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
+import { Bloom, EffectComposer, N8AO, Vignette } from '@react-three/postprocessing';
+import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
+import gsap from 'gsap';
+import { CameraPresetId } from '../../i18n/translations';
+import { useStationStore } from '../../store/useStationStore';
+import { EcoChargeStation } from './EcoChargeStation';
+import { UrbanEnvironment } from './UrbanEnvironment';
+
+const CAMERA_PRESETS: Record<
+  CameraPresetId,
+  { pos: [number, number, number]; target: [number, number, number] }
+> = {
+  overview: { pos: [0.55, 1.55, 8.65], target: [0.45, 0.65, 0] },
+  solar: { pos: [2.2, 3.6, 5.1], target: [0, 2.35, -0.05] },
+  kiosk: { pos: [0.05, 0.95, 3.25], target: [0, 0.72, 0.2] },
+  bike: { pos: [-1.75, 1.12, 4.15], target: [-1.62, 0.15, 0.25] },
+  scooter: { pos: [1.7, 1.12, 4.15], target: [1.55, 0.15, 0.25] },
+  phone: { pos: [0.85, 0.75, 3.05], target: [0.36, 0.35, 0.62] },
+  laptop: { pos: [-1.15, 0.85, 3.2], target: [-0.46, 0.25, 0.68] },
+  powerbank: { pos: [3.0, 0.95, 3.4], target: [2.68, 0.25, 0.0] },
+  powerbankInspect: { pos: [2.88, 0.22, 2.58], target: [2.68, -0.1, 0.64] },
+  electronics: { pos: [1.35, 0.95, 3.1], target: [0, 0.48, -0.05] },
+};
+
+const CameraRig: React.FC = () => {
+  const { activePreset, setTourActive } = useStationStore();
+  const controlsRef = useRef<OrbitControlsImpl>(null);
+  const tweenRef = useRef<gsap.core.Tween | null>(null);
+
+  useEffect(() => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    const preset = CAMERA_PRESETS[activePreset];
+    const cam = controls.object;
+
+    tweenRef.current?.kill();
+
+    const startPos = cam.position.clone();
+    const endPos = new THREE.Vector3(...preset.pos);
+    const startTarget = controls.target.clone();
+    const endTarget = new THREE.Vector3(...preset.target);
+    const dist = startPos.distanceTo(endPos);
+    const arcLift = Math.min(0.6, dist * 0.085);
+    const proxy = { t: 0 };
+
+    tweenRef.current = gsap.to(proxy, {
+      t: 1,
+      duration: 1.1,
+      ease: 'power3.inOut',
+      onUpdate: () => {
+        cam.position.lerpVectors(startPos, endPos, proxy.t);
+        cam.position.y += Math.sin(proxy.t * Math.PI) * arcLift;
+        controls.target.lerpVectors(startTarget, endTarget, proxy.t);
+        controls.update();
+      },
+    });
+  }, [activePreset]);
+
+  return (
+    <OrbitControls
+      ref={controlsRef}
+      makeDefault
+      enableDamping
+      dampingFactor={0.07}
+      minDistance={1.5}
+      maxDistance={16.5}
+      maxPolarAngle={Math.PI / 2 - 0.03}
+      target={[0.45, 0.65, 0]}
+      onStart={() => {
+        tweenRef.current?.kill();
+        setTourActive(false);
+      }}
+    />
+  );
+};
+
+export const SceneCanvas: React.FC = () => {
+  const { sunIntensity, powerOutage, setSelectedHotspot } = useStationStore();
+  const sunRatio = sunIntensity / 100;
+
+  const dirIntensity = 0.45 + sunRatio * 2.15;
+  const ambientIntensity = 0.25 + sunRatio * 0.45;
+  const sunColor = sunRatio < 0.25 ? '#93c5fd' : sunRatio < 0.55 ? '#fde68a' : '#fffbeb';
+  const sunPos: [number, number, number] = [
+    -3 + sunRatio * 7,
+    4.0 + sunRatio * 4.5,
+    5.5,
+  ];
+  const fogColor = powerOutage
+    ? '#080c11'
+    : sunRatio < 0.22
+      ? '#0c1522'
+      : sunRatio < 0.55
+        ? '#3b3738'
+        : '#7391ab';
+
+  return (
+    <div className="absolute inset-0 w-full h-full">
+      <Canvas
+        shadows
+        dpr={[1, 2]}
+        camera={{ position: [0.55, 1.55, 8.65], fov: 40, near: 0.1, far: 80 }}
+        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.04 }}
+        onPointerMissed={() => setSelectedHotspot(null)}
+      >
+        <color attach="background" args={[fogColor]} />
+        <fog attach="fog" args={[fogColor, 16, 38]} />
+
+        <ambientLight intensity={ambientIntensity} color={sunRatio < 0.25 ? '#94a3b8' : '#e2e8f0'} />
+        <hemisphereLight args={['#e0f2fe', '#1f2937', 0.35 + sunRatio * 0.45]} />
+
+        <directionalLight
+          position={sunPos}
+          intensity={dirIntensity}
+          color={sunColor}
+          castShadow
+          shadow-mapSize-width={2048}
+          shadow-mapSize-height={2048}
+          shadow-camera-near={1}
+          shadow-camera-far={24}
+          shadow-camera-left={-7.5}
+          shadow-camera-right={7.5}
+          shadow-camera-top={6}
+          shadow-camera-bottom={-3.5}
+          shadow-bias={-0.0004}
+        />
+
+        <directionalLight position={[-4, 4, -5]} intensity={0.6} color="#38bdf8" />
+
+        <Environment resolution={256}>
+          <group rotation={[-Math.PI / 3, 0, 0]}>
+            <Lightformer
+              form="rect"
+              intensity={1.6 + sunRatio * 1.4}
+              position={[0, 5, -2]}
+              scale={[10, 4, 1]}
+              color="#f8fafc"
+            />
+            <Lightformer
+              form="rect"
+              intensity={0.95}
+              position={[-6, 2, 3]}
+              scale={[4, 4, 1]}
+              color="#a7f3d0"
+            />
+            <Lightformer
+              form="rect"
+              intensity={0.85}
+              position={[6, 2, 3]}
+              scale={[4, 4, 1]}
+              color="#fde68a"
+            />
+          </group>
+        </Environment>
+
+        <UrbanEnvironment />
+
+        <ContactShadows
+          position={[0, -1.195, 0]}
+          opacity={0.55}
+          scale={16}
+          blur={2.0}
+          far={4}
+          color="#000000"
+        />
+
+        <EcoChargeStation />
+        <CameraRig />
+
+        <EffectComposer multisampling={2}>
+          <N8AO aoRadius={0.45} intensity={1.55} distanceFalloff={0.8} />
+          <Bloom
+            mipmapBlur
+            luminanceThreshold={1.1}
+            luminanceSmoothing={0.22}
+            intensity={0.5}
+          />
+          <Vignette eskil={false} offset={0.24} darkness={0.34} />
+        </EffectComposer>
+      </Canvas>
+    </div>
+  );
+};
