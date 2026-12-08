@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
-import { NORMAL_MED, NORMAL_SOFT, useCachedImagePbrSet } from '../../utils/pbrMaps';
+import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
 import { HologramShield } from './CustomShaders';
 import { EBikeModel } from './EBikeModel';
@@ -11,15 +11,7 @@ import { EBikeModel } from './EBikeModel';
 export const BikeBay: React.FC = () => {
   const { lang, bike, powerOutage, tamperAlarm } = useStationStore();
   const signTex = useMemo(() => createBaySignTexture('bike', lang), [lang]);
-  const metalPbr = useCachedImagePbrSet('/textures/brushed_metal_albedo.jpg', {
-    strength: 1.5,
-    invertRoughness: true,
-    repeatX: 1,
-    repeatY: 1,
-    roughnessMin: 0.22,
-    roughnessMax: 0.48,
-    fallbackColor: '#64748b',
-  });
+  const anodizedPbr = useAnodizedBrushedMetalPbr(1, 1);
 
   const leftJawRef = useRef<THREE.Mesh>(null);
   const rightJawRef = useRef<THREE.Mesh>(null);
@@ -51,12 +43,10 @@ export const BikeBay: React.FC = () => {
       bikeGroupRef.current.position.z = nextZ;
       bikeGroupRef.current.visible = nextZ < 1.62;
 
-      // Wheel-roll coupling: angle = linear travel / tire radius (0.36m)
       const spin = dz / 0.36;
       if (frontWheelRef.current) frontWheelRef.current.rotation.x += spin;
       if (rearWheelRef.current) rearWheelRef.current.rotation.x += spin;
 
-      // Damped spring suspension dip upon reaching the dock stop
       if (chassisRef.current) {
         if (bike.isParked && Math.abs(targetZ - nextZ) < 0.06) {
           settleTimer.current = Math.min(1, settleTimer.current + dt * 2.4);
@@ -86,18 +76,33 @@ export const BikeBay: React.FC = () => {
           ? '#38bdf8'
           : '#22c55e';
 
-  const glowIntensity = powerOutage && !tamperAlarm ? 0.45 : 2.3;
+  const glowIntensity = powerOutage && !tamperAlarm ? 0.38 : 1.85;
 
   return (
     <group position={[-1.44, 0.3, 0.14]}>
-      {/* Overhead Suspended Sign */}
+      {/* Overhead Suspended Anodized Sign */}
       <group position={[0, 2.02, -0.35]}>
-        <mesh position={[0, 0.45, -0.14]}>
-          <boxGeometry args={[0.06, 0.9, 0.05]} />
-          <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
-        </mesh>
-        <RoundedBox args={[0.92, 0.34, 0.055]} radius={0.016} smoothness={3} castShadow>
-          <meshStandardMaterial color="#181e24" metalness={0.5} roughness={0.4} />
+        <RoundedBox args={[0.06, 0.9, 0.05]} radius={0.01} smoothness={2} position={[0, 0.45, -0.14]}>
+          <meshStandardMaterial
+            color="#202630"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+          />
+        </RoundedBox>
+        <RoundedBox args={[0.92, 0.34, 0.055]} radius={0.018} smoothness={3} castShadow>
+          <meshStandardMaterial
+            color="#1b212a"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+          />
         </RoundedBox>
         <mesh position={[0, 0, 0.03]}>
           <planeGeometry args={[0.88, 0.3]} />
@@ -105,68 +110,70 @@ export const BikeBay: React.FC = () => {
             map={signTex}
             emissiveMap={signTex}
             emissive="#ffffff"
-            emissiveIntensity={powerOutage ? 0.1 : 0.45}
+            emissiveIntensity={powerOutage ? 0.08 : 0.55}
           />
         </mesh>
       </group>
 
-      {/* Floor Metallic Wheel Channel */}
-      <RoundedBox args={[0.42, 0.04, 1.56]} radius={0.01} smoothness={2} position={[0, 0.02, 0]} receiveShadow>
+      {/* Floor Anodized Brushed Wheel Channel */}
+      <RoundedBox args={[0.42, 0.04, 1.56]} radius={0.012} smoothness={3} position={[0, 0.02, 0]} receiveShadow>
         <meshStandardMaterial
-          color="#94a3b8"
-          map={metalPbr.map}
-          normalMap={metalPbr.normalMap}
-          normalScale={NORMAL_SOFT}
-          roughnessMap={metalPbr.roughnessMap}
-          metalness={0.78}
-          roughness={0.32}
+          color="#303845"
+          map={anodizedPbr.map}
+          normalMap={anodizedPbr.normalMap}
+          normalScale={NORMAL_SUBTLE}
+          roughnessMap={anodizedPbr.roughnessMap}
+          metalness={0.85}
+          roughness={0.28}
+          envMapIntensity={1.2}
         />
       </RoundedBox>
       <mesh position={[0, 0.045, 0]}>
         <boxGeometry args={[0.16, 0.02, 1.52]} />
-        <meshStandardMaterial color="#1e293b" metalness={0.6} roughness={0.45} />
+        <meshStandardMaterial color="#171c23" metalness={0.85} roughness={0.28} />
       </mesh>
 
-      {/* Glowing Side Rail LED Strips */}
+      {/* Glowing Side Rail LED Strips (emissiveIntensity > 1.2) */}
       <mesh position={[-0.17, 0.048, 0]}>
-        <boxGeometry args={[0.028, 0.02, 1.5]} />
+        <boxGeometry args={[0.026, 0.02, 1.5]} />
         <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={glowIntensity} toneMapped={false} />
       </mesh>
       <mesh position={[0.17, 0.048, 0]}>
-        <boxGeometry args={[0.028, 0.02, 1.5]} />
+        <boxGeometry args={[0.026, 0.02, 1.5]} />
         <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={glowIntensity} toneMapped={false} />
       </mesh>
 
-      {/* Beveled Steel Security Side Walls */}
+      {/* Beveled Black Anodized Brushed Security Side Walls */}
       {[-0.36, 0.36].map((wx, idx) => (
         <group key={idx} position={[wx, 0.45, 0.25]}>
-          <RoundedBox args={[0.1, 0.88, 0.82]} radius={0.018} smoothness={2} castShadow receiveShadow>
+          <RoundedBox args={[0.1, 0.88, 0.82]} radius={0.022} smoothness={3} castShadow receiveShadow>
             <meshStandardMaterial
-              color="#556272"
-              map={metalPbr.map}
-              normalMap={metalPbr.normalMap}
-              normalScale={NORMAL_MED}
-              roughnessMap={metalPbr.roughnessMap}
-              metalness={0.75}
-              roughness={0.36}
+              color="#222832"
+              map={anodizedPbr.map}
+              normalMap={anodizedPbr.normalMap}
+              normalScale={NORMAL_SUBTLE}
+              roughnessMap={anodizedPbr.roughnessMap}
+              metalness={0.85}
+              roughness={0.28}
+              envMapIntensity={1.25}
             />
           </RoundedBox>
           <mesh position={[0, 0, 0.415]}>
-            <boxGeometry args={[0.045, 0.8, 0.018]} />
+            <boxGeometry args={[0.042, 0.8, 0.018]} />
             <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={glowIntensity} toneMapped={false} />
           </mesh>
-          <RoundedBox args={[0.11, 0.035, 0.84]} radius={0.01} smoothness={2} position={[0, 0.45, 0]}>
-            <meshStandardMaterial color="#22c55e" roughness={0.4} metalness={0.3} />
+          <RoundedBox args={[0.106, 0.028, 0.83]} radius={0.008} smoothness={2} position={[0, 0.45, 0]}>
+            <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.08 : 1.4} toneMapped={false} />
           </RoundedBox>
         </group>
       ))}
 
-      {/* Animated Electromechanical Clamping Jaws */}
-      <RoundedBox ref={leftJawRef} args={[0.14, 0.16, 0.24]} radius={0.015} smoothness={2} position={[-0.095, 0.42, 0.42]} castShadow>
-        <meshStandardMaterial color="#1e293b" metalness={0.85} roughness={0.25} />
+      {/* Animated Electromechanical Anodized Clamping Jaws */}
+      <RoundedBox ref={leftJawRef} args={[0.14, 0.16, 0.24]} radius={0.016} smoothness={3} position={[-0.095, 0.42, 0.42]} castShadow>
+        <meshStandardMaterial color="#1c222b" metalness={0.85} roughness={0.28} />
       </RoundedBox>
-      <RoundedBox ref={rightJawRef} args={[0.14, 0.16, 0.24]} radius={0.015} smoothness={2} position={[0.095, 0.42, 0.42]} castShadow>
-        <meshStandardMaterial color="#1e293b" metalness={0.85} roughness={0.25} />
+      <RoundedBox ref={rightJawRef} args={[0.14, 0.16, 0.24]} radius={0.016} smoothness={3} position={[0.095, 0.42, 0.42]} castShadow>
+        <meshStandardMaterial color="#1c222b" metalness={0.85} roughness={0.28} />
       </RoundedBox>
 
       {/* Proximity Presence Sensor Pad */}
@@ -175,7 +182,7 @@ export const BikeBay: React.FC = () => {
         <meshStandardMaterial
           color={bike.stage === 'detected' ? '#f59e0b' : statusColor}
           emissive={bike.stage === 'detected' ? '#f59e0b' : statusColor}
-          emissiveIntensity={2.0}
+          emissiveIntensity={1.7}
           toneMapped={false}
         />
       </mesh>

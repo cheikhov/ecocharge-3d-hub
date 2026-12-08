@@ -1,4 +1,5 @@
 import React from 'react';
+import { InstancedPlanterFoliage } from './ArchitecturalFoliage';
 import { BasePlinth } from './BasePlinth';
 import { SolarCanopy } from './SolarCanopy';
 import { CentralKiosk } from './CentralKiosk';
@@ -8,6 +9,7 @@ import { PowerBankLocker } from './PowerBankLocker';
 import { EcoTotem } from './EcoTotem';
 import { EnergyFlowParticles } from './EnergyFlowParticles';
 import { HotspotPins } from './HotspotPins';
+import { InstancedStructuralBolts } from './InstancedHardware';
 import { UseScenarios } from './UseScenarios';
 
 export const EcoChargeStation: React.FC = () => {
@@ -20,6 +22,8 @@ export const EcoChargeStation: React.FC = () => {
       <ScooterBay />
       <PowerBankLocker />
       <EcoTotem />
+      <InstancedPlanterFoliage />
+      <InstancedStructuralBolts />
       <UseScenarios />
       <EnergyFlowParticles />
       <HotspotPins />

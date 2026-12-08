@@ -715,11 +715,11 @@ export function drawKioskScreen(canvas: HTMLCanvasElement, params: KioskDrawPara
     ctx.fillText(t.label, cx, ty + 112);
   });
 
-  // QR Code block (bottom-left)
+  // QR Code block (bottom-left) — slightly soft white so selective Bloom (1.1) never blurs QR modules
   const qrX = 56;
   const qrY = 602;
   const qrSize = 164;
-  ctx.fillStyle = '#ffffff';
+  ctx.fillStyle = '#e5ecf4';
   drawRoundedRect(ctx, qrX, qrY, qrSize, qrSize, 10);
   ctx.fill();
 
@@ -789,4 +789,199 @@ export function drawKioskScreen(canvas: HTMLCanvasElement, params: KioskDrawPara
     const scootStr = `${params.lang === 'fr' ? 'Trott' : 'Scoot'}: ${Math.round(params.scooter.batteryPct)}%`;
     ctx.fillText(`${bikeStr}   |   ${scootStr}`, w / 2, footY + 64);
   }
+}
+
+let cachedLeafTexture: THREE.DataTexture | null = null;
+
+/**
+ * Alpha-tested 256x256 botanical leaf-sprig cluster texture for InstancedMesh trees & planter shrubs.
+ * Uses DataTexture with edge-color bleeding into alpha=0 pixels so alphaTest (0.42) has zero dark mipmap fringes.
+ */
+export function createArchitecturalLeafTexture(): THREE.DataTexture {
+  if (cachedLeafTexture) return cachedLeafTexture;
+
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, size, size);
+
+  // Delicate woody twig forks radiating from cluster center-base
+  ctx.strokeStyle = '#4e3f30';
+  ctx.lineCap = 'round';
+  const branches: Array<[number, number, number, number, number]> = [
+    [128, 226, 128, 62, 3.2],
+    [128, 184, 62, 92, 2.4],
+    [128, 178, 196, 88, 2.4],
+    [128, 134, 78, 52, 1.8],
+    [128, 130, 180, 48, 1.8],
+  ];
+  for (const [x1, y1, x2, y2, lw] of branches) {
+    ctx.lineWidth = lw;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.quadraticCurveTo((x1 + x2) * 0.5 + 6, (y1 + y2) * 0.5, x2, y2);
+    ctx.stroke();
+  }
+
+  // Layered ovate-lanceolate architectural foliage leaves (shaded interior -> sunlit tips)
+  const palette: Array<[string, string]> = [
+    ['#29592e', '#3c7a40'],
+    ['#326c37', '#4e944b'],
+    ['#3f8042', '#62ab58'],
+    ['#4f944d', '#78bf66'],
+  ];
+
+  const drawBotanicalBlade = (
+    cx: number,
+    cy: number,
+    len: number,
+    wid: number,
+    angle: number,
+    c0: string,
+    c1: string
+  ) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+
+    const g = ctx.createLinearGradient(0, len * 0.5, 0, -len * 0.55);
+    g.addColorStop(0, c0);
+    g.addColorStop(1, c1);
+    ctx.fillStyle = g;
+
+    ctx.beginPath();
+    ctx.moveTo(0, len * 0.5);
+    ctx.bezierCurveTo(wid, len * 0.18, wid * 0.92, -len * 0.24, 0, -len * 0.55);
+    ctx.bezierCurveTo(-wid * 0.92, -len * 0.24, -wid, len * 0.18, 0, len * 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp botanical central midrib highlight
+    ctx.strokeStyle = 'rgba(215, 245, 198, 0.38)';
+    ctx.lineWidth = 1.15;
+    ctx.beginPath();
+    ctx.moveTo(0, len * 0.42);
+    ctx.lineTo(0, -len * 0.4);
+    ctx.stroke();
+
+    ctx.restore();
+  };
+
+  // 38 deterministic natural leaf blades arranged in an airy multi-directional spray
+  for (let i = 0; i < 38; i++) {
+    const ring = i < 12 ? 0 : i < 26 ? 1 : 2;
+    const t = ring === 0 ? i / 12 : ring === 1 ? (i - 12) / 14 : (i - 26) / 12;
+    const theta = t * Math.PI * 2 + ring * 0.55;
+    const radius = ring === 0 ? 24 + (i % 3) * 8 : ring === 1 ? 54 + (i % 4) * 7 : 80 + (i % 3) * 6;
+    const lx = 128 + Math.cos(theta) * radius * 0.92;
+    const ly = 126 + Math.sin(theta) * radius * 0.88;
+    const len = ring === 0 ? 54 : ring === 1 ? 50 : 44;
+    const wid = len * (0.36 + (i % 3) * 0.04);
+    const rot = theta + Math.PI * 0.5 + (((i * 17) % 9) - 4) * 0.08;
+    const [c0, c1] = palette[Math.min(3, ring + (i % 2))];
+    drawBotanicalBlade(lx, ly, len, wid, rot, c0, c1);
+  }
+
+  const imgData = ctx.getImageData(0, 0, size, size);
+  const src = imgData.data;
+  const out = new Uint8Array(size * size * 4);
+
+  // Copy & bleed leaf chlorophyll RGB into transparent pixels to prevent dark alphaTest mipmap halos
+  for (let i = 0; i < size * size; i++) {
+    const o = i * 4;
+    const a = src[o + 3];
+    if (a < 28) {
+      out[o] = 58;
+      out[o + 1] = 112;
+      out[o + 2] = 56;
+      out[o + 3] = 0;
+    } else {
+      out[o] = src[o];
+      out[o + 1] = src[o + 1];
+      out[o + 2] = src[o + 2];
+      out[o + 3] = Math.min(255, Math.round(a * 1.15));
+    }
+  }
+
+  const tex = new THREE.DataTexture(out, size, size, THREE.RGBAFormat);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.flipY = true;
+  tex.generateMipmaps = true;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 4;
+  tex.needsUpdate = true;
+
+  cachedLeafTexture = tex;
+  return tex;
+}
+
+let cachedOvercastEnvTex: THREE.CanvasTexture | null = null;
+
+/**
+ * Lightweight 512x256 procedural overcast urban architectural equirectangular map
+ * used inside <Environment resolution={256} frames={1}> for realistic sky, cloud & city reflections.
+ */
+export function createOvercastUrbanHdriTexture(): THREE.CanvasTexture {
+  if (cachedOvercastEnvTex) return cachedOvercastEnvTex;
+
+  const w = 512;
+  const h = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Sky zenith -> bright overcast cloud layer -> luminous mist horizon -> concrete plaza bounce
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
+  skyGrad.addColorStop(0.0, '#8ab4dc');
+  skyGrad.addColorStop(0.24, '#c6dcf0');
+  skyGrad.addColorStop(0.46, '#eef4fa');
+  skyGrad.addColorStop(0.51, '#dfe7ef');
+  skyGrad.addColorStop(0.55, '#99a4b0');
+  skyGrad.addColorStop(0.75, '#7c8692');
+  skyGrad.addColorStop(1.0, '#5f6873');
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, w, h);
+
+  // Soft overcast cloud banks in upper hemisphere for rich metallic & solar clearcoat reflections
+  for (let i = 0; i < 28; i++) {
+    const cx = ((i * 73) % w);
+    const cy = 22 + ((i * 29) % 86);
+    const rx = 44 + (i % 5) * 18;
+    const ry = 10 + (i % 3) * 6;
+    const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx);
+    g.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
+    g.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+    ctx.fillStyle = g;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    ctx.beginPath();
+    ctx.arc(0, 0, rx, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // Subtle architectural urban skyline blocks along horizon (y = 128) for authentic grazing-angle reflections
+  const horizonY = 130;
+  for (let i = 0; i < 32; i++) {
+    const bx = i * 16;
+    const bw = 13 + (i % 3) * 2;
+    const bh = 8 + ((i * 19) % 24);
+    const shade = 112 + ((i * 23) % 38);
+    ctx.fillStyle = `rgba(${shade}, ${shade + 8}, ${shade + 18}, 0.72)`;
+    ctx.fillRect(bx, horizonY - bh, bw, bh + 4);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.needsUpdate = true;
+
+  cachedOvercastEnvTex = tex;
+  return tex;
 }

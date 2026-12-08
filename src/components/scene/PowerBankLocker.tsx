@@ -4,7 +4,7 @@ import { Html, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import gsap from 'gsap';
 import { useStationStore } from '../../store/useStationStore';
-import { NORMAL_MED, useCachedImagePbrSet } from '../../utils/pbrMaps';
+import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createPowerBankHeaderTexture, createPcbTexture } from '../../utils/textures';
 
 const PowerBankModule: React.FC<{
@@ -50,23 +50,23 @@ const PowerBankModule: React.FC<{
   }, [status]);
 
   const litBars = Math.max(1, Math.ceil((soc / 100) * 4));
-  const ledColor = status === 'rented' ? '#f59e0b' : status === 'recharging' ? '#38bdf8' : '#3b82f6';
+  const ledColor = status === 'rented' ? '#f59e0b' : status === 'recharging' ? '#38bdf8' : '#22c55e';
 
   return (
     <group position={position}>
       <mesh position={[0, 0, -0.08]}>
         <boxGeometry args={[0.16, 0.36, 0.04]} />
-        <meshStandardMaterial color="#1e293b" roughness={0.5} />
+        <meshStandardMaterial color="#11161d" roughness={0.45} metalness={0.5} />
       </mesh>
 
       {!hiddenForInspect && (
         <group ref={unitRef}>
-          <RoundedBox args={[0.135, 0.33, 0.14]} radius={0.016} smoothness={3} castShadow>
-            <meshStandardMaterial color="#1f2937" metalness={0.58} roughness={0.3} />
+          <RoundedBox args={[0.135, 0.33, 0.14]} radius={0.018} smoothness={3} castShadow>
+            <meshStandardMaterial color="#252d38" metalness={0.85} roughness={0.28} />
           </RoundedBox>
           <mesh position={[0, 0.168, 0]}>
             <boxGeometry args={[0.125, 0.015, 0.12]} />
-            <meshStandardMaterial color="#64748b" metalness={0.82} roughness={0.22} />
+            <meshStandardMaterial color="#8592a2" metalness={0.88} roughness={0.22} />
           </mesh>
           {[0, 1, 2, 3].map((pip) => {
             const active = !powerOutage && pip < litBars;
@@ -76,7 +76,7 @@ const PowerBankModule: React.FC<{
                 <meshStandardMaterial
                   color={active ? ledColor : '#334155'}
                   emissive={active ? ledColor : '#000000'}
-                  emissiveIntensity={active ? 2.4 : 0}
+                  emissiveIntensity={active ? 2.0 : 0}
                   toneMapped={false}
                 />
               </mesh>
@@ -127,46 +127,40 @@ const HeroPowerBankInspector: React.FC<{
 
   return (
     <group ref={rootRef} position={[-0.02, 1.0, 0.04]} scale={0.001}>
-      {/* Soft turntable halo glow */}
-      {visible && <pointLight position={[0, 0.18, 0.3]} color="#e0f2fe" intensity={1.1} distance={2.2} />}
+      {visible && <pointLight position={[0, 0.18, 0.3]} color="#e0f2fe" intensity={1.0} distance={2.2} />}
 
-      {/* Front Half of Anodized Aluminum Casing */}
+      {/* Front Half of Anodized Brushed Aluminum Casing */}
       <group ref={frontShellRef}>
         <RoundedBox args={[0.24, 0.48, 0.095]} radius={0.024} smoothness={4} position={[0, 0, 0.045]} castShadow>
-          <meshStandardMaterial color="#1f2937" metalness={0.72} roughness={0.28} />
+          <meshStandardMaterial color="#1f252e" metalness={0.85} roughness={0.28} />
         </RoundedBox>
-        {/* 4 SoC LED Bars + Power Button */}
         {[0, 1, 2, 3].map((pip) => (
           <mesh key={pip} position={[0.068, -0.09 + pip * 0.06, 0.095]}>
             <boxGeometry args={[0.024, 0.04, 0.008]} />
-            <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={2.3} toneMapped={false} />
+            <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={2.0} toneMapped={false} />
           </mesh>
         ))}
-        {/* Tactile Side Button */}
         <mesh position={[0.122, 0.12, 0.02]}>
           <boxGeometry args={[0.014, 0.045, 0.028]} />
-          <meshStandardMaterial color="#94a3b8" metalness={0.85} roughness={0.25} />
+          <meshStandardMaterial color="#94a3b8" metalness={0.88} roughness={0.24} />
         </mesh>
       </group>
 
       {/* Back Half of Anodized Aluminum Casing */}
       <group ref={backShellRef}>
         <RoundedBox args={[0.24, 0.48, 0.095]} radius={0.024} smoothness={4} position={[0, 0, -0.045]} castShadow>
-          <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.3} />
+          <meshStandardMaterial color="#27303c" metalness={0.85} roughness={0.28} />
         </RoundedBox>
       </group>
 
-      {/* Internal Core: Revealed when powerBankExploded = true */}
       {/* Top Brushed USB-C PD + USB-A Port Cap */}
       <RoundedBox args={[0.21, 0.036, 0.15]} radius={0.01} smoothness={2} position={[0, 0.235, 0]}>
         <meshStandardMaterial color="#94a3b8" metalness={0.85} roughness={0.22} />
       </RoundedBox>
-      {/* USB-C PD Port */}
       <mesh position={[-0.045, 0.254, 0]}>
         <boxGeometry args={[0.046, 0.008, 0.022]} />
         <meshStandardMaterial color="#0f172a" />
       </mesh>
-      {/* USB-A Port */}
       <mesh position={[0.045, 0.254, 0]}>
         <boxGeometry args={[0.068, 0.01, 0.032]} />
         <meshStandardMaterial color="#0284c7" emissive="#38bdf8" emissiveIntensity={0.8} />
@@ -178,12 +172,10 @@ const HeroPowerBankInspector: React.FC<{
           <boxGeometry args={[0.18, 0.09, 0.018]} />
           <meshStandardMaterial map={pcbTex} roughness={0.4} metalness={0.2} />
         </mesh>
-        {/* Copper Inductor Coil */}
         <mesh position={[-0.045, 0, 0.016]} rotation={[Math.PI / 2, 0, 0]}>
           <torusGeometry args={[0.02, 0.007, 8, 16]} />
           <meshStandardMaterial color="#d97706" metalness={0.9} roughness={0.2} />
         </mesh>
-        {/* PD Controller IC */}
         <mesh position={[0.04, 0, 0.014]}>
           <boxGeometry args={[0.045, 0.045, 0.012]} />
           <meshStandardMaterial color="#090d12" roughness={0.35} />
@@ -197,7 +189,6 @@ const HeroPowerBankInspector: React.FC<{
             <cylinderGeometry args={[0.044, 0.044, 0.28, 24]} />
             <meshStandardMaterial color="#10b981" metalness={0.35} roughness={0.35} />
           </mesh>
-          {/* Nickel positive & negative terminals */}
           <mesh position={[0, 0.144, 0]}>
             <cylinderGeometry args={[0.022, 0.022, 0.01, 16]} />
             <meshStandardMaterial color="#e2e8f0" metalness={0.92} roughness={0.2} />
@@ -233,15 +224,7 @@ export const PowerBankLocker: React.FC = () => {
   } = useStationStore();
 
   const headerTex = useMemo(() => createPowerBankHeaderTexture(lang), [lang]);
-  const metalPbr = useCachedImagePbrSet('/textures/brushed_metal_albedo.jpg', {
-    strength: 1.5,
-    invertRoughness: true,
-    repeatX: 1,
-    repeatY: 2,
-    roughnessMin: 0.22,
-    roughnessMax: 0.48,
-    fallbackColor: '#cbd5e1',
-  });
+  const anodizedPbr = useAnodizedBrushedMetalPbr(1, 2);
   const isXray = viewMode === 'xray';
 
   const doorPivotRef = useRef<THREE.Group>(null);
@@ -249,7 +232,6 @@ export const PowerBankLocker: React.FC = () => {
   const rentedSignature = powerBanks.map((p) => (p.status === 'rented' ? '1' : '0')).join('');
   const prevSigRef = useRef(rentedSignature);
 
-  // Brief automatic open/close when renting/returning while manual door switch is closed
   useEffect(() => {
     if (prevSigRef.current === rentedSignature) return;
     prevSigRef.current = rentedSignature;
@@ -280,58 +262,86 @@ export const PowerBankLocker: React.FC = () => {
     [0.24, 0.62, 0.03],
   ];
 
+  const ledGlow = powerOutage ? 0.06 : 1.75;
+
   return (
     <group position={[2.68, 0.31, -0.05]}>
-      {/* Main beveled brushed aluminum cabinet housing */}
+      {/* Main Beveled Black Anodized Brushed Metal Locker Housing */}
       <RoundedBox
         args={[0.96, 1.76, 0.34]}
-        radius={0.03}
-        smoothness={2}
+        radius={0.034}
+        smoothness={3}
         position={[0, 0.88, -0.1]}
         castShadow
         receiveShadow
       >
         <meshStandardMaterial
-          color="#cfd6df"
-          map={metalPbr.map}
-          normalMap={metalPbr.normalMap}
-          normalScale={NORMAL_MED}
-          roughnessMap={metalPbr.roughnessMap}
-          roughness={0.42}
-          metalness={0.55}
+          color="#1e242d"
+          map={anodizedPbr.map}
+          normalMap={anodizedPbr.normalMap}
+          normalScale={NORMAL_SUBTLE}
+          roughnessMap={anodizedPbr.roughnessMap}
+          metalness={0.85}
+          roughness={0.28}
+          envMapIntensity={1.25}
           transparent={isXray}
           opacity={isXray ? 0.22 : 1}
         />
       </RoundedBox>
 
+      {/* Subtle Emerald Anodized Edge Accent LED Strips */}
+      <mesh position={[-0.465, 0.88, 0.072]}>
+        <boxGeometry args={[0.014, 1.66, 0.016]} />
+        <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={ledGlow} toneMapped={false} />
+      </mesh>
+      <mesh position={[0.465, 0.88, 0.072]}>
+        <boxGeometry args={[0.014, 1.66, 0.016]} />
+        <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={ledGlow} toneMapped={false} />
+      </mesh>
+
       {/* Dark recessed illuminated interior */}
       <mesh position={[0, 0.84, 0.01]}>
         <boxGeometry args={[0.8, 1.08, 0.16]} />
-        <meshStandardMaterial color="#0f172a" roughness={0.6} metalness={0.2} />
+        <meshStandardMaterial color="#0d131c" roughness={0.55} metalness={0.35} />
       </mesh>
 
-      {/* Interior LED Light Strip that illuminates the bays when door opens */}
+      {/* Interior LED Light Strip */}
       {!powerOutage && (
         <mesh position={[0, 1.35, 0.05]}>
           <boxGeometry args={[0.72, 0.018, 0.025]} />
           <meshStandardMaterial
             color="#e0f2fe"
             emissive="#bae6fd"
-            emissiveIntensity={shouldDoorBeOpen ? 2.4 : 0.9}
+            emissiveIntensity={shouldDoorBeOpen ? 2.1 : 1.25}
             toneMapped={false}
           />
         </mesh>
       )}
 
-      {/* Center shelf divider */}
-      <mesh position={[0, 0.84, 0.04]}>
-        <boxGeometry args={[0.8, 0.03, 0.2]} />
-        <meshStandardMaterial color="#94a3b8" metalness={0.65} roughness={0.3} />
-      </mesh>
+      {/* Center Brushed Anodized Shelf Divider */}
+      <RoundedBox args={[0.8, 0.032, 0.2]} radius={0.008} smoothness={2} position={[0, 0.84, 0.04]}>
+        <meshStandardMaterial
+          color="#2c3543"
+          map={anodizedPbr.map}
+          normalMap={anodizedPbr.normalMap}
+          normalScale={NORMAL_SUBTLE}
+          roughnessMap={anodizedPbr.roughnessMap}
+          metalness={0.85}
+          roughness={0.28}
+        />
+      </RoundedBox>
 
-      {/* Top Dark Header Sign */}
-      <RoundedBox args={[0.84, 0.3, 0.04]} radius={0.014} smoothness={2} position={[0, 1.56, 0.08]}>
-        <meshStandardMaterial color="#111827" roughness={0.4} metalness={0.5} />
+      {/* Top Dark Anodized Header Sign */}
+      <RoundedBox args={[0.84, 0.3, 0.04]} radius={0.016} smoothness={3} position={[0, 1.56, 0.08]}>
+        <meshStandardMaterial
+          color="#181d25"
+          map={anodizedPbr.map}
+          normalMap={anodizedPbr.normalMap}
+          normalScale={NORMAL_SUBTLE}
+          roughnessMap={anodizedPbr.roughnessMap}
+          metalness={0.85}
+          roughness={0.28}
+        />
       </RoundedBox>
       <mesh position={[0, 1.56, 0.102]}>
         <planeGeometry args={[0.8, 0.27]} />
@@ -339,7 +349,7 @@ export const PowerBankLocker: React.FC = () => {
           map={headerTex}
           emissiveMap={headerTex}
           emissive="#ffffff"
-          emissiveIntensity={powerOutage ? 0.08 : 0.72}
+          emissiveIntensity={powerOutage ? 0.08 : 0.85}
           roughness={0.25}
         />
       </mesh>
@@ -359,15 +369,15 @@ export const PowerBankLocker: React.FC = () => {
       {/* Hero Close-Up Openable Power Bank Inspector */}
       <HeroPowerBankInspector visible={inspectingPowerBank} exploded={powerBankExploded} lang={lang} />
 
-      {/* Left-Edge Metallic Hinge Pins */}
+      {/* Left-Edge Precision Anodized Hinge Pins */}
       {[-0.36, 0.36].map((hy, idx) => (
         <mesh key={idx} position={[-0.415, 0.84 + hy, 0.155]}>
           <cylinderGeometry args={[0.014, 0.014, 0.07, 10]} />
-          <meshStandardMaterial color="#64748b" metalness={0.88} roughness={0.22} />
+          <meshStandardMaterial color="#3b4656" metalness={0.88} roughness={0.24} />
         </mesh>
       ))}
 
-      {/* Clickable Hinged Glass Display Door (pivots from left edge x = -0.41) */}
+      {/* Clickable Hinged Tempered Glass Display Door */}
       <group
         ref={doorPivotRef}
         position={[-0.41, 0.84, 0.155]}
@@ -380,32 +390,32 @@ export const PowerBankLocker: React.FC = () => {
           <mesh>
             <boxGeometry args={[0.82, 1.1, 0.014]} />
             <meshPhysicalMaterial
-              color="#e2e8f0"
+              color="#eef4fa"
               transparent
-              opacity={0.18}
-              roughness={0.08}
-              metalness={0.1}
+              opacity={0.2}
+              roughness={0.06}
+              metalness={0.12}
               clearcoat={1}
-              reflectivity={0.9}
+              clearcoatRoughness={0.04}
+              reflectivity={0.95}
+              envMapIntensity={1.4}
             />
           </mesh>
-          <mesh position={[0, 0.55, 0.006]}>
-            <boxGeometry args={[0.84, 0.035, 0.02]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.75} roughness={0.3} />
-          </mesh>
-          <mesh position={[0, -0.55, 0.006]}>
-            <boxGeometry args={[0.84, 0.035, 0.02]} />
-            <meshStandardMaterial color="#94a3b8" metalness={0.75} roughness={0.3} />
-          </mesh>
-          <RoundedBox args={[0.035, 0.12, 0.03]} radius={0.008} smoothness={2} position={[0.37, 0, 0.022]}>
-            <meshStandardMaterial color="#475569" metalness={0.85} roughness={0.25} />
+          <RoundedBox args={[0.84, 0.036, 0.022]} radius={0.008} smoothness={2} position={[0, 0.55, 0.006]}>
+            <meshStandardMaterial color="#232a35" metalness={0.85} roughness={0.28} />
+          </RoundedBox>
+          <RoundedBox args={[0.84, 0.036, 0.022]} radius={0.008} smoothness={2} position={[0, -0.55, 0.006]}>
+            <meshStandardMaterial color="#232a35" metalness={0.85} roughness={0.28} />
+          </RoundedBox>
+          <RoundedBox args={[0.035, 0.12, 0.03]} radius={0.008} smoothness={3} position={[0.37, 0, 0.022]}>
+            <meshStandardMaterial color="#2a3340" metalness={0.85} roughness={0.28} />
           </RoundedBox>
           <mesh position={[0.37, 0.09, 0.024]}>
             <sphereGeometry args={[0.012, 10, 10]} />
             <meshStandardMaterial
               color={shouldDoorBeOpen ? '#38bdf8' : '#22c55e'}
               emissive={shouldDoorBeOpen ? '#38bdf8' : '#22c55e'}
-              emissiveIntensity={2.2}
+              emissiveIntensity={1.9}
               toneMapped={false}
             />
           </mesh>

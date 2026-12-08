@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@react-three/drei';
@@ -7,8 +7,9 @@ import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import gsap from 'gsap';
 import { CameraPresetId } from '../../i18n/translations';
 import { useStationStore } from '../../store/useStationStore';
+import { createOvercastUrbanHdriTexture } from '../../utils/textures';
 import { EcoChargeStation } from './EcoChargeStation';
-import { UrbanEnvironment } from './UrbanEnvironment';
+import { computeSkyPalette, UrbanEnvironment } from './UrbanEnvironment';
 
 const CAMERA_PRESETS: Record<
   CameraPresetId,
@@ -83,45 +84,60 @@ export const SceneCanvas: React.FC = () => {
   const sunRatio = sunIntensity / 100;
   const isEco = qualityMode === 'eco';
 
-  const dirIntensity = 0.45 + sunRatio * 2.15;
-  const ambientIntensity = 0.3 + sunRatio * 0.45;
-  const sunColor = sunRatio < 0.25 ? '#93c5fd' : sunRatio < 0.55 ? '#fde68a' : '#fffbeb';
+  const overcastEnvTex = useMemo(() => createOvercastUrbanHdriTexture(), []);
+  const skyPalette = useMemo(
+    () => computeSkyPalette(sunRatio, powerOutage),
+    [sunRatio, powerOutage]
+  );
+
+  // Single soft directional sunlight balanced with bright overcast architectural sky fill
+  const dirIntensity = powerOutage ? 0.25 : 0.35 + sunRatio * 2.05;
+  const ambientIntensity = powerOutage ? 0.16 : 0.26 + sunRatio * 0.26;
+  const hemiIntensity = powerOutage ? 0.22 : 0.42 + sunRatio * 0.46;
+  const sunColor = sunRatio < 0.25 ? '#93c5fd' : sunRatio < 0.55 ? '#fde68a' : '#fffcf2';
   const sunPos: [number, number, number] = [
-    -3 + sunRatio * 7,
-    4.0 + sunRatio * 4.5,
-    5.5,
+    -3.2 + sunRatio * 7.8,
+    4.4 + sunRatio * 4.8,
+    6.2,
   ];
-  const fogColor = powerOutage
-    ? '#080c11'
-    : sunRatio < 0.22
-      ? '#0c1522'
-      : sunRatio < 0.55
-        ? '#3b3738'
-        : '#7391ab';
 
   const dpr: number | [number, number] = isEco ? 1 : qualityMode === 'balanced' ? [1, 1.25] : [1, 1.5];
 
   return (
     <div className="absolute inset-0 w-full h-full">
       <Canvas
-        shadows={!isEco}
+        shadows={isEco ? false : 'soft'}
         dpr={dpr}
-        camera={{ position: [0.55, 1.55, 8.65], fov: 40, near: 0.1, far: 80 }}
+        camera={{ position: [0.55, 1.55, 8.65], fov: 40, near: 0.1, far: 90 }}
         gl={{
           antialias: !isEco,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.04,
+          toneMappingExposure: 1.05,
+        }}
+        onCreated={({ gl }) => {
+          gl.toneMapping = THREE.ACESFilmicToneMapping;
+          gl.toneMappingExposure = 1.05;
         }}
         onPointerMissed={() => setSelectedHotspot(null)}
       >
         <PerformanceMonitor onDecline={() => setQualityMode('eco')} />
-        <color attach="background" args={[fogColor]} />
-        <fog attach="fog" args={[fogColor, 16, 38]} />
+        <color attach="background" args={[skyPalette.horizonHex]} />
+        <fog attach="fog" args={[skyPalette.horizonHex, 21, 54]} />
 
-        <ambientLight intensity={ambientIntensity} color={sunRatio < 0.25 ? '#94a3b8' : '#e2e8f0'} />
-        <hemisphereLight args={['#e0f2fe', '#1f2937', 0.38 + sunRatio * 0.45]} />
+        <ambientLight
+          intensity={ambientIntensity}
+          color={sunRatio < 0.25 || powerOutage ? '#94a3b8' : '#f1f5f9'}
+        />
+        <hemisphereLight
+          args={[
+            sunRatio < 0.25 || powerOutage ? '#334155' : '#f4f9ff',
+            sunRatio < 0.25 || powerOutage ? '#0f172a' : '#9aa4b0',
+            hemiIntensity,
+          ]}
+        />
 
+        {/* Single Soft Directional Sunlight (1024x1024 PCFSoftShadowMap) */}
         <directionalLight
           position={sunPos}
           intensity={dirIntensity}
@@ -130,49 +146,72 @@ export const SceneCanvas: React.FC = () => {
           shadow-mapSize-width={1024}
           shadow-mapSize-height={1024}
           shadow-camera-near={1}
-          shadow-camera-far={24}
-          shadow-camera-left={-7.5}
-          shadow-camera-right={7.5}
-          shadow-camera-top={6}
-          shadow-camera-bottom={-3.5}
-          shadow-bias={-0.0005}
+          shadow-camera-far={26}
+          shadow-camera-left={-8}
+          shadow-camera-right={8}
+          shadow-camera-top={6.5}
+          shadow-camera-bottom={-4}
+          shadow-bias={-0.00035}
+          shadow-normalBias={0.02}
         />
 
-        <directionalLight position={[-4, 4, -5]} intensity={0.55} color="#38bdf8" />
-
-        {/* Baked 1-frame Environment cubemap (zero per-frame cubemap cost) */}
-        <Environment resolution={128} frames={1}>
-          <group rotation={[-Math.PI / 3, 0, 0]}>
-            <Lightformer form="rect" intensity={2.4} position={[0, 5, -2]} scale={[10, 4, 1]} color="#f8fafc" />
-            <Lightformer form="rect" intensity={0.95} position={[-6, 2, 3]} scale={[4, 4, 1]} color="#a7f3d0" />
-            <Lightformer form="rect" intensity={0.85} position={[6, 2, 3]} scale={[4, 4, 1]} color="#fde68a" />
-          </group>
+        {/* Lightweight 256px Overcast Urban HDRI Environment Map (baked once at startup, frames={1}) */}
+        <Environment resolution={256} frames={1}>
+          <mesh scale={[-1, 1, 1]}>
+            <sphereGeometry args={[24, 32, 20]} />
+            <meshBasicMaterial map={overcastEnvTex} side={THREE.BackSide} toneMapped={false} />
+          </mesh>
+          <Lightformer
+            form="rect"
+            intensity={1.9}
+            position={[0, 10, 2]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={[16, 12, 1]}
+            color="#ffffff"
+          />
+          <Lightformer
+            form="rect"
+            intensity={1.15}
+            position={[-8, 5, 5]}
+            rotation={[0, Math.PI / 3, 0]}
+            scale={[8, 4, 1]}
+            color="#eef6ff"
+          />
+          <Lightformer
+            form="rect"
+            intensity={1.1}
+            position={[8, 6, 4]}
+            rotation={[0, -Math.PI / 3, 0]}
+            scale={[7, 4, 1]}
+            color="#fffdf5"
+          />
         </Environment>
 
         <UrbanEnvironment />
 
-        {/* Baked 1-frame ContactShadows (zero per-frame shadow render pass) */}
+        {/* Baked 1-frame ground ContactShadows pass under the hub (zero per-frame render cost) */}
         <ContactShadows
           frames={1}
           resolution={256}
-          position={[0, -1.195, 0]}
-          opacity={0.55}
+          position={[0, -1.201, 0]}
+          opacity={0.48}
           scale={16}
-          blur={2.0}
-          far={4}
-          color="#000000"
+          blur={2.15}
+          far={3.8}
+          color="#0f172a"
         />
 
         <EcoChargeStation />
         <CameraRig />
 
+        {/* Lightweight selective Bloom (luminanceThreshold: 1.1) so only LEDs and screen glow */}
         {!isEco && (
           <EffectComposer multisampling={0}>
             <Bloom
               mipmapBlur
-              luminanceThreshold={1.15}
-              luminanceSmoothing={0.2}
-              intensity={0.45}
+              luminanceThreshold={1.1}
+              luminanceSmoothing={0.16}
+              intensity={0.42}
               levels={4}
             />
           </EffectComposer>

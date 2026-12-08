@@ -3,7 +3,11 @@ import * as THREE from 'three';
 import { Line, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
-import { NORMAL_MED, NORMAL_SOFT, useCachedImagePbrSet } from '../../utils/pbrMaps';
+import {
+  NORMAL_SUBTLE,
+  useAnodizedBrushedMetalPbr,
+  useMonocrystallineSolarPbr,
+} from '../../utils/pbrMaps';
 import { createCanopyHeaderTextures } from '../../utils/textures';
 
 export const SolarCanopy: React.FC = React.memo(() => {
@@ -11,23 +15,8 @@ export const SolarCanopy: React.FC = React.memo(() => {
   const roofGroupRef = useRef<THREE.Group>(null);
   const currentLift = useRef(0);
 
-  const solarPbr = useCachedImagePbrSet('/textures/solar_panel_albedo.jpg', {
-    strength: 2.2,
-    invertRoughness: true,
-    roughnessMin: 0.08,
-    roughnessMax: 0.3,
-    normalSize: 256,
-    fallbackColor: '#0c234d',
-  });
-  const metalPbr = useCachedImagePbrSet('/textures/brushed_metal_albedo.jpg', {
-    strength: 1.5,
-    invertRoughness: true,
-    repeatX: 2,
-    repeatY: 1,
-    roughnessMin: 0.22,
-    roughnessMax: 0.48,
-    fallbackColor: '#475569',
-  });
+  const solarPbr = useMonocrystallineSolarPbr();
+  const anodizedPbr = useAnodizedBrushedMetalPbr(2, 1);
   const headerTex = useMemo(() => createCanopyHeaderTextures(lang), [lang]);
 
   const isXray = viewMode === 'xray';
@@ -40,69 +29,113 @@ export const SolarCanopy: React.FC = React.memo(() => {
     }
   });
 
-  const downlightStrength = powerOutage ? 0 : THREE.MathUtils.clamp((105 - sunIntensity) / 60, 0.35, 1.6);
-  const neonStrength = powerOutage ? 0.06 : 2.3;
+  const downlightStrength = powerOutage ? 0 : THREE.MathUtils.clamp((95 - sunIntensity) / 60, 0.22, 1.5);
+  const neonStrength = powerOutage ? 0.06 : 1.85;
 
   const panelPositions = [-2.28, -0.76, 0.76, 2.28];
   const downlightX = [-2.05, -0.95, 0.95, 2.05];
 
   return (
     <group>
-      {/* Left Structural Steel Column + Diagonal Brace */}
+      {/* Left Black Anodized Structural Steel Column + Baseplate + Diagonal Brace */}
       <group position={[-2.96, 0.29, -0.34]}>
-        <RoundedBox args={[0.14, 2.96, 0.16]} radius={0.018} smoothness={2} position={[0, 1.48, 0]} castShadow receiveShadow>
+        <RoundedBox args={[0.26, 0.032, 0.28]} radius={0.008} smoothness={2} position={[0, 0.016, 0]} receiveShadow>
           <meshStandardMaterial
-            color="#2b3542"
-            map={metalPbr.map}
-            normalMap={metalPbr.normalMap}
-            normalScale={NORMAL_SOFT}
-            roughnessMap={metalPbr.roughnessMap}
-            roughness={0.42}
-            metalness={0.8}
+            color="#1c222b"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
+          />
+        </RoundedBox>
+        <RoundedBox args={[0.145, 2.96, 0.165]} radius={0.022} smoothness={3} position={[0, 1.48, 0]} castShadow receiveShadow>
+          <meshStandardMaterial
+            color="#1e242d"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
           />
         </RoundedBox>
         <RoundedBox
-          args={[0.09, 0.85, 0.1]}
-          radius={0.014}
+          args={[0.092, 0.86, 0.104]}
+          radius={0.016}
           smoothness={3}
           position={[-0.14, 2.58, 0.22]}
           rotation={[0.42, 0, -0.34]}
           castShadow
         >
-          <meshStandardMaterial color="#27313d" roughness={0.38} metalness={0.78} />
+          <meshStandardMaterial
+            color="#1c222b"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
+          />
         </RoundedBox>
-        <mesh position={[0.075, 1.48, 0.06]}>
-          <boxGeometry args={[0.015, 2.84, 0.025]} />
-          <meshStandardMaterial color="#22c55e" emissive="#10b981" emissiveIntensity={neonStrength} toneMapped={false} />
+        <mesh position={[0.076, 1.48, 0.062]}>
+          <boxGeometry args={[0.015, 2.84, 0.024]} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={neonStrength} toneMapped={false} />
         </mesh>
       </group>
 
-      {/* Right Structural Steel Column + Diagonal Brace */}
+      {/* Right Black Anodized Structural Steel Column + Baseplate + Diagonal Brace */}
       <group position={[2.96, 0.29, -0.34]}>
-        <RoundedBox args={[0.14, 2.96, 0.16]} radius={0.018} smoothness={2} position={[0, 1.48, 0]} castShadow receiveShadow>
+        <RoundedBox args={[0.26, 0.032, 0.28]} radius={0.008} smoothness={2} position={[0, 0.016, 0]} receiveShadow>
           <meshStandardMaterial
-            color="#2b3542"
-            map={metalPbr.map}
-            normalMap={metalPbr.normalMap}
-            normalScale={NORMAL_SOFT}
-            roughnessMap={metalPbr.roughnessMap}
-            roughness={0.42}
-            metalness={0.8}
+            color="#1c222b"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
+          />
+        </RoundedBox>
+        <RoundedBox args={[0.145, 2.96, 0.165]} radius={0.022} smoothness={3} position={[0, 1.48, 0]} castShadow receiveShadow>
+          <meshStandardMaterial
+            color="#1e242d"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
           />
         </RoundedBox>
         <RoundedBox
-          args={[0.09, 0.85, 0.1]}
-          radius={0.014}
+          args={[0.092, 0.86, 0.104]}
+          radius={0.016}
           smoothness={3}
           position={[0.14, 2.58, 0.22]}
           rotation={[0.42, 0, 0.34]}
           castShadow
         >
-          <meshStandardMaterial color="#27313d" roughness={0.38} metalness={0.78} />
+          <meshStandardMaterial
+            color="#1c222b"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
+          />
         </RoundedBox>
-        <mesh position={[-0.075, 1.48, 0.06]}>
-          <boxGeometry args={[0.015, 2.84, 0.025]} />
-          <meshStandardMaterial color="#22c55e" emissive="#10b981" emissiveIntensity={neonStrength} toneMapped={false} />
+        <mesh position={[-0.076, 1.48, 0.062]}>
+          <boxGeometry args={[0.015, 2.84, 0.024]} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={neonStrength} toneMapped={false} />
         </mesh>
       </group>
 
@@ -134,111 +167,132 @@ export const SolarCanopy: React.FC = React.memo(() => {
         </>
       )}
 
-      {/* Canopy Roof & Solar Panel Assembly */}
+      {/* Canopy Roof & Monocrystalline Solar Panel Assembly */}
       <group ref={roofGroupRef}>
-        <RoundedBox args={[6.48, 0.16, 1.98]} radius={0.024} smoothness={2} position={[0, 3.24, -0.05]} castShadow receiveShadow>
+        <RoundedBox args={[6.48, 0.16, 1.98]} radius={0.028} smoothness={3} position={[0, 3.24, -0.05]} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#222a34"
-            map={metalPbr.map}
-            normalMap={metalPbr.normalMap}
-            normalScale={NORMAL_SOFT}
-            roughnessMap={metalPbr.roughnessMap}
-            roughness={0.44}
-            metalness={0.75}
+            color="#1d232c"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
             transparent={isXray}
             opacity={isXray ? 0.35 : 1}
           />
         </RoundedBox>
 
-        {/* Front Header Fascia Box */}
-        <RoundedBox args={[6.48, 0.36, 0.12]} radius={0.02} smoothness={3} position={[0, 3.36, 0.89]} castShadow>
-          <meshStandardMaterial color="#11161c" roughness={0.35} metalness={0.68} />
+        {/* Front Anodized Header Fascia Box */}
+        <RoundedBox args={[6.48, 0.36, 0.12]} radius={0.024} smoothness={3} position={[0, 3.36, 0.89]} castShadow>
+          <meshStandardMaterial
+            color="#181d25"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
+          />
         </RoundedBox>
 
-        {/* Front Glowing ECOCHARGE Fascia Graphic */}
+        {/* Front ECOCHARGE Fascia Graphic */}
         <mesh position={[0, 3.36, 0.954]}>
           <planeGeometry args={[6.4, 0.33]} />
           <meshStandardMaterial
             map={headerTex.map}
             emissiveMap={headerTex.emissiveMap}
             emissive="#ffffff"
-            emissiveIntensity={powerOutage ? 0.08 : 1.45}
-            roughness={0.25}
+            emissiveIntensity={powerOutage ? 0.08 : 1.05}
+            roughness={0.26}
           />
         </mesh>
 
-        {/* Emerald Perimeter Neon LED Strip */}
+        {/* Emerald Perimeter Neon LED Strips (emissiveIntensity > 1.2 for selective Bloom) */}
         <mesh position={[0, 3.155, 0.93]}>
           <boxGeometry args={[6.46, 0.022, 0.022]} />
-          <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={neonStrength} toneMapped={false} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={neonStrength} toneMapped={false} />
         </mesh>
         <mesh position={[-3.235, 3.155, -0.04]}>
           <boxGeometry args={[0.022, 0.022, 1.96]} />
-          <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={neonStrength} toneMapped={false} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={neonStrength} toneMapped={false} />
         </mesh>
         <mesh position={[3.235, 3.155, -0.04]}>
           <boxGeometry args={[0.022, 0.022, 1.96]} />
-          <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={neonStrength} toneMapped={false} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={neonStrength} toneMapped={false} />
         </mesh>
 
-        {/* 4 Recessed Warm-White Circular LED Ceiling Downlights (emissive lenses + 1 pooled light) */}
+        {/* 4 Recessed Warm-White Circular LED Ceiling Downlights */}
         {downlightX.map((x, idx) => (
           <group key={idx} position={[x, 3.155, 0.25]}>
             <mesh rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.11, 0.11, 0.02, 14]} />
-              <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
+              <meshStandardMaterial color="#202630" metalness={0.85} roughness={0.28} />
             </mesh>
             <mesh position={[0, -0.008, 0]} rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.085, 0.085, 0.012, 14]} />
               <meshStandardMaterial
                 color="#fffbeb"
                 emissive="#fbbf24"
-                emissiveIntensity={powerOutage ? 0.02 : 2.1 * downlightStrength}
+                emissiveIntensity={powerOutage ? 0.02 : 1.45 * downlightStrength}
                 toneMapped={false}
               />
             </mesh>
           </group>
         ))}
-        {!powerOutage && (
+        {!powerOutage && sunIntensity < 72 && (
           <pointLight
             position={[0, 2.75, 0.25]}
             color="#fde68a"
-            intensity={2.4 * downlightStrength}
+            intensity={2.0 * downlightStrength}
             distance={7.5}
             decay={2}
           />
         )}
 
-        {/* Sloped 4-Panel Photovoltaic Array on Top */}
+        {/* Sloped 4-Panel Monocrystalline Photovoltaic Array (clearcoat 1.0, metalness 0.9, roughness 0.15) */}
         <group position={[0, 3.57, -0.1]} rotation={[0.25, 0, 0]}>
-          <RoundedBox args={[6.28, 0.05, 1.78]} radius={0.012} smoothness={2} position={[0, -0.03, 0]} castShadow receiveShadow>
-            <meshStandardMaterial color="#1e293b" metalness={0.82} roughness={0.32} />
+          <RoundedBox args={[6.28, 0.05, 1.78]} radius={0.014} smoothness={3} position={[0, -0.03, 0]} castShadow receiveShadow>
+            <meshStandardMaterial
+              color="#1b2129"
+              map={anodizedPbr.map}
+              normalMap={anodizedPbr.normalMap}
+              normalScale={NORMAL_SUBTLE}
+              roughnessMap={anodizedPbr.roughnessMap}
+              metalness={0.85}
+              roughness={0.28}
+              envMapIntensity={1.2}
+            />
           </RoundedBox>
 
           {panelPositions.map((px, idx) => (
             <group key={idx} position={[px, 0.015, 0]}>
-              <RoundedBox args={[1.46, 0.045, 1.66]} radius={0.01} smoothness={2} castShadow receiveShadow>
+              <RoundedBox args={[1.46, 0.045, 1.66]} radius={0.012} smoothness={3} castShadow receiveShadow>
                 <meshStandardMaterial
-                  color="#cbd5e1"
-                  map={metalPbr.map}
-                  normalMap={metalPbr.normalMap}
-                  normalScale={NORMAL_SOFT}
-                  metalness={0.88}
+                  color="#242c37"
+                  map={anodizedPbr.map}
+                  normalMap={anodizedPbr.normalMap}
+                  normalScale={NORMAL_SUBTLE}
+                  roughnessMap={anodizedPbr.roughnessMap}
+                  metalness={0.85}
                   roughness={0.28}
+                  envMapIntensity={1.25}
                 />
               </RoundedBox>
-              <mesh position={[0, 0.025, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+              <mesh position={[0, 0.024, 0]} rotation={[-Math.PI / 2, 0, 0]}>
                 <planeGeometry args={[1.38, 1.58]} />
                 <meshPhysicalMaterial
                   map={solarPbr.map}
                   normalMap={solarPbr.normalMap}
-                  normalScale={NORMAL_MED}
+                  normalScale={NORMAL_SUBTLE}
                   roughnessMap={solarPbr.roughnessMap}
-                  roughness={0.18}
-                  metalness={0.28}
-                  clearcoat={1}
-                  clearcoatRoughness={0.06}
-                  reflectivity={0.92}
+                  metalness={0.9}
+                  roughness={0.15}
+                  clearcoat={1.0}
+                  clearcoatRoughness={0.05}
+                  envMapIntensity={1.35}
                 />
               </mesh>
             </group>

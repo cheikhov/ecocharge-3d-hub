@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Line, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
-import { NORMAL_MED, NORMAL_SOFT, useCachedImagePbrSet } from '../../utils/pbrMaps';
+import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { drawKioskScreen } from '../../utils/textures';
 import { NfcRadarRing } from './CustomShaders';
 import { InternalElectronics } from './InternalElectronics';
@@ -24,15 +24,7 @@ export const CentralKiosk: React.FC = () => {
   const frontDoorRef = useRef<THREE.Group>(null);
   const leftShellRef = useRef<THREE.Group>(null);
   const rightShellRef = useRef<THREE.Group>(null);
-  const metalPbr = useCachedImagePbrSet('/textures/brushed_metal_albedo.jpg', {
-    strength: 1.5,
-    invertRoughness: true,
-    repeatX: 1,
-    repeatY: 2,
-    roughnessMin: 0.22,
-    roughnessMax: 0.48,
-    fallbackColor: '#cbd5e1',
-  });
+  const anodizedPbr = useAnodizedBrushedMetalPbr(1, 2);
 
   const isXray = viewMode === 'xray';
 
@@ -87,7 +79,7 @@ export const CentralKiosk: React.FC = () => {
     }
   });
 
-  const neonGlow = powerOutage ? 0.08 : tamperAlarm ? 2.8 : 2.35;
+  const neonGlow = powerOutage ? 0.08 : tamperAlarm ? 2.2 : 1.85;
   const neonColor = tamperAlarm ? '#ef4444' : '#22c55e';
   const nfcActive = bike.authMethod === 'nfc' || scooter.authMethod === 'nfc';
 
@@ -124,32 +116,34 @@ export const CentralKiosk: React.FC = () => {
         </>
       )}
 
-      {/* Rear Structural Pillar Core */}
-      <RoundedBox args={[0.98, 2.86, 0.16]} radius={0.025} smoothness={2} position={[0, 1.72, -0.22]} castShadow receiveShadow>
+      {/* Rear Black Anodized Structural Pillar Core */}
+      <RoundedBox args={[0.98, 2.86, 0.16]} radius={0.028} smoothness={3} position={[0, 1.72, -0.22]} castShadow receiveShadow>
         <meshStandardMaterial
-          color="#cbd5e1"
-          map={metalPbr.map}
-          normalMap={metalPbr.normalMap}
-          normalScale={NORMAL_MED}
-          roughnessMap={metalPbr.roughnessMap}
-          roughness={0.42}
-          metalness={0.62}
+          color="#1e242d"
+          map={anodizedPbr.map}
+          normalMap={anodizedPbr.normalMap}
+          normalScale={NORMAL_SUBTLE}
+          roughnessMap={anodizedPbr.roughnessMap}
+          metalness={0.85}
+          roughness={0.28}
+          envMapIntensity={1.25}
           transparent={isXray}
           opacity={isXray ? 0.2 : 1}
         />
       </RoundedBox>
 
-      {/* Left Side Cladding Shell */}
+      {/* Left Anodized Side Cladding Shell */}
       <group ref={leftShellRef}>
-        <RoundedBox args={[0.1, 2.86, 0.52]} radius={0.02} smoothness={2} position={[-0.48, 1.72, 0]} castShadow receiveShadow>
+        <RoundedBox args={[0.1, 2.86, 0.52]} radius={0.024} smoothness={3} position={[-0.48, 1.72, 0]} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#d8dee6"
-            map={metalPbr.map}
-            normalMap={metalPbr.normalMap}
-            normalScale={NORMAL_MED}
-            roughnessMap={metalPbr.roughnessMap}
-            roughness={0.4}
-            metalness={0.58}
+            color="#202731"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
             transparent={isXray}
             opacity={isXray ? 0.18 : 1}
             wireframe={isXray}
@@ -161,17 +155,18 @@ export const CentralKiosk: React.FC = () => {
         </mesh>
       </group>
 
-      {/* Right Side Cladding Shell */}
+      {/* Right Anodized Side Cladding Shell */}
       <group ref={rightShellRef}>
-        <RoundedBox args={[0.1, 2.86, 0.52]} radius={0.02} smoothness={2} position={[0.48, 1.72, 0]} castShadow receiveShadow>
+        <RoundedBox args={[0.1, 2.86, 0.52]} radius={0.024} smoothness={3} position={[0.48, 1.72, 0]} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#d8dee6"
-            map={metalPbr.map}
-            normalMap={metalPbr.normalMap}
-            normalScale={NORMAL_MED}
-            roughnessMap={metalPbr.roughnessMap}
-            roughness={0.4}
-            metalness={0.58}
+            color="#202731"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
             transparent={isXray}
             opacity={isXray ? 0.18 : 1}
             wireframe={isXray}
@@ -185,21 +180,22 @@ export const CentralKiosk: React.FC = () => {
 
       {/* Base Under-Glow LED Skirt */}
       <mesh position={[0, 0.31, 0.04]}>
-        <boxGeometry args={[1.08, 0.035, 0.58]} />
-        <meshStandardMaterial color={neonColor} emissive={neonColor} emissiveIntensity={neonGlow * 0.9} toneMapped={false} />
+        <boxGeometry args={[1.08, 0.032, 0.58]} />
+        <meshStandardMaterial color={neonColor} emissive={neonColor} emissiveIntensity={neonGlow * 0.85} toneMapped={false} />
       </mesh>
 
-      {/* Front Kiosk Door & Hardware Assembly */}
+      {/* Front Kiosk Anodized Door & Hardware Assembly */}
       <group ref={frontDoorRef}>
-        <RoundedBox args={[0.96, 2.84, 0.08]} radius={0.024} smoothness={2} position={[0, 1.72, 0.25]} castShadow receiveShadow>
+        <RoundedBox args={[0.96, 2.84, 0.08]} radius={0.026} smoothness={3} position={[0, 1.72, 0.25]} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#dbe2ea"
-            map={metalPbr.map}
-            normalMap={metalPbr.normalMap}
-            normalScale={NORMAL_SOFT}
-            roughnessMap={metalPbr.roughnessMap}
-            roughness={0.36}
-            metalness={0.62}
+            color="#272f3b"
+            map={anodizedPbr.map}
+            normalMap={anodizedPbr.normalMap}
+            normalScale={NORMAL_SUBTLE}
+            roughnessMap={anodizedPbr.roughnessMap}
+            metalness={0.85}
+            roughness={0.28}
+            envMapIntensity={1.25}
             transparent={isXray}
             opacity={isXray ? 0.16 : 1}
           />
@@ -214,23 +210,26 @@ export const CentralKiosk: React.FC = () => {
         <mesh position={[0, 2.02, 0.3]}>
           <boxGeometry args={[0.78, 1.5, 0.02]} />
           <meshStandardMaterial
-            color="#090d12"
-            roughness={0.18}
-            metalness={0.2}
+            color="#070b10"
+            roughness={0.14}
+            metalness={0.25}
             transparent={isXray}
             opacity={isXray ? 0.14 : 1}
           />
         </mesh>
 
-        {/* Interactive OLED Screen Mesh */}
+        {/* Interactive OLED Screen Mesh (selective Bloom glow via emissiveIntensity > 1.1) */}
         <mesh position={[0, 2.02, 0.312]}>
           <planeGeometry args={[0.73, 1.44]} />
-          <meshStandardMaterial
+          <meshPhysicalMaterial
             map={screenTexture}
             emissiveMap={screenTexture}
             emissive="#ffffff"
-            emissiveIntensity={powerOutage ? 0.3 : 0.92}
-            roughness={0.18}
+            emissiveIntensity={powerOutage ? 0.28 : 1.18}
+            roughness={0.12}
+            clearcoat={0.85}
+            clearcoatRoughness={0.08}
+            toneMapped={false}
             transparent={isXray}
             opacity={isXray ? 0.22 : 1}
           />
@@ -243,14 +242,15 @@ export const CentralKiosk: React.FC = () => {
 
         {/* Lower Hardware Outlet Panel (220V AC Socket + Dual USB-A / USB-C) */}
         <group position={[0, 0.78, 0.295]}>
-          <RoundedBox args={[0.8, 0.56, 0.026]} radius={0.014} smoothness={2}>
+          <RoundedBox args={[0.8, 0.56, 0.026]} radius={0.016} smoothness={3}>
             <meshStandardMaterial
-              color="#cbd5e1"
-              map={metalPbr.map}
-              normalMap={metalPbr.normalMap}
-              normalScale={NORMAL_SOFT}
-              roughness={0.34}
-              metalness={0.68}
+              color="#343e4d"
+              map={anodizedPbr.map}
+              normalMap={anodizedPbr.normalMap}
+              normalScale={NORMAL_SUBTLE}
+              roughnessMap={anodizedPbr.roughnessMap}
+              metalness={0.85}
+              roughness={0.28}
               transparent={isXray}
               opacity={isXray ? 0.25 : 1}
             />
@@ -259,19 +259,19 @@ export const CentralKiosk: React.FC = () => {
           {/* LEFT: 220V AC Type-E / Schuko Recessed Outlet */}
           <group position={[-0.2, 0.02, 0.018]}>
             <RoundedBox args={[0.28, 0.28, 0.02]} radius={0.012} smoothness={3}>
-              <meshStandardMaterial color="#111827" roughness={0.45} metalness={0.3} />
+              <meshStandardMaterial color="#141921" roughness={0.38} metalness={0.65} />
             </RoundedBox>
             <mesh position={[0, 0, 0.012]} rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.095, 0.095, 0.02, 24]} />
-              <meshStandardMaterial color="#020617" roughness={0.7} />
+              <meshStandardMaterial color="#020617" roughness={0.65} />
             </mesh>
             <mesh position={[-0.036, 0, 0.022]} rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.012, 0.012, 0.01, 12]} />
-              <meshStandardMaterial color="#94a3b8" metalness={0.8} />
+              <meshStandardMaterial color="#94a3b8" metalness={0.85} />
             </mesh>
             <mesh position={[0.036, 0, 0.022]} rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.012, 0.012, 0.01, 12]} />
-              <meshStandardMaterial color="#94a3b8" metalness={0.8} />
+              <meshStandardMaterial color="#94a3b8" metalness={0.85} />
             </mesh>
             <mesh position={[0, 0.046, 0.026]} rotation={[Math.PI / 2, 0, 0]}>
               <cylinderGeometry args={[0.008, 0.008, 0.03, 10]} />
@@ -282,7 +282,7 @@ export const CentralKiosk: React.FC = () => {
               <meshStandardMaterial
                 color={powerOutage ? '#ef4444' : '#22c55e'}
                 emissive={powerOutage ? '#ef4444' : '#22c55e'}
-                emissiveIntensity={2.0}
+                emissiveIntensity={1.8}
                 toneMapped={false}
               />
             </mesh>
@@ -291,7 +291,7 @@ export const CentralKiosk: React.FC = () => {
           {/* RIGHT: Dual USB-A / USB-C Fast Charging Module */}
           <group position={[0.2, 0.02, 0.018]}>
             <RoundedBox args={[0.28, 0.28, 0.02]} radius={0.012} smoothness={3}>
-              <meshStandardMaterial color="#f8fafc" roughness={0.35} metalness={0.15} />
+              <meshStandardMaterial color="#e2e8f0" roughness={0.32} metalness={0.35} />
             </RoundedBox>
             <mesh position={[0, 0.06, 0.014]}>
               <boxGeometry args={[0.12, 0.045, 0.015]} />
@@ -299,7 +299,7 @@ export const CentralKiosk: React.FC = () => {
             </mesh>
             <mesh position={[0, 0.06, 0.02]}>
               <boxGeometry args={[0.09, 0.014, 0.008]} />
-              <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={powerOutage ? 0 : 1.1} />
+              <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={powerOutage ? 0 : 1.3} toneMapped={false} />
             </mesh>
             <mesh position={[0, -0.045, 0.014]}>
               <boxGeometry args={[0.12, 0.045, 0.015]} />
@@ -307,14 +307,14 @@ export const CentralKiosk: React.FC = () => {
             </mesh>
             <mesh position={[0, -0.045, 0.02]}>
               <boxGeometry args={[0.09, 0.014, 0.008]} />
-              <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={powerOutage ? 0 : 1.1} />
+              <meshStandardMaterial color="#38bdf8" emissive="#0284c7" emissiveIntensity={powerOutage ? 0 : 1.3} toneMapped={false} />
             </mesh>
             <mesh position={[0.1, 0.1, 0.015]}>
               <sphereGeometry args={[0.012, 10, 10]} />
               <meshStandardMaterial
                 color={powerOutage ? '#ef4444' : '#22c55e'}
                 emissive={powerOutage ? '#ef4444' : '#22c55e'}
-                emissiveIntensity={2.0}
+                emissiveIntensity={1.8}
                 toneMapped={false}
               />
             </mesh>

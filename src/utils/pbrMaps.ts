@@ -19,20 +19,22 @@ export interface PbrOptions {
 }
 
 // Static shared normalScale vectors (prevents per-render Vector2 allocations)
+export const NORMAL_SUBTLE = new THREE.Vector2(0.15, 0.15);
 export const NORMAL_SOFT = new THREE.Vector2(0.24, 0.24);
 export const NORMAL_MED = new THREE.Vector2(0.38, 0.38);
-export const NORMAL_STRONG = new THREE.Vector2(0.65, 0.65);
+export const NORMAL_STRONG = new THREE.Vector2(0.62, 0.62);
 
 const pbrCache = new Map<string, PbrTextureSet>();
 const pbrPromiseCache = new Map<string, Promise<PbrTextureSet>>();
 const placeholderCache = new Map<string, PbrTextureSet>();
 
 function getInstantPlaceholder(
-  hexColor = '#475569',
+  hexColor = '#64748b',
   repeatX = 1,
-  repeatY = 1
+  repeatY = 1,
+  roughByte = 210
 ): PbrTextureSet {
-  const key = `${hexColor}|${repeatX}|${repeatY}`;
+  const key = `${hexColor}|${repeatX}|${repeatY}|${roughByte}`;
   const existing = placeholderCache.get(key);
   if (existing) return existing;
 
@@ -55,15 +57,21 @@ function getInstantPlaceholder(
   const set: PbrTextureSet = {
     map: mkTex(hexColor, true),
     normalMap: mkTex('rgb(128,128,255)', false),
-    roughnessMap: mkTex('rgb(160,160,160)', false),
+    roughnessMap: mkTex(`rgb(${roughByte},${roughByte},${roughByte})`, false),
   };
   placeholderCache.set(key, set);
   return set;
 }
 
-function configureTex(tex: THREE.Texture, isSrgb: boolean, repeatX: number, repeatY: number) {
+function configureTex(
+  tex: THREE.Texture,
+  isSrgb: boolean,
+  repeatX: number,
+  repeatY: number,
+  anisotropy = 4
+) {
   tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-  tex.anisotropy = 4;
+  tex.anisotropy = anisotropy;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(repeatX, repeatY);
@@ -85,12 +93,11 @@ export function buildPbrMapsFromSource(
     normalSize = 256,
   } = options;
 
-  // Keep full-res albedo map directly on GPU without CPU pixel copying when HTMLImageElement
   let map: THREE.Texture;
   if (source instanceof HTMLImageElement) {
-    map = configureTex(new THREE.Texture(source), true, repeatX, repeatY);
+    map = configureTex(new THREE.Texture(source), true, repeatX, repeatY, 8);
   } else {
-    map = configureTex(new THREE.CanvasTexture(source), true, repeatX, repeatY);
+    map = configureTex(new THREE.CanvasTexture(source), true, repeatX, repeatY, 8);
   }
 
   // Downsample once to lightweight 256x256 buffer for fast Sobel normal + roughness computation
@@ -160,8 +167,8 @@ export function buildPbrMapsFromSource(
 
   return {
     map,
-    normalMap: configureTex(new THREE.CanvasTexture(normCanvas), false, repeatX, repeatY),
-    roughnessMap: configureTex(new THREE.CanvasTexture(roughCanvas), false, repeatX, repeatY),
+    normalMap: configureTex(new THREE.CanvasTexture(normCanvas), false, repeatX, repeatY, 4),
+    roughnessMap: configureTex(new THREE.CanvasTexture(roughCanvas), false, repeatX, repeatY, 4),
   };
 }
 
@@ -243,10 +250,242 @@ export function useCachedImagePbrSet(
   return pbrSet;
 }
 
-export function useAsphaltRoadImagePbr(url: string): PbrTextureSet {
-  const cacheKey = `road|${url}`;
+/**
+ * Lightweight Anodized Brushed Metal PBR Set (256x256).
+ * Engineered for dark anodized aluminum frames & locker cabinets (metalness: 0.85, roughness: 0.28).
+ * Keeps albedo neutral-light brushed metallic so material `color` controls exact anodized shade
+ * while `roughnessMap` (0.74..1.0 * 0.28 -> 0.21..0.28) provides directional micro-roughness variation.
+ */
+export function useAnodizedBrushedMetalPbr(repeatX = 1, repeatY = 1): PbrTextureSet {
+  const cacheKey = `anodized-metal|${repeatX}|${repeatY}`;
   const [pbrSet, setPbrSet] = useState<PbrTextureSet>(
-    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder('#2a3038', 1, 1)
+    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder('#d4dbe3', repeatX, repeatY, 224)
+  );
+
+  useEffect(() => {
+    const cached = pbrCache.get(cacheKey);
+    if (cached) {
+      setPbrSet(cached);
+      return;
+    }
+
+    let active = true;
+    let promise = pbrPromiseCache.get(cacheKey);
+    if (!promise) {
+      promise = loadImage('/textures/brushed_metal_albedo.jpg')
+        .catch(() => null)
+        .then((img) =>
+          deferWork(() => {
+            const size = 256;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d')!;
+
+            ctx.fillStyle = '#cfd6de';
+            ctx.fillRect(0, 0, size, size);
+
+            if (img) {
+              ctx.globalAlpha = 0.45;
+              ctx.drawImage(img, 0, 0, size, size);
+              ctx.globalAlpha = 1.0;
+            }
+
+            // Fine anisotropic horizontal brush streaks + micro-anodized grain
+            for (let y = 0; y < size; y++) {
+              const band = ((y * 73 + (y % 5) * 19) % 37) - 18;
+              ctx.fillStyle =
+                band > 0
+                  ? `rgba(248, 251, 255, ${(band / 18) * 0.16})`
+                  : `rgba(110, 122, 136, ${(-band / 18) * 0.14})`;
+              ctx.fillRect(0, y, size, 1);
+            }
+
+            // Micro-roughness cellular anodized variation patches
+            for (let i = 0; i < 1800; i++) {
+              const x = (i * 97) % size;
+              const y = (i * 53 + (i % 11) * 7) % size;
+              const w = 6 + (i % 18);
+              ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.06)' : 'rgba(71,85,105,0.07)';
+              ctx.fillRect(x, y, w, 1);
+            }
+
+            const built = buildPbrMapsFromSource(canvas, {
+              strength: 1.15,
+              invertRoughness: true,
+              repeatX,
+              repeatY,
+              roughnessMin: 0.74,
+              roughnessMax: 1.0,
+              normalSize: 256,
+            });
+            pbrCache.set(cacheKey, built);
+            return built;
+          })
+        );
+      pbrPromiseCache.set(cacheKey, promise);
+    }
+
+    promise.then((built) => {
+      if (active) setPbrSet(built);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, repeatX, repeatY]);
+
+  return pbrSet;
+}
+
+/**
+ * High-realism Monocrystalline Solar Panel PBR Set (512x512 albedo + 256x256 normal/roughness).
+ * Tuned for meshPhysicalMaterial with metalness: 0.9, roughness: 0.15, clearcoat: 1.0.
+ */
+export function useMonocrystallineSolarPbr(): PbrTextureSet {
+  const cacheKey = 'monocrystalline-solar-v2';
+  const [pbrSet, setPbrSet] = useState<PbrTextureSet>(
+    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder('#1a4488', 1, 1, 215)
+  );
+
+  useEffect(() => {
+    const cached = pbrCache.get(cacheKey);
+    if (cached) {
+      setPbrSet(cached);
+      return;
+    }
+
+    let active = true;
+    let promise = pbrPromiseCache.get(cacheKey);
+    if (!promise) {
+      promise = loadImage('/textures/solar_panel_albedo.jpg')
+        .catch(() => null)
+        .then((img) =>
+          deferWork(() => {
+            const size = 512;
+            const canvas = document.createElement('canvas');
+            canvas.width = size;
+            canvas.height = size;
+            const ctx = canvas.getContext('2d')!;
+
+            // Dark anodized Tedlar backsheet base
+            ctx.fillStyle = '#0d192b';
+            ctx.fillRect(0, 0, size, size);
+
+            const cols = 6;
+            const rows = 10;
+            const pad = 10;
+            const cellW = (size - pad * 2) / cols;
+            const cellH = (size - pad * 2) / rows;
+
+            for (let r = 0; r < rows; r++) {
+              for (let c = 0; c < cols; c++) {
+                const x = pad + c * cellW;
+                const y = pad + r * cellH;
+                const v = ((r * 11 + c * 17) % 7) * 3;
+
+                // Rich sapphire-cobalt silicon wafer (bright enough for F0 reflection at metalness 0.9)
+                const grad = ctx.createLinearGradient(x, y, x + cellW, y + cellH);
+                grad.addColorStop(0, `rgb(${24 + v}, ${64 + v}, ${136 + v * 2})`);
+                grad.addColorStop(0.5, `rgb(${32 + v}, ${78 + v}, ${156 + v * 2})`);
+                grad.addColorStop(1, `rgb(${20 + v}, ${56 + v}, ${124 + v * 2})`);
+                ctx.fillStyle = grad;
+
+                // Pseudo-square chamfered monocrystalline wafer octagon
+                const ch = 5.2;
+                const inset = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(x + inset + ch, y + inset);
+                ctx.lineTo(x + cellW - inset - ch, y + inset);
+                ctx.lineTo(x + cellW - inset, y + inset + ch);
+                ctx.lineTo(x + cellW - inset, y + cellH - inset - ch);
+                ctx.lineTo(x + cellW - inset - ch, y + cellH - inset);
+                ctx.lineTo(x + inset + ch, y + cellH - inset);
+                ctx.lineTo(x + inset, y + cellH - inset - ch);
+                ctx.lineTo(x + inset, y + inset + ch);
+                ctx.closePath();
+                ctx.fill();
+
+                // Fine horizontal collector fingers
+                ctx.fillStyle = 'rgba(186, 206, 232, 0.22)';
+                for (let f = 1; f < 8; f++) {
+                  ctx.fillRect(x + inset + 2, y + (cellH * f) / 8, cellW - inset * 2 - 4, 0.65);
+                }
+
+                // 4 precision silver busbars per monocrystalline cell
+                ctx.fillStyle = 'rgba(226, 235, 246, 0.78)';
+                for (let b = 1; b <= 4; b++) {
+                  const bx = x + (cellW * b) / 5 - 0.55;
+                  ctx.fillRect(bx, y + inset + 1, 1.1, cellH - inset * 2 - 2);
+                }
+              }
+            }
+
+            // Subtle overlay of Gemini silicon wafer texture for micro-crystalline realism
+            if (img) {
+              ctx.save();
+              ctx.globalAlpha = 0.18;
+              ctx.globalCompositeOperation = 'overlay';
+              ctx.drawImage(img, 0, 0, size, size);
+              ctx.restore();
+            }
+
+            // Classic white/silver backsheet diamonds at monocrystalline cell corners
+            ctx.fillStyle = '#e2ecfb';
+            for (let r = 1; r < rows; r++) {
+              for (let c = 1; c < cols; c++) {
+                const ix = pad + c * cellW;
+                const iy = pad + r * cellH;
+                ctx.beginPath();
+                ctx.moveTo(ix, iy - 5.2);
+                ctx.lineTo(ix + 5.2, iy);
+                ctx.lineTo(ix, iy + 5.2);
+                ctx.lineTo(ix - 5.2, iy);
+                ctx.closePath();
+                ctx.fill();
+              }
+            }
+
+            // Perimeter anodized bus frame line
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(pad - 1, pad - 1, size - (pad - 1) * 2, size - (pad - 1) * 2);
+
+            const built = buildPbrMapsFromSource(canvas, {
+              strength: 1.35,
+              invertRoughness: false,
+              repeatX: 1,
+              repeatY: 1,
+              roughnessMin: 0.72,
+              roughnessMax: 1.0,
+              normalSize: 256,
+            });
+            pbrCache.set(cacheKey, built);
+            return built;
+          })
+        );
+      pbrPromiseCache.set(cacheKey, promise);
+    }
+
+    promise.then((built) => {
+      if (active) setPbrSet(built);
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return pbrSet;
+}
+
+/**
+ * Station Bay Dark Rolled Asphalt Roadbed with Thermoplastic Markings (1024x512 + 256x256 normal/roughness).
+ */
+export function useAsphaltRoadImagePbr(url: string): PbrTextureSet {
+  const cacheKey = `road-v2|${url}`;
+  const [pbrSet, setPbrSet] = useState<PbrTextureSet>(
+    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder('#2a3038', 1, 1, 230)
   );
 
   useEffect(() => {
@@ -269,10 +508,21 @@ export function useAsphaltRoadImagePbr(url: string): PbrTextureSet {
           ctx.drawImage(img, 0, 0, 512, 512);
           ctx.drawImage(img, 512, 0, 512, 512);
 
-          ctx.fillStyle = 'rgba(15, 19, 24, 0.34)';
+          // Rich dark architectural rolled asphalt tone
+          ctx.fillStyle = 'rgba(22, 27, 34, 0.28)';
           ctx.fillRect(0, 0, 1024, 512);
 
-          ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
+          // Mineral aggregate micro-grit
+          for (let i = 0; i < 6500; i++) {
+            const x = (i * 109) % 1024;
+            const y = (i * 67 + (i % 13) * 17) % 512;
+            ctx.fillStyle =
+              i % 3 === 0 ? 'rgba(203, 213, 225, 0.14)' : 'rgba(15, 23, 42, 0.18)';
+            ctx.fillRect(x, y, 2, 2);
+          }
+
+          // Crisp thermoplastic white lane dashes
+          ctx.fillStyle = 'rgba(241, 245, 249, 0.9)';
           const dashes = [90, 240, 390, 620, 770, 910];
           for (const dx of dashes) {
             ctx.fillRect(dx, 355, 70, 12);
@@ -281,12 +531,12 @@ export function useAsphaltRoadImagePbr(url: string): PbrTextureSet {
           ctx.fillRect(506, 405, 12, 55);
 
           const built = buildPbrMapsFromSource(canvas, {
-            strength: 2.6,
+            strength: 2.5,
             invertRoughness: true,
             repeatX: 1,
             repeatY: 1,
-            roughnessMin: 0.65,
-            roughnessMax: 0.96,
+            roughnessMin: 0.68,
+            roughnessMax: 0.98,
             normalSize: 256,
           });
           pbrCache.set(cacheKey, built);
@@ -310,10 +560,13 @@ export function useAsphaltRoadImagePbr(url: string): PbrTextureSet {
   return pbrSet;
 }
 
-export function usePlazaStoneImagePbr(url: string): PbrTextureSet {
-  const cacheKey = `plaza|${url}`;
+/**
+ * Tileable Dark Architectural Urban Asphalt Roadway PBR Set (for outer mobility street strip).
+ */
+export function useDarkAsphaltPlazaPbr(url: string, repeatX = 14, repeatY = 2): PbrTextureSet {
+  const cacheKey = `outer-asphalt|${url}|${repeatX}|${repeatY}`;
   const [pbrSet, setPbrSet] = useState<PbrTextureSet>(
-    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder('#333b44', 12, 12)
+    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder('#2d333c', repeatX, repeatY, 228)
   );
 
   useEffect(() => {
@@ -335,30 +588,144 @@ export function usePlazaStoneImagePbr(url: string): PbrTextureSet {
           const ctx = canvas.getContext('2d')!;
 
           ctx.drawImage(img, 0, 0, size, size);
-          ctx.fillStyle = 'rgba(34, 42, 50, 0.78)';
+          ctx.fillStyle = 'rgba(24, 29, 37, 0.25)';
           ctx.fillRect(0, 0, size, size);
 
-          const cell = size / 4;
-          ctx.strokeStyle = 'rgba(18, 22, 27, 0.9)';
-          ctx.lineWidth = 4;
-          for (let i = 0; i <= 4; i++) {
-            ctx.beginPath();
-            ctx.moveTo(i * cell, 0);
-            ctx.lineTo(i * cell, size);
-            ctx.stroke();
-            ctx.beginPath();
-            ctx.moveTo(0, i * cell);
-            ctx.lineTo(size, i * cell);
-            ctx.stroke();
+          // Fine crushed granite aggregate variation
+          for (let i = 0; i < 4500; i++) {
+            const x = (i * 83) % size;
+            const y = (i * 59 + (i % 17) * 9) % size;
+            ctx.fillStyle = i % 4 === 0 ? 'rgba(226, 232, 240, 0.13)' : 'rgba(15, 23, 42, 0.16)';
+            ctx.fillRect(x, y, 2, 2);
           }
 
           const built = buildPbrMapsFromSource(canvas, {
-            strength: 2.2,
+            strength: 2.6,
             invertRoughness: true,
-            repeatX: 12,
-            repeatY: 12,
-            roughnessMin: 0.62,
-            roughnessMax: 0.92,
+            repeatX,
+            repeatY,
+            roughnessMin: 0.72,
+            roughnessMax: 0.98,
+            normalSize: 256,
+          });
+          pbrCache.set(cacheKey, built);
+          return built;
+        })
+      );
+      pbrPromiseCache.set(cacheKey, promise);
+    }
+
+    promise
+      .then((built) => {
+        if (active) setPbrSet(built);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, url, repeatX, repeatY]);
+
+  return pbrSet;
+}
+
+/**
+ * Realistic Staggered Running-Bond Architectural Precast Concrete Paving PBR Set (512x512 + 256x256 normal/roughness).
+ * Replaces flat dark grid lines with natural light-warm concrete pavers, slab-to-slab tonal variation,
+ * subtle chamfer highlights, and fine recessed mortar seams.
+ */
+export function usePlazaStoneImagePbr(url: string): PbrTextureSet {
+  const repeatX = 16;
+  const repeatY = 14;
+  const cacheKey = `plaza-pavers-v3|${url}|${repeatX}|${repeatY}`;
+  const [pbrSet, setPbrSet] = useState<PbrTextureSet>(
+    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder('#8d96a0', repeatX, repeatY, 220)
+  );
+
+  useEffect(() => {
+    const cached = pbrCache.get(cacheKey);
+    if (cached) {
+      setPbrSet(cached);
+      return;
+    }
+
+    let active = true;
+    let promise = pbrPromiseCache.get(cacheKey);
+    if (!promise) {
+      promise = loadImage(url).then((img) =>
+        deferWork(() => {
+          const size = 512;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d')!;
+
+          // Recessed sand-cement mortar joint base
+          ctx.fillStyle = '#5e6670';
+          ctx.fillRect(0, 0, size, size);
+
+          const rows = 4;
+          const cols = 2;
+          const rowH = size / rows;
+          const slabW = size / cols;
+          const joint = 3.0;
+
+          const drawSlab = (sx: number, sy: number, sw: number, sh: number, seed: number) => {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(sx + joint * 0.5, sy + joint * 0.5, sw - joint, sh - joint);
+            ctx.clip();
+
+            // Sample shifted region of concrete_plinth_albedo.jpg so adjacent slabs never repeat identically
+            const ox = ((seed * 137) % 256);
+            const oy = ((seed * 93) % 256);
+            ctx.drawImage(img, ox, oy, 256, 256, sx, sy, sw, sh);
+
+            // Physical medium-tone architectural precast concrete albedo (prevents daylight blowout & reveals soft shadows)
+            const toneShift = ((seed * 29) % 17) - 8;
+            const r = 136 + toneShift;
+            const g = 142 + toneShift;
+            const b = 149 + toneShift;
+            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.64)`;
+            ctx.fillRect(sx, sy, sw, sh);
+
+            // Soft micro-chamfer top/left highlight along slab edge
+            ctx.strokeStyle = 'rgba(226, 232, 240, 0.24)';
+            ctx.lineWidth = 1.5;
+            ctx.strokeRect(sx + joint * 0.5 + 0.75, sy + joint * 0.5 + 0.75, sw - joint - 1.5, sh - joint - 1.5);
+
+            ctx.restore();
+          };
+
+          for (let r = 0; r < rows; r++) {
+            const stagger = r % 2 === 1 ? slabW * 0.5 : 0;
+            for (let c = -1; c <= cols; c++) {
+              const sx = c * slabW + stagger;
+              const sy = r * rowH;
+              if (sx + slabW <= 0 || sx >= size) continue;
+              // Wrap seed seamlessly at tile boundaries (c === -1 and c === cols - 1 share wrap on odd rows)
+              const wrappedCol = ((c % cols) + cols) % cols;
+              const seed = r * 7 + wrappedCol * 13 + 3;
+              drawSlab(sx, sy, slabW, rowH, seed);
+            }
+          }
+
+          // Fine weathered architectural granite/sand speckle across pavers
+          for (let i = 0; i < 4200; i++) {
+            const x = (i * 79) % size;
+            const y = (i * 47 + (i % 11) * 13) % size;
+            ctx.fillStyle =
+              i % 2 === 0 ? 'rgba(255, 255, 255, 0.08)' : 'rgba(71, 85, 105, 0.09)';
+            ctx.fillRect(x, y, 1.5, 1.5);
+          }
+
+          const built = buildPbrMapsFromSource(canvas, {
+            strength: 1.85,
+            invertRoughness: true,
+            repeatX,
+            repeatY,
+            roughnessMin: 0.74,
+            roughnessMax: 0.96,
             normalSize: 256,
           });
           pbrCache.set(cacheKey, built);
