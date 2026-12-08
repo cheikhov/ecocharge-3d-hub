@@ -748,3 +748,148 @@ export function usePlazaStoneImagePbr(url: string): PbrTextureSet {
 
   return pbrSet;
 }
+
+const srgbTexCache = new Map<string, THREE.Texture>();
+const srgbPromiseCache = new Map<string, Promise<THREE.Texture>>();
+
+/**
+ * Loads and caches a single sRGB image texture asynchronously with an instant 4x4 fallback.
+ */
+export function useCachedSrgbTexture(url: string, fallbackColor = '#0b1c26'): THREE.Texture {
+  const [tex, setTex] = useState<THREE.Texture>(
+    () => srgbTexCache.get(url) ?? getInstantPlaceholder(fallbackColor, 1, 1).map
+  );
+
+  useEffect(() => {
+    const cached = srgbTexCache.get(url);
+    if (cached) {
+      setTex(cached);
+      return;
+    }
+
+    let active = true;
+    let promise = srgbPromiseCache.get(url);
+    if (!promise) {
+      promise = loadImage(url).then((img) => {
+        const loaded = configureTex(new THREE.Texture(img), true, 1, 1, 8);
+        loaded.wrapS = THREE.ClampToEdgeWrapping;
+        loaded.wrapT = THREE.ClampToEdgeWrapping;
+        loaded.repeat.set(1, 1);
+        loaded.needsUpdate = true;
+        srgbTexCache.set(url, loaded);
+        return loaded;
+      });
+      srgbPromiseCache.set(url, promise);
+    }
+
+    promise
+      .then((loaded) => {
+        if (active) setTex(loaded);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [url]);
+
+  return tex;
+}
+
+/**
+ * Lightweight 256x256 Woven Textile PBR Set for realistic commuter jackets, hoodies, and denim trousers.
+ */
+export function useWovenFabricPbr(repeatX = 4, repeatY = 4): PbrTextureSet {
+  const cacheKey = `woven-fabric|${repeatX}|${repeatY}`;
+  const [pbrSet, setPbrSet] = useState<PbrTextureSet>(() => {
+    const existing = pbrCache.get(cacheKey);
+    if (existing) return existing;
+
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+
+    // Neutral light weave base so material `color` controls garment hue accurately
+    ctx.fillStyle = '#dde2e8';
+    ctx.fillRect(0, 0, size, size);
+
+    for (let y = 0; y < size; y += 2) {
+      for (let x = 0; x < size; x += 2) {
+        const checker = ((x >> 1) + (y >> 1)) % 2 === 0;
+        ctx.fillStyle = checker ? 'rgba(255,255,255,0.16)' : 'rgba(100,116,139,0.18)';
+        ctx.fillRect(x, y, 2, 1);
+      }
+    }
+
+    const built = buildPbrMapsFromSource(canvas, {
+      strength: 1.4,
+      invertRoughness: true,
+      repeatX,
+      repeatY,
+      roughnessMin: 0.74,
+      roughnessMax: 0.96,
+      normalSize: 128,
+    });
+    pbrCache.set(cacheKey, built);
+    return built;
+  });
+
+  useEffect(() => {
+    const existing = pbrCache.get(cacheKey);
+    if (existing) setPbrSet(existing);
+  }, [cacheKey]);
+
+  return pbrSet;
+}
+
+/**
+ * Lightweight 128x128 Knurled Tire Tread PBR Set for realistic e-bike rubber tires.
+ */
+export function useTireTreadPbr(repeatX = 24, repeatY = 2): PbrTextureSet {
+  const cacheKey = `tire-tread|${repeatX}|${repeatY}`;
+  const [pbrSet, setPbrSet] = useState<PbrTextureSet>(() => {
+    const existing = pbrCache.get(cacheKey);
+    if (existing) return existing;
+
+    const size = 128;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d')!;
+
+    ctx.fillStyle = '#1d2126';
+    ctx.fillRect(0, 0, size, size);
+
+    // Directional chevron tread lugs
+    ctx.strokeStyle = '#0e1114';
+    ctx.lineWidth = 6;
+    for (let y = -16; y < size + 32; y += 22) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(size * 0.5, y + 18);
+      ctx.lineTo(size, y);
+      ctx.stroke();
+    }
+
+    const built = buildPbrMapsFromSource(canvas, {
+      strength: 3.2,
+      invertRoughness: true,
+      repeatX,
+      repeatY,
+      roughnessMin: 0.72,
+      roughnessMax: 0.94,
+      normalSize: 128,
+    });
+    pbrCache.set(cacheKey, built);
+    return built;
+  });
+
+  useEffect(() => {
+    const existing = pbrCache.get(cacheKey);
+    if (existing) setPbrSet(existing);
+  }, [cacheKey]);
+
+  return pbrSet;
+}

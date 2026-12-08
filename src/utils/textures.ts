@@ -985,3 +985,236 @@ export function createOvercastUrbanHdriTexture(): THREE.CanvasTexture {
   cachedOvercastEnvTex = tex;
   return tex;
 }
+
+const phoneScreenCache = new Map<string, THREE.CanvasTexture>();
+
+/**
+ * Crisp 256x512 OLED Smartphone UI CanvasTexture for realistic closeup and overview readability.
+ */
+export function createSmartphoneScreenTexture(
+  mode: 'nfc' | 'qr' | 'charging',
+  chargingActive = true
+): THREE.CanvasTexture {
+  const key = `${mode}|${chargingActive ? 1 : 0}`;
+  const existing = phoneScreenCache.get(key);
+  if (existing) return existing;
+
+  const w = 256;
+  const h = 512;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  // Rich OLED wallpaper gradient
+  const bg = ctx.createLinearGradient(0, 0, w, h);
+  bg.addColorStop(0, '#09111e');
+  bg.addColorStop(0.55, '#0c1f33');
+  bg.addColorStop(1, '#071419');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Dynamic Island pill at top
+  ctx.fillStyle = '#020617';
+  drawRoundedRect(ctx, 84, 14, 88, 22, 11);
+  ctx.fill();
+  ctx.fillStyle = '#1e293b';
+  ctx.beginPath();
+  ctx.arc(154, 25, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Status bar time & signal
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 14px Inter, Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('18:30', 22, 30);
+  ctx.fillStyle = '#4ade80';
+  ctx.fillRect(212, 20, 22, 11);
+
+  if (mode === 'nfc') {
+    // ECOCHARGE Mobility Pass NFC Tap Card
+    const cardGrad = ctx.createLinearGradient(22, 68, 234, 212);
+    cardGrad.addColorStop(0, '#059669');
+    cardGrad.addColorStop(1, '#0f766e');
+    ctx.fillStyle = cardGrad;
+    drawRoundedRect(ctx, 22, 68, 212, 134, 18);
+    ctx.fill();
+
+    drawLeaf(ctx, 56, 106, 30, '#86efac');
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 20px Inter, Arial, sans-serif';
+    ctx.fillText('ECOCHARGE', 80, 112);
+    ctx.font = '500 13px Inter, Arial, sans-serif';
+    ctx.fillStyle = '#d1fae5';
+    ctx.fillText('MOBILITY PASS • NFC', 38, 178);
+
+    // Contactless ripple indicator
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 4;
+    for (let i = 1; i <= 3; i++) {
+      ctx.beginPath();
+      ctx.arc(128, 305, 16 + i * 18, -Math.PI * 0.78, -Math.PI * 0.22);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(128, 305, 9, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 20px Inter, Arial, sans-serif';
+    ctx.fillText(chargingActive ? 'Verrouillé • En Charge' : 'Badge NFC Prêt', 128, 368);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '500 14px Inter, Arial, sans-serif';
+    ctx.fillText('Baie A1 • 420W Solaires', 128, 396);
+  } else if (mode === 'qr') {
+    // QR Code Scanner HUD
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.lineWidth = 2;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+    drawRoundedRect(ctx, 28, 92, 200, 220, 18);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing cyan corner scanner brackets
+    const b = 30;
+    const x0 = 52;
+    const y0 = 116;
+    const x1 = 204;
+    const y1 = 288;
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0 + b); ctx.lineTo(x0, y0); ctx.lineTo(x0 + b, y0);
+    ctx.moveTo(x1 - b, y0); ctx.lineTo(x1, y0); ctx.lineTo(x1, y0 + b);
+    ctx.moveTo(x0, y1 - b); ctx.lineTo(x0, y1); ctx.lineTo(x0 + b, y1);
+    ctx.moveTo(x1 - b, y1); ctx.lineTo(x1, y1); ctx.lineTo(x1, y1 - b);
+    ctx.stroke();
+
+    // Mini QR pattern in viewfinder
+    ctx.fillStyle = '#e2e8f0';
+    for (let r = 0; r < 6; r++) {
+      for (let c = 0; c < 6; c++) {
+        if ((r + c * 3) % 2 === 0 || (r < 2 && c < 2)) {
+          ctx.fillRect(82 + c * 15, 152 + r * 15, 12, 12);
+        }
+      }
+    }
+
+    ctx.fillStyle = '#10b981';
+    drawRoundedRect(ctx, 36, 350, 184, 46, 23);
+    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 17px Inter, Arial, sans-serif';
+    ctx.fillText(chargingActive ? 'Trottinette Active' : 'Scan QR Code', 128, 378);
+  } else {
+    // Fast USB-C PD Charging Ring UI
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = 'bold 54px Inter, Arial, sans-serif';
+    ctx.fillText('18:30', 128, 126);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '500 15px Inter, Arial, sans-serif';
+    ctx.fillText('Mardi 8 Décembre', 128, 154);
+
+    // Emerald circular charge progress ring
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.2)';
+    ctx.lineWidth = 14;
+    ctx.beginPath();
+    ctx.arc(128, 286, 68, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.strokeStyle = chargingActive ? '#22c55e' : '#38bdf8';
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(128, 286, 68, -Math.PI / 2, Math.PI * 1.15);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 34px Inter, Arial, sans-serif';
+    ctx.fillText('84%', 128, 294);
+    ctx.fillStyle = '#4ade80';
+    ctx.font = '600 14px Inter, Arial, sans-serif';
+    ctx.fillText(chargingActive ? 'USB-C PD • 22.5W' : 'En Pause', 128, 322);
+
+    ctx.fillStyle = 'rgba(30, 41, 59, 0.78)';
+    drawRoundedRect(ctx, 24, 396, 208, 62, 16);
+    ctx.fill();
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 15px Inter, Arial, sans-serif';
+    ctx.fillText('100% Énergie Solaire', 128, 432);
+  }
+
+  // Home indicator bar
+  ctx.fillStyle = 'rgba(248, 250, 252, 0.75)';
+  drawRoundedRect(ctx, 84, 492, 88, 5, 2.5);
+  ctx.fill();
+
+  const tex = setupTexture(canvas);
+  phoneScreenCache.set(key, tex);
+  return tex;
+}
+
+const laptopScreenCache = new Map<boolean, THREE.CanvasTexture>();
+
+/**
+ * Crisp 512x320 Laptop Display CanvasTexture showing workspace telemetry & AC charge status.
+ */
+export function createLaptopScreenTexture(chargingActive = true): THREE.CanvasTexture {
+  const existing = laptopScreenCache.get(chargingActive);
+  if (existing) return existing;
+
+  const w = 512;
+  const h = 320;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.fillStyle = '#0b1220';
+  ctx.fillRect(0, 0, w, h);
+
+  // macOS-style top menu bar
+  ctx.fillStyle = '#111b2e';
+  ctx.fillRect(0, 0, w, 24);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = '600 12px Inter, Arial, sans-serif';
+  ctx.fillText('ECOCHARGE Studio', 16, 16);
+  ctx.textAlign = 'right';
+  ctx.fillStyle = chargingActive ? '#4ade80' : '#94a3b8';
+  ctx.fillText(chargingActive ? 'AC 220V • 92%' : 'Batterie 92%', w - 16, 16);
+
+  // App window
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#152033';
+  drawRoundedRect(ctx, 22, 38, w - 44, h - 62, 12);
+  ctx.fill();
+
+  // Window traffic light dots
+  ['#ef4444', '#f59e0b', '#22c55e'].forEach((c, idx) => {
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.arc(42 + idx * 16, 56, 5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Clean telemetry bar chart inside laptop workspace
+  const bars = [0.45, 0.62, 0.78, 0.92, 0.85, 0.96, 0.88, 0.72];
+  bars.forEach((v, i) => {
+    const bx = 56 + i * 50;
+    const bh = v * 120;
+    ctx.fillStyle = i >= 5 ? '#22c55e' : '#38bdf8';
+    drawRoundedRect(ctx, bx, 212 - bh, 32, bh, 5);
+    ctx.fill();
+  });
+
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = 'bold 18px Inter, Arial, sans-serif';
+  ctx.fillText('Rendement Solaire • Onduleur 220V Pur Sinus', 44, 248);
+
+  const tex = setupTexture(canvas);
+  laptopScreenCache.set(chargingActive, tex);
+  return tex;
+}

@@ -80,12 +80,19 @@ export const UseScenarios: React.FC = () => {
 
   return (
     <group>
-      {/* 1. E-Bike Rider tapping NFC / checking charge beside Left Bay */}
+      {/* 1. E-Bike Rider wearing matte cycling helmet tapping NFC beside Left Bay */}
       {showBikeUser && (
         <HumanCharacter
           pose="bike-user"
           position={[-2.08, 0.31, 0.62]}
           rotationY={0.62}
+          jacketColor="#2f7059"
+          shirtColor="#f1f5f9"
+          pantsColor="#7f8fa2"
+          skinColor="#f8e0d1"
+          hairColor="#2b1e16"
+          hairStyle="helmet"
+          sneakerColor="#1e293b"
           hasBackpack
           chargingActive={bike.stage === 'charging' && !powerOutage}
         />
@@ -97,6 +104,13 @@ export const UseScenarios: React.FC = () => {
           pose="scooter-user"
           position={[1.95, 0.31, 0.64]}
           rotationY={-0.68}
+          jacketColor="#b85b30"
+          shirtColor="#f8fafc"
+          pantsColor="#8ca0b8"
+          skinColor="#dfa684"
+          hairColor="#191412"
+          hairStyle="short-parted"
+          sneakerColor="#475569"
           hasBackpack
           chargingActive={scooter.stage === 'charging' && !powerOutage}
         />
@@ -109,6 +123,13 @@ export const UseScenarios: React.FC = () => {
             pose="phone-user"
             position={[0.56, 0.31, 0.96]}
             rotationY={-2.42}
+            jacketColor="#354f6c"
+            shirtColor="#e2e8f0"
+            pantsColor="#9ba8b8"
+            skinColor="#a67255"
+            hairColor="#141110"
+            hairStyle="bob"
+            sneakerColor="#0f766e"
             chargingActive={!powerOutage}
           />
           <EnergyConduitTube
@@ -128,6 +149,13 @@ export const UseScenarios: React.FC = () => {
             pose="laptop-user"
             position={[-0.6, 0.31, 1.12]}
             rotationY={2.58}
+            jacketColor="#7b838e"
+            shirtColor="#ffffff"
+            pantsColor="#738091"
+            skinColor="#fae4d6"
+            hairColor="#3c281c"
+            hairStyle="tapered-waves"
+            sneakerColor="#334155"
             chargingActive={!powerOutage}
           />
           <EnergyConduitTube
