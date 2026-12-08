@@ -6,6 +6,14 @@ export type ViewMode = 'normal' | 'exploded' | 'xray';
 export type VehicleType = 'bike' | 'scooter';
 export type VehicleStage = 'empty' | 'detected' | 'locked' | 'charging' | 'authorized';
 export type ScenarioId = 'none' | 'all' | 'bike' | 'scooter' | 'phone' | 'laptop';
+export type QualityMode = 'eco' | 'balanced' | 'high';
+
+function detectDefaultQuality(): QualityMode {
+  if (typeof window === 'undefined') return 'balanced';
+  const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 8;
+  const isMobile = window.innerWidth < 900 || /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent);
+  return isMobile || cores <= 4 ? 'eco' : 'balanced';
+}
 
 export interface VehicleState {
   stage: VehicleStage;
@@ -75,7 +83,8 @@ interface StationContextValue {
   batterySoc: number;
   totalLoadWatts: number;
   powerSource: 'solar' | 'battery' | 'outage';
-  nowMs: number;
+  qualityMode: QualityMode;
+  setQualityMode: (mode: QualityMode) => void;
 }
 
 const StationContext = createContext<StationContextValue | null>(null);
@@ -127,7 +136,7 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [tamperAlarm, setTamperAlarm] = useState<boolean>(false);
   const [powerBanks, setPowerBanks] = useState<PowerBankSlot[]>(INITIAL_POWER_BANKS);
   const [batterySoc, setBatterySoc] = useState<number>(87.4);
-  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [qualityMode, setQualityMode] = useState<QualityMode>(detectDefaultQuality);
 
   const autoTimersRef = useRef<number[]>([]);
 
@@ -349,35 +358,33 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [soundEnabled]
   );
 
-  // Live 1-second simulation tick for charging SoC, timers, and alarm pulse
+  // Throttled 3s charging tick — skips state updates entirely when nothing is charging
   useEffect(() => {
     const id = window.setInterval(() => {
-      setNowMs(Date.now());
-
-      if (!powerOutage) {
-        setBike((b) =>
-          b.stage === 'charging' && b.batteryPct < 100
-            ? { ...b, batteryPct: Math.min(100, +(b.batteryPct + 0.35).toFixed(1)) }
-            : b
-        );
-        setScooter((s) =>
-          s.stage === 'charging' && s.batteryPct < 100
-            ? { ...s, batteryPct: Math.min(100, +(s.batteryPct + 0.45).toFixed(1)) }
-            : s
-        );
-        setPowerBanks((prev) =>
-          prev.map((pb) => {
-            if (pb.status !== 'recharging') return pb;
-            const nextSoc = Math.min(100, pb.soc + 2.5);
-            return {
-              ...pb,
-              soc: nextSoc,
-              status: nextSoc >= 100 ? 'available' : 'recharging',
-            };
-          })
-        );
-      }
-    }, 1000);
+      if (powerOutage) return;
+      setBike((b) =>
+        b.stage === 'charging' && b.batteryPct < 100
+          ? { ...b, batteryPct: Math.min(100, +(b.batteryPct + 1.0).toFixed(1)) }
+          : b
+      );
+      setScooter((s) =>
+        s.stage === 'charging' && s.batteryPct < 100
+          ? { ...s, batteryPct: Math.min(100, +(s.batteryPct + 1.2).toFixed(1)) }
+          : s
+      );
+      setPowerBanks((prev) => {
+        if (!prev.some((p) => p.status === 'recharging')) return prev;
+        return prev.map((pb) => {
+          if (pb.status !== 'recharging') return pb;
+          const nextSoc = Math.min(100, pb.soc + 6);
+          return {
+            ...pb,
+            soc: nextSoc,
+            status: nextSoc >= 100 ? 'available' : 'recharging',
+          };
+        });
+      });
+    }, 3000);
     return () => window.clearInterval(id);
   }, [powerOutage]);
 
@@ -404,16 +411,17 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     return bikeW + scooterW + pbRechargingW + baseKioskW;
   }, [bike.powerWatts, bike.stage, powerBanks, powerOutage, scooter.powerWatts, scooter.stage]);
 
-  // Adjust LiFePO4 bank SoC gently based on net energy balance
+  // Adjust LiFePO4 bank SoC gently based on net energy balance (every 4s, skips if unchanged)
   useEffect(() => {
     const id = window.setInterval(() => {
       if (powerOutage) return;
       const netW = solarWatts - totalLoadWatts;
       setBatterySoc((prev) => {
-        const delta = (netW / 4800) * 0.6;
-        return Math.max(18, Math.min(100, +(prev + delta).toFixed(1)));
+        const delta = (netW / 4800) * 1.1;
+        const next = Math.max(18, Math.min(100, +(prev + delta).toFixed(1)));
+        return next === prev ? prev : next;
       });
-    }, 2000);
+    }, 4000);
     return () => window.clearInterval(id);
   }, [powerOutage, solarWatts, totalLoadWatts]);
 
@@ -547,7 +555,8 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     batterySoc,
     totalLoadWatts,
     powerSource,
-    nowMs,
+    qualityMode,
+    setQualityMode,
   };
 
   return <StationContext.Provider value={value}>{children}</StationContext.Provider>;

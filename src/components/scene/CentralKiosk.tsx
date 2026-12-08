@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Line, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
-import { createBrushedMetalPbrSet } from '../../utils/pbrMaps';
+import { NORMAL_MED, NORMAL_SOFT, useCachedImagePbrSet } from '../../utils/pbrMaps';
 import { drawKioskScreen } from '../../utils/textures';
 import { NfcRadarRing } from './CustomShaders';
 import { InternalElectronics } from './InternalElectronics';
@@ -24,7 +24,15 @@ export const CentralKiosk: React.FC = () => {
   const frontDoorRef = useRef<THREE.Group>(null);
   const leftShellRef = useRef<THREE.Group>(null);
   const rightShellRef = useRef<THREE.Group>(null);
-  const metalPbr = useMemo(() => createBrushedMetalPbrSet(1, 2), []);
+  const metalPbr = useCachedImagePbrSet('/textures/brushed_metal_albedo.jpg', {
+    strength: 1.5,
+    invertRoughness: true,
+    repeatX: 1,
+    repeatY: 2,
+    roughnessMin: 0.22,
+    roughnessMax: 0.48,
+    fallbackColor: '#cbd5e1',
+  });
 
   const isXray = viewMode === 'xray';
 
@@ -117,12 +125,12 @@ export const CentralKiosk: React.FC = () => {
       )}
 
       {/* Rear Structural Pillar Core */}
-      <RoundedBox args={[0.98, 2.86, 0.16]} radius={0.025} smoothness={3} position={[0, 1.72, -0.22]} castShadow receiveShadow>
+      <RoundedBox args={[0.98, 2.86, 0.16]} radius={0.025} smoothness={2} position={[0, 1.72, -0.22]} castShadow receiveShadow>
         <meshStandardMaterial
           color="#cbd5e1"
           map={metalPbr.map}
           normalMap={metalPbr.normalMap}
-          normalScale={new THREE.Vector2(0.3, 0.3)}
+          normalScale={NORMAL_MED}
           roughnessMap={metalPbr.roughnessMap}
           roughness={0.42}
           metalness={0.62}
@@ -133,12 +141,12 @@ export const CentralKiosk: React.FC = () => {
 
       {/* Left Side Cladding Shell */}
       <group ref={leftShellRef}>
-        <RoundedBox args={[0.1, 2.86, 0.52]} radius={0.02} smoothness={3} position={[-0.48, 1.72, 0]} castShadow receiveShadow>
+        <RoundedBox args={[0.1, 2.86, 0.52]} radius={0.02} smoothness={2} position={[-0.48, 1.72, 0]} castShadow receiveShadow>
           <meshStandardMaterial
             color="#d8dee6"
             map={metalPbr.map}
             normalMap={metalPbr.normalMap}
-            normalScale={new THREE.Vector2(0.3, 0.3)}
+            normalScale={NORMAL_MED}
             roughnessMap={metalPbr.roughnessMap}
             roughness={0.4}
             metalness={0.58}
@@ -155,12 +163,12 @@ export const CentralKiosk: React.FC = () => {
 
       {/* Right Side Cladding Shell */}
       <group ref={rightShellRef}>
-        <RoundedBox args={[0.1, 2.86, 0.52]} radius={0.02} smoothness={3} position={[0.48, 1.72, 0]} castShadow receiveShadow>
+        <RoundedBox args={[0.1, 2.86, 0.52]} radius={0.02} smoothness={2} position={[0.48, 1.72, 0]} castShadow receiveShadow>
           <meshStandardMaterial
             color="#d8dee6"
             map={metalPbr.map}
             normalMap={metalPbr.normalMap}
-            normalScale={new THREE.Vector2(0.3, 0.3)}
+            normalScale={NORMAL_MED}
             roughnessMap={metalPbr.roughnessMap}
             roughness={0.4}
             metalness={0.58}
@@ -183,12 +191,12 @@ export const CentralKiosk: React.FC = () => {
 
       {/* Front Kiosk Door & Hardware Assembly */}
       <group ref={frontDoorRef}>
-        <RoundedBox args={[0.96, 2.84, 0.08]} radius={0.024} smoothness={4} position={[0, 1.72, 0.25]} castShadow receiveShadow>
+        <RoundedBox args={[0.96, 2.84, 0.08]} radius={0.024} smoothness={2} position={[0, 1.72, 0.25]} castShadow receiveShadow>
           <meshStandardMaterial
             color="#dbe2ea"
             map={metalPbr.map}
             normalMap={metalPbr.normalMap}
-            normalScale={new THREE.Vector2(0.28, 0.28)}
+            normalScale={NORMAL_SOFT}
             roughnessMap={metalPbr.roughnessMap}
             roughness={0.36}
             metalness={0.62}
@@ -235,12 +243,12 @@ export const CentralKiosk: React.FC = () => {
 
         {/* Lower Hardware Outlet Panel (220V AC Socket + Dual USB-A / USB-C) */}
         <group position={[0, 0.78, 0.295]}>
-          <RoundedBox args={[0.8, 0.56, 0.026]} radius={0.014} smoothness={3}>
+          <RoundedBox args={[0.8, 0.56, 0.026]} radius={0.014} smoothness={2}>
             <meshStandardMaterial
               color="#cbd5e1"
               map={metalPbr.map}
               normalMap={metalPbr.normalMap}
-              normalScale={new THREE.Vector2(0.25, 0.25)}
+              normalScale={NORMAL_SOFT}
               roughness={0.34}
               metalness={0.68}
               transparent={isXray}

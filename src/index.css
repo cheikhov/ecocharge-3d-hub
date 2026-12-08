@@ -17,16 +17,23 @@
   }
 }
 
-/* Apple visionOS / macOS Sonoma frosted spatial glass */
+/* Apple visionOS / macOS Sonoma frosted spatial glass (GPU-friendly blur) */
 .apple-glass,
 .hud-glass {
-  background: rgba(24, 27, 32, 0.56);
-  backdrop-filter: blur(28px) saturate(185%);
-  -webkit-backdrop-filter: blur(28px) saturate(185%);
+  background: rgba(24, 27, 32, 0.64);
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
   border: 1px solid rgba(255, 255, 255, 0.15);
   box-shadow:
     0 20px 50px -12px rgba(0, 0, 0, 0.55),
     inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+.eco-mode .apple-glass,
+.eco-mode .hud-glass {
+  background: rgba(20, 23, 28, 0.86);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
 }
 
 .apple-card {

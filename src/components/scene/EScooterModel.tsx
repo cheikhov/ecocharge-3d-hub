@@ -8,7 +8,7 @@ export interface EScooterProps {
   chassisRef?: React.RefObject<THREE.Group>;
 }
 
-export const EScooterModel: React.FC<EScooterProps> = ({
+export const EScooterModel: React.FC<EScooterProps> = React.memo(({
   charging = false,
   frontWheelRef,
   rearWheelRef,
@@ -110,4 +110,4 @@ export const EScooterModel: React.FC<EScooterProps> = ({
       </group>
     </group>
   );
-};
+});

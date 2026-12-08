@@ -1,9 +1,10 @@
+import { useEffect, useState } from 'react';
 import * as THREE from 'three';
 
 export interface PbrTextureSet {
-  map: THREE.CanvasTexture;
-  normalMap: THREE.CanvasTexture;
-  roughnessMap: THREE.CanvasTexture;
+  map: THREE.Texture;
+  normalMap: THREE.Texture;
+  roughnessMap: THREE.Texture;
 }
 
 export interface PbrOptions {
@@ -13,50 +14,61 @@ export interface PbrOptions {
   repeatY?: number;
   roughnessMin?: number;
   roughnessMax?: number;
-  maxSize?: number;
+  normalSize?: number;
+  fallbackColor?: string;
 }
 
-// Fast deterministic seamless hash & tileable value noise
-function hash2(ix: number, iy: number, period: number, seed: number): number {
-  const x = ((ix % period) + period) % period;
-  const y = ((iy % period) + period) % period;
-  let n = (x * 374761393 + y * 668265263 + seed * 1442695041) | 0;
-  n = (n ^ (n >>> 13)) * 1274126177;
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967295;
+// Static shared normalScale vectors (prevents per-render Vector2 allocations)
+export const NORMAL_SOFT = new THREE.Vector2(0.24, 0.24);
+export const NORMAL_MED = new THREE.Vector2(0.38, 0.38);
+export const NORMAL_STRONG = new THREE.Vector2(0.65, 0.65);
+
+const pbrCache = new Map<string, PbrTextureSet>();
+const pbrPromiseCache = new Map<string, Promise<PbrTextureSet>>();
+const placeholderCache = new Map<string, PbrTextureSet>();
+
+function getInstantPlaceholder(
+  hexColor = '#475569',
+  repeatX = 1,
+  repeatY = 1
+): PbrTextureSet {
+  const key = `${hexColor}|${repeatX}|${repeatY}`;
+  const existing = placeholderCache.get(key);
+  if (existing) return existing;
+
+  const mkTex = (fill: string, isSrgb: boolean) => {
+    const c = document.createElement('canvas');
+    c.width = 4;
+    c.height = 4;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = fill;
+    ctx.fillRect(0, 0, 4, 4);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(repeatX, repeatY);
+    tex.needsUpdate = true;
+    return tex;
+  };
+
+  const set: PbrTextureSet = {
+    map: mkTex(hexColor, true),
+    normalMap: mkTex('rgb(128,128,255)', false),
+    roughnessMap: mkTex('rgb(160,160,160)', false),
+  };
+  placeholderCache.set(key, set);
+  return set;
 }
 
-function tileableNoise(u: number, v: number, freq: number, seed: number): number {
-  const x = u * freq;
-  const y = v * freq;
-  const x0 = Math.floor(x);
-  const y0 = Math.floor(y);
-  const fx = x - x0;
-  const fy = y - y0;
-  const sx = fx * fx * (3 - 2 * fx);
-  const sy = fy * fy * (3 - 2 * fy);
-
-  const n00 = hash2(x0, y0, freq, seed);
-  const n10 = hash2(x0 + 1, y0, freq, seed);
-  const n01 = hash2(x0, y0 + 1, freq, seed);
-  const n11 = hash2(x0 + 1, y0 + 1, freq, seed);
-
-  const nx0 = n00 + (n10 - n00) * sx;
-  const nx1 = n01 + (n11 - n01) * sx;
-  return nx0 + (nx1 - nx0) * sy;
-}
-
-function fbmTileable(u: number, v: number, baseFreq: number, octaves: number, seed: number): number {
-  let sum = 0;
-  let amp = 0.5;
-  let norm = 0;
-  let freq = baseFreq;
-  for (let o = 0; o < octaves; o++) {
-    sum += tileableNoise(u, v, freq, seed + o * 31) * amp;
-    norm += amp;
-    amp *= 0.5;
-    freq *= 2;
-  }
-  return sum / norm;
+function configureTex(tex: THREE.Texture, isSrgb: boolean, repeatX: number, repeatY: number) {
+  tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  tex.anisotropy = 4;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.needsUpdate = true;
+  return tex;
 }
 
 export function buildPbrMapsFromSource(
@@ -64,25 +76,30 @@ export function buildPbrMapsFromSource(
   options: PbrOptions = {}
 ): PbrTextureSet {
   const {
-    strength = 2.2,
+    strength = 2.0,
     invertRoughness = false,
     repeatX = 1,
     repeatY = 1,
     roughnessMin = 0.25,
     roughnessMax = 0.9,
-    maxSize = 512,
+    normalSize = 256,
   } = options;
 
-  const rawW = source instanceof HTMLImageElement ? source.naturalWidth || source.width : source.width;
-  const rawH = source instanceof HTMLImageElement ? source.naturalHeight || source.height : source.height;
-  const scale = Math.min(1, maxSize / Math.max(rawW || 512, rawH || 512));
-  const w = Math.max(64, Math.round((rawW || 512) * scale));
-  const h = Math.max(64, Math.round((rawH || 512) * scale));
+  // Keep full-res albedo map directly on GPU without CPU pixel copying when HTMLImageElement
+  let map: THREE.Texture;
+  if (source instanceof HTMLImageElement) {
+    map = configureTex(new THREE.Texture(source), true, repeatX, repeatY);
+  } else {
+    map = configureTex(new THREE.CanvasTexture(source), true, repeatX, repeatY);
+  }
 
-  const srcCanvas = document.createElement('canvas');
-  srcCanvas.width = w;
-  srcCanvas.height = h;
-  const sCtx = srcCanvas.getContext('2d')!;
+  // Downsample once to lightweight 256x256 buffer for fast Sobel normal + roughness computation
+  const w = normalSize;
+  const h = normalSize;
+  const small = document.createElement('canvas');
+  small.width = w;
+  small.height = h;
+  const sCtx = small.getContext('2d')!;
   sCtx.drawImage(source, 0, 0, w, h);
   const srcData = sCtx.getImageData(0, 0, w, h).data;
 
@@ -119,13 +136,12 @@ export function buildPbrMapsFromSource(
 
       const dx = (tr + 2 * r + br - (tl + 2 * l + bl)) * strength;
       const dy = (bl + 2 * b + br - (tl + 2 * t + tr)) * strength;
-      const dz = 1.0;
-      const len = Math.hypot(dx, dy, dz);
+      const len = Math.hypot(dx, dy, 1.0);
 
       const idx = (y * w + x) * 4;
       normImg.data[idx] = Math.round(((-dx / len) * 0.5 + 0.5) * 255);
       normImg.data[idx + 1] = Math.round(((-dy / len) * 0.5 + 0.5) * 255);
-      normImg.data[idx + 2] = Math.round(((dz / len) * 0.5 + 0.5) * 255);
+      normImg.data[idx + 2] = Math.round(((1.0 / len) * 0.5 + 0.5) * 255);
       normImg.data[idx + 3] = 255;
 
       const rSample = invertRoughness ? 1 - lum[y * w + x] : lum[y * w + x];
@@ -142,182 +158,226 @@ export function buildPbrMapsFromSource(
   nCtx.putImageData(normImg, 0, 0);
   rCtx.putImageData(roughImg, 0, 0);
 
-  const configure = (tex: THREE.CanvasTexture, isSrgb: boolean) => {
-    tex.colorSpace = isSrgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-    tex.anisotropy = 8;
-    tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(repeatX, repeatY);
-    tex.needsUpdate = true;
-    return tex;
-  };
-
   return {
-    map: configure(new THREE.CanvasTexture(srcCanvas), true),
-    normalMap: configure(new THREE.CanvasTexture(normCanvas), false),
-    roughnessMap: configure(new THREE.CanvasTexture(roughCanvas), false),
+    map,
+    normalMap: configureTex(new THREE.CanvasTexture(normCanvas), false, repeatX, repeatY),
+    roughnessMap: configureTex(new THREE.CanvasTexture(roughCanvas), false, repeatX, repeatY),
   };
 }
 
-export function createAsphaltRoadPbrSet(): PbrTextureSet {
-  const w = 1024;
-  const h = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(w, h);
-
-  for (let y = 0; y < h; y++) {
-    const v = y / h;
-    for (let x = 0; x < w; x++) {
-      const u = x / w;
-      const macro = fbmTileable(u * 2, v, 8, 3, 11);
-      const grit = tileableNoise(u * 2, v, 96, 47);
-      const pebble = tileableNoise(u * 2, v, 48, 83);
-      const sheen = pebble > 0.78 ? 20 : 0;
-      const base = 30 + macro * 18 + grit * 20 + sheen;
-      const idx = (y * w + x) * 4;
-      img.data[idx] = Math.min(255, Math.round(base * 0.96));
-      img.data[idx + 1] = Math.min(255, Math.round(base * 1.0));
-      img.data[idx + 2] = Math.min(255, Math.round(base * 1.07));
-      img.data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-
-  // Subtle ambient gradient across road depth
-  const grad = ctx.createLinearGradient(0, 0, 0, h);
-  grad.addColorStop(0, 'rgba(15, 19, 24, 0.28)');
-  grad.addColorStop(0.5, 'rgba(255, 255, 255, 0.04)');
-  grad.addColorStop(1, 'rgba(12, 16, 20, 0.3)');
-  ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, w, h);
-
-  // Crisp painted road lane markings matching reference photos
-  ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
-  const dashes = [90, 240, 390, 620, 770, 910];
-  for (const dx of dashes) {
-    ctx.fillRect(dx, 355, 70, 12);
-  }
-  ctx.fillRect(506, 225, 12, 65);
-  ctx.fillRect(506, 405, 12, 55);
-
-  return buildPbrMapsFromSource(canvas, {
-    strength: 3.0,
-    invertRoughness: true,
-    repeatX: 1,
-    repeatY: 1,
-    roughnessMin: 0.68,
-    roughnessMax: 0.96,
-    maxSize: 1024,
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = (err) => reject(err);
+    img.src = url;
   });
 }
 
-export function createBrushedMetalPbrSet(repeatX = 1, repeatY = 1): PbrTextureSet {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(size, size);
-
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    const band = tileableNoise(0.2, v, 64, 5);
-    const fineBand = tileableNoise(0.4, v, 192, 17);
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const streak = tileableNoise(u, v, 12, 29);
-      const val = 194 + (band - 0.5) * 26 + (fineBand - 0.5) * 18 + (streak - 0.5) * 14;
-      const idx = (y * size + x) * 4;
-      img.data[idx] = Math.round(THREE.MathUtils.clamp(val - 3, 140, 242));
-      img.data[idx + 1] = Math.round(THREE.MathUtils.clamp(val, 145, 245));
-      img.data[idx + 2] = Math.round(THREE.MathUtils.clamp(val + 6, 150, 250));
-      img.data[idx + 3] = 255;
-    }
-  }
-  ctx.putImageData(img, 0, 0);
-
-  return buildPbrMapsFromSource(canvas, {
-    strength: 1.5,
-    invertRoughness: true,
-    repeatX,
-    repeatY,
-    roughnessMin: 0.22,
-    roughnessMax: 0.48,
-    maxSize: 512,
+function deferWork<T>(fn: () => T): Promise<T> {
+  return new Promise((resolve) => {
+    window.setTimeout(() => resolve(fn()), 0);
   });
 }
 
-export function createConcretePlinthPbrSet(repeatX = 2, repeatY = 1): PbrTextureSet {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(size, size);
+export function useCachedImagePbrSet(
+  url: string,
+  options: PbrOptions = {}
+): PbrTextureSet {
+  const {
+    strength = 2.0,
+    invertRoughness = false,
+    repeatX = 1,
+    repeatY = 1,
+    roughnessMin = 0.25,
+    roughnessMax = 0.9,
+    normalSize = 256,
+    fallbackColor = '#64748b',
+  } = options;
 
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const macro = fbmTileable(u, v, 6, 3, 21);
-      const pore = tileableNoise(u, v, 72, 67);
-      const val = 224 + (macro - 0.5) * 18 - (pore < 0.14 ? 14 : 0) + (pore > 0.88 ? 6 : 0);
-      const idx = (y * size + x) * 4;
-      img.data[idx] = Math.round(THREE.MathUtils.clamp(val - 3, 185, 248));
-      img.data[idx + 1] = Math.round(THREE.MathUtils.clamp(val, 188, 250));
-      img.data[idx + 2] = Math.round(THREE.MathUtils.clamp(val + 5, 192, 252));
-      img.data[idx + 3] = 255;
+  const cacheKey = `${url}|${strength}|${invertRoughness}|${repeatX}|${repeatY}|${roughnessMin}|${roughnessMax}|${normalSize}`;
+  const [pbrSet, setPbrSet] = useState<PbrTextureSet>(
+    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder(fallbackColor, repeatX, repeatY)
+  );
+
+  useEffect(() => {
+    const cached = pbrCache.get(cacheKey);
+    if (cached) {
+      setPbrSet(cached);
+      return;
     }
-  }
-  ctx.putImageData(img, 0, 0);
 
-  return buildPbrMapsFromSource(canvas, {
-    strength: 1.8,
-    invertRoughness: true,
-    repeatX,
-    repeatY,
-    roughnessMin: 0.36,
-    roughnessMax: 0.65,
-    maxSize: 512,
-  });
+    let active = true;
+    let promise = pbrPromiseCache.get(cacheKey);
+    if (!promise) {
+      promise = loadImage(url).then((img) =>
+        deferWork(() => {
+          const built = buildPbrMapsFromSource(img, {
+            strength,
+            invertRoughness,
+            repeatX,
+            repeatY,
+            roughnessMin,
+            roughnessMax,
+            normalSize,
+          });
+          pbrCache.set(cacheKey, built);
+          return built;
+        })
+      );
+      pbrPromiseCache.set(cacheKey, promise);
+    }
+
+    promise
+      .then((built) => {
+        if (active) setPbrSet(built);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, url, strength, invertRoughness, repeatX, repeatY, roughnessMin, roughnessMax, normalSize]);
+
+  return pbrSet;
 }
 
-export function createMossGrassPbrSet(repeatX = 2, repeatY = 2): PbrTextureSet {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(size, size);
+export function useAsphaltRoadImagePbr(url: string): PbrTextureSet {
+  const cacheKey = `road|${url}`;
+  const [pbrSet, setPbrSet] = useState<PbrTextureSet>(
+    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder('#2a3038', 1, 1)
+  );
 
-  for (let y = 0; y < size; y++) {
-    const v = y / size;
-    for (let x = 0; x < size; x++) {
-      const u = x / size;
-      const clump = fbmTileable(u, v, 10, 3, 91);
-      const blade = tileableNoise(u, v, 88, 37);
-      const r = 38 + clump * 46 + blade * 24;
-      const g = 74 + clump * 78 + blade * 42;
-      const b = 22 + clump * 22 + blade * 12;
-      const idx = (y * size + x) * 4;
-      img.data[idx] = Math.min(255, Math.round(r));
-      img.data[idx + 1] = Math.min(255, Math.round(g));
-      img.data[idx + 2] = Math.min(255, Math.round(b));
-      img.data[idx + 3] = 255;
+  useEffect(() => {
+    const cached = pbrCache.get(cacheKey);
+    if (cached) {
+      setPbrSet(cached);
+      return;
     }
-  }
-  ctx.putImageData(img, 0, 0);
 
-  return buildPbrMapsFromSource(canvas, {
-    strength: 3.4,
-    invertRoughness: true,
-    repeatX,
-    repeatY,
-    roughnessMin: 0.78,
-    roughnessMax: 0.98,
-    maxSize: 512,
-  });
+    let active = true;
+    let promise = pbrPromiseCache.get(cacheKey);
+    if (!promise) {
+      promise = loadImage(url).then((img) =>
+        deferWork(() => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 1024;
+          canvas.height = 512;
+          const ctx = canvas.getContext('2d')!;
+
+          ctx.drawImage(img, 0, 0, 512, 512);
+          ctx.drawImage(img, 512, 0, 512, 512);
+
+          ctx.fillStyle = 'rgba(15, 19, 24, 0.34)';
+          ctx.fillRect(0, 0, 1024, 512);
+
+          ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
+          const dashes = [90, 240, 390, 620, 770, 910];
+          for (const dx of dashes) {
+            ctx.fillRect(dx, 355, 70, 12);
+          }
+          ctx.fillRect(506, 225, 12, 65);
+          ctx.fillRect(506, 405, 12, 55);
+
+          const built = buildPbrMapsFromSource(canvas, {
+            strength: 2.6,
+            invertRoughness: true,
+            repeatX: 1,
+            repeatY: 1,
+            roughnessMin: 0.65,
+            roughnessMax: 0.96,
+            normalSize: 256,
+          });
+          pbrCache.set(cacheKey, built);
+          return built;
+        })
+      );
+      pbrPromiseCache.set(cacheKey, promise);
+    }
+
+    promise
+      .then((built) => {
+        if (active) setPbrSet(built);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, url]);
+
+  return pbrSet;
+}
+
+export function usePlazaStoneImagePbr(url: string): PbrTextureSet {
+  const cacheKey = `plaza|${url}`;
+  const [pbrSet, setPbrSet] = useState<PbrTextureSet>(
+    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder('#333b44', 12, 12)
+  );
+
+  useEffect(() => {
+    const cached = pbrCache.get(cacheKey);
+    if (cached) {
+      setPbrSet(cached);
+      return;
+    }
+
+    let active = true;
+    let promise = pbrPromiseCache.get(cacheKey);
+    if (!promise) {
+      promise = loadImage(url).then((img) =>
+        deferWork(() => {
+          const size = 512;
+          const canvas = document.createElement('canvas');
+          canvas.width = size;
+          canvas.height = size;
+          const ctx = canvas.getContext('2d')!;
+
+          ctx.drawImage(img, 0, 0, size, size);
+          ctx.fillStyle = 'rgba(34, 42, 50, 0.78)';
+          ctx.fillRect(0, 0, size, size);
+
+          const cell = size / 4;
+          ctx.strokeStyle = 'rgba(18, 22, 27, 0.9)';
+          ctx.lineWidth = 4;
+          for (let i = 0; i <= 4; i++) {
+            ctx.beginPath();
+            ctx.moveTo(i * cell, 0);
+            ctx.lineTo(i * cell, size);
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(0, i * cell);
+            ctx.lineTo(size, i * cell);
+            ctx.stroke();
+          }
+
+          const built = buildPbrMapsFromSource(canvas, {
+            strength: 2.2,
+            invertRoughness: true,
+            repeatX: 12,
+            repeatY: 12,
+            roughnessMin: 0.62,
+            roughnessMax: 0.92,
+            normalSize: 256,
+          });
+          pbrCache.set(cacheKey, built);
+          return built;
+        })
+      );
+      pbrPromiseCache.set(cacheKey, promise);
+    }
+
+    promise
+      .then((built) => {
+        if (active) setPbrSet(built);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, url]);
+
+  return pbrSet;
 }

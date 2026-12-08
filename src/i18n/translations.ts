@@ -180,6 +180,10 @@ export const TEXT = {
     tourStop: 'Arrêter',
     controls: 'Contrôles',
     roiBtn: 'ROI',
+    qualityTitle: 'Performance Graphique',
+    qualityEco: 'Éco (Fluide)',
+    qualityBalanced: 'Équilibré',
+    qualityHigh: 'Haute',
     presets: {
       overview: 'Vue Globale',
       solar: 'Toiture',
@@ -329,6 +333,10 @@ export const TEXT = {
     tourStop: 'Stop',
     controls: 'Controls',
     roiBtn: 'ROI',
+    qualityTitle: 'Graphics Performance',
+    qualityEco: 'Eco (Fast)',
+    qualityBalanced: 'Balanced',
+    qualityHigh: 'High',
     presets: {
       overview: 'Overview',
       solar: 'Canopy',

@@ -13,9 +13,11 @@ interface FlowBranch {
   active: boolean;
 }
 
+const SHARED_ORB_GEO = new THREE.SphereGeometry(0.036, 8, 8);
+
 const ParticleTrack: React.FC<{ branch: FlowBranch }> = ({ branch }) => {
   const meshRefs = useRef<Array<THREE.Mesh | null>>([]);
-  const tubeGeo = useMemo(() => new THREE.TubeGeometry(branch.curve, 32, 0.016, 8, false), [branch.curve]);
+  const tubeGeo = useMemo(() => new THREE.TubeGeometry(branch.curve, 20, 0.016, 6, false), [branch.curve]);
 
   useFrame((state) => {
     if (!branch.active) return;
@@ -42,11 +44,11 @@ const ParticleTrack: React.FC<{ branch: FlowBranch }> = ({ branch }) => {
       {Array.from({ length: branch.count }, (_, i) => (
         <mesh
           key={i}
+          geometry={SHARED_ORB_GEO}
           ref={(el) => {
             meshRefs.current[i] = el;
           }}
         >
-          <sphereGeometry args={[0.038, 10, 10]} />
           <meshStandardMaterial
             color={branch.color}
             emissive={branch.color}

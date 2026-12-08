@@ -17,7 +17,7 @@ interface HumanCharacterProps {
   chargingActive?: boolean;
 }
 
-export const HumanCharacter: React.FC<HumanCharacterProps> = ({
+export const HumanCharacter: React.FC<HumanCharacterProps> = React.memo(({
   pose,
   position,
   rotationY,
@@ -233,4 +233,4 @@ export const HumanCharacter: React.FC<HumanCharacterProps> = ({
       </group>
     </group>
   );
-};
+});

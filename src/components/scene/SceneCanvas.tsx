@@ -1,8 +1,8 @@
 import React, { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
-import { ContactShadows, Environment, Lightformer, OrbitControls } from '@react-three/drei';
-import { Bloom, EffectComposer, N8AO, Vignette } from '@react-three/postprocessing';
+import { ContactShadows, Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@react-three/drei';
+import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import gsap from 'gsap';
 import { CameraPresetId } from '../../i18n/translations';
@@ -49,7 +49,7 @@ const CameraRig: React.FC = () => {
 
     tweenRef.current = gsap.to(proxy, {
       t: 1,
-      duration: 1.1,
+      duration: 1.05,
       ease: 'power3.inOut',
       onUpdate: () => {
         cam.position.lerpVectors(startPos, endPos, proxy.t);
@@ -65,7 +65,7 @@ const CameraRig: React.FC = () => {
       ref={controlsRef}
       makeDefault
       enableDamping
-      dampingFactor={0.07}
+      dampingFactor={0.08}
       minDistance={1.5}
       maxDistance={16.5}
       maxPolarAngle={Math.PI / 2 - 0.03}
@@ -79,11 +79,12 @@ const CameraRig: React.FC = () => {
 };
 
 export const SceneCanvas: React.FC = () => {
-  const { sunIntensity, powerOutage, setSelectedHotspot } = useStationStore();
+  const { sunIntensity, powerOutage, setSelectedHotspot, qualityMode, setQualityMode } = useStationStore();
   const sunRatio = sunIntensity / 100;
+  const isEco = qualityMode === 'eco';
 
   const dirIntensity = 0.45 + sunRatio * 2.15;
-  const ambientIntensity = 0.25 + sunRatio * 0.45;
+  const ambientIntensity = 0.3 + sunRatio * 0.45;
   const sunColor = sunRatio < 0.25 ? '#93c5fd' : sunRatio < 0.55 ? '#fde68a' : '#fffbeb';
   const sunPos: [number, number, number] = [
     -3 + sunRatio * 7,
@@ -98,68 +99,62 @@ export const SceneCanvas: React.FC = () => {
         ? '#3b3738'
         : '#7391ab';
 
+  const dpr: number | [number, number] = isEco ? 1 : qualityMode === 'balanced' ? [1, 1.25] : [1, 1.5];
+
   return (
     <div className="absolute inset-0 w-full h-full">
       <Canvas
-        shadows
-        dpr={[1, 2]}
+        shadows={!isEco}
+        dpr={dpr}
         camera={{ position: [0.55, 1.55, 8.65], fov: 40, near: 0.1, far: 80 }}
-        gl={{ antialias: true, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.04 }}
+        gl={{
+          antialias: !isEco,
+          powerPreference: 'high-performance',
+          toneMapping: THREE.ACESFilmicToneMapping,
+          toneMappingExposure: 1.04,
+        }}
         onPointerMissed={() => setSelectedHotspot(null)}
       >
+        <PerformanceMonitor onDecline={() => setQualityMode('eco')} />
         <color attach="background" args={[fogColor]} />
         <fog attach="fog" args={[fogColor, 16, 38]} />
 
         <ambientLight intensity={ambientIntensity} color={sunRatio < 0.25 ? '#94a3b8' : '#e2e8f0'} />
-        <hemisphereLight args={['#e0f2fe', '#1f2937', 0.35 + sunRatio * 0.45]} />
+        <hemisphereLight args={['#e0f2fe', '#1f2937', 0.38 + sunRatio * 0.45]} />
 
         <directionalLight
           position={sunPos}
           intensity={dirIntensity}
           color={sunColor}
-          castShadow
-          shadow-mapSize-width={2048}
-          shadow-mapSize-height={2048}
+          castShadow={!isEco}
+          shadow-mapSize-width={1024}
+          shadow-mapSize-height={1024}
           shadow-camera-near={1}
           shadow-camera-far={24}
           shadow-camera-left={-7.5}
           shadow-camera-right={7.5}
           shadow-camera-top={6}
           shadow-camera-bottom={-3.5}
-          shadow-bias={-0.0004}
+          shadow-bias={-0.0005}
         />
 
-        <directionalLight position={[-4, 4, -5]} intensity={0.6} color="#38bdf8" />
+        <directionalLight position={[-4, 4, -5]} intensity={0.55} color="#38bdf8" />
 
-        <Environment resolution={256}>
+        {/* Baked 1-frame Environment cubemap (zero per-frame cubemap cost) */}
+        <Environment resolution={128} frames={1}>
           <group rotation={[-Math.PI / 3, 0, 0]}>
-            <Lightformer
-              form="rect"
-              intensity={1.6 + sunRatio * 1.4}
-              position={[0, 5, -2]}
-              scale={[10, 4, 1]}
-              color="#f8fafc"
-            />
-            <Lightformer
-              form="rect"
-              intensity={0.95}
-              position={[-6, 2, 3]}
-              scale={[4, 4, 1]}
-              color="#a7f3d0"
-            />
-            <Lightformer
-              form="rect"
-              intensity={0.85}
-              position={[6, 2, 3]}
-              scale={[4, 4, 1]}
-              color="#fde68a"
-            />
+            <Lightformer form="rect" intensity={2.4} position={[0, 5, -2]} scale={[10, 4, 1]} color="#f8fafc" />
+            <Lightformer form="rect" intensity={0.95} position={[-6, 2, 3]} scale={[4, 4, 1]} color="#a7f3d0" />
+            <Lightformer form="rect" intensity={0.85} position={[6, 2, 3]} scale={[4, 4, 1]} color="#fde68a" />
           </group>
         </Environment>
 
         <UrbanEnvironment />
 
+        {/* Baked 1-frame ContactShadows (zero per-frame shadow render pass) */}
         <ContactShadows
+          frames={1}
+          resolution={256}
           position={[0, -1.195, 0]}
           opacity={0.55}
           scale={16}
@@ -171,16 +166,17 @@ export const SceneCanvas: React.FC = () => {
         <EcoChargeStation />
         <CameraRig />
 
-        <EffectComposer multisampling={2}>
-          <N8AO aoRadius={0.45} intensity={1.55} distanceFalloff={0.8} />
-          <Bloom
-            mipmapBlur
-            luminanceThreshold={1.1}
-            luminanceSmoothing={0.22}
-            intensity={0.5}
-          />
-          <Vignette eskil={false} offset={0.24} darkness={0.34} />
-        </EffectComposer>
+        {!isEco && (
+          <EffectComposer multisampling={0}>
+            <Bloom
+              mipmapBlur
+              luminanceThreshold={1.15}
+              luminanceSmoothing={0.2}
+              intensity={0.45}
+              levels={4}
+            />
+          </EffectComposer>
+        )}
       </Canvas>
     </div>
   );

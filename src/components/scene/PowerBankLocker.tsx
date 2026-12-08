@@ -4,7 +4,7 @@ import { Html, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import gsap from 'gsap';
 import { useStationStore } from '../../store/useStationStore';
-import { createBrushedMetalPbrSet } from '../../utils/pbrMaps';
+import { NORMAL_MED, useCachedImagePbrSet } from '../../utils/pbrMaps';
 import { createPowerBankHeaderTexture, createPcbTexture } from '../../utils/textures';
 
 const PowerBankModule: React.FC<{
@@ -233,7 +233,15 @@ export const PowerBankLocker: React.FC = () => {
   } = useStationStore();
 
   const headerTex = useMemo(() => createPowerBankHeaderTexture(lang), [lang]);
-  const metalPbr = useMemo(() => createBrushedMetalPbrSet(1, 2), []);
+  const metalPbr = useCachedImagePbrSet('/textures/brushed_metal_albedo.jpg', {
+    strength: 1.5,
+    invertRoughness: true,
+    repeatX: 1,
+    repeatY: 2,
+    roughnessMin: 0.22,
+    roughnessMax: 0.48,
+    fallbackColor: '#cbd5e1',
+  });
   const isXray = viewMode === 'xray';
 
   const doorPivotRef = useRef<THREE.Group>(null);
@@ -278,7 +286,7 @@ export const PowerBankLocker: React.FC = () => {
       <RoundedBox
         args={[0.96, 1.76, 0.34]}
         radius={0.03}
-        smoothness={4}
+        smoothness={2}
         position={[0, 0.88, -0.1]}
         castShadow
         receiveShadow
@@ -287,7 +295,7 @@ export const PowerBankLocker: React.FC = () => {
           color="#cfd6df"
           map={metalPbr.map}
           normalMap={metalPbr.normalMap}
-          normalScale={new THREE.Vector2(0.3, 0.3)}
+          normalScale={NORMAL_MED}
           roughnessMap={metalPbr.roughnessMap}
           roughness={0.42}
           metalness={0.55}
@@ -314,9 +322,6 @@ export const PowerBankLocker: React.FC = () => {
           />
         </mesh>
       )}
-      {!powerOutage && shouldDoorBeOpen && (
-        <pointLight position={[0, 1.12, 0.14]} color="#e0f2fe" intensity={1.1} distance={2.2} />
-      )}
 
       {/* Center shelf divider */}
       <mesh position={[0, 0.84, 0.04]}>
@@ -325,7 +330,7 @@ export const PowerBankLocker: React.FC = () => {
       </mesh>
 
       {/* Top Dark Header Sign */}
-      <RoundedBox args={[0.84, 0.3, 0.04]} radius={0.014} smoothness={3} position={[0, 1.56, 0.08]}>
+      <RoundedBox args={[0.84, 0.3, 0.04]} radius={0.014} smoothness={2} position={[0, 1.56, 0.08]}>
         <meshStandardMaterial color="#111827" roughness={0.4} metalness={0.5} />
       </RoundedBox>
       <mesh position={[0, 1.56, 0.102]}>

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
-import { buildPbrMapsFromSource } from '../../utils/pbrMaps';
+import { NORMAL_MED, usePlazaStoneImagePbr } from '../../utils/pbrMaps';
 
 const SKY_VERT = /* glsl */ `
   varying vec3 vWorldPos;
@@ -28,49 +28,6 @@ const SKY_FRAG = /* glsl */ `
     gl_FragColor = vec4(col, 1.0);
   }
 `;
-
-function createPlazaTilePbr() {
-  const size = 512;
-  const canvas = document.createElement('canvas');
-  canvas.width = size;
-  canvas.height = size;
-  const ctx = canvas.getContext('2d')!;
-
-  ctx.fillStyle = '#3c444d';
-  ctx.fillRect(0, 0, size, size);
-
-  const cols = 4;
-  const rows = 4;
-  const cellW = size / cols;
-  const cellH = size / rows;
-
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const shade = 58 + ((r * 5 + c * 11) % 7) * 3;
-      ctx.fillStyle = `rgb(${shade}, ${shade + 4}, ${shade + 9})`;
-      ctx.fillRect(c * cellW + 3, r * cellH + 3, cellW - 6, cellH - 6);
-    }
-  }
-
-  // Subtle architectural stone speckles
-  for (let i = 0; i < 4500; i++) {
-    const x = (i * 89) % size;
-    const y = (i * 137 + (i % 13) * 7) % size;
-    const v = 50 + (i % 34);
-    ctx.fillStyle = `rgba(${v}, ${v + 3}, ${v + 6}, 0.25)`;
-    ctx.fillRect(x, y, 2, 2);
-  }
-
-  return buildPbrMapsFromSource(canvas, {
-    strength: 2.2,
-    invertRoughness: true,
-    repeatX: 12,
-    repeatY: 12,
-    roughnessMin: 0.65,
-    roughnessMax: 0.92,
-    maxSize: 512,
-  });
-}
 
 function createCycleLaneTexture(): THREE.CanvasTexture {
   const w = 1024;
@@ -162,19 +119,19 @@ const UrbanTree: React.FC<{ position: [number, number, number]; scale?: number; 
       {/* Sculptural multi-sphere canopy */}
       <group ref={canopyRef} position={[0, 2.25, 0]}>
         <mesh position={[0, 0.1, 0]} castShadow>
-          <dodecahedronGeometry args={[0.68, 1]} />
+          <dodecahedronGeometry args={[0.68, 0]} />
           <meshStandardMaterial color="#2f6f3b" roughness={0.85} />
         </mesh>
-        <mesh position={[0.42, -0.08, 0.2]} castShadow>
-          <dodecahedronGeometry args={[0.48, 1]} />
+        <mesh position={[0.42, -0.08, 0.2]}>
+          <dodecahedronGeometry args={[0.48, 0]} />
           <meshStandardMaterial color="#3d8649" roughness={0.85} />
         </mesh>
-        <mesh position={[-0.4, -0.05, -0.18]} castShadow>
-          <dodecahedronGeometry args={[0.5, 1]} />
+        <mesh position={[-0.4, -0.05, -0.18]}>
+          <dodecahedronGeometry args={[0.5, 0]} />
           <meshStandardMaterial color="#4a9655" roughness={0.85} />
         </mesh>
-        <mesh position={[0.05, 0.48, -0.1]} castShadow>
-          <dodecahedronGeometry args={[0.44, 1]} />
+        <mesh position={[0.05, 0.48, -0.1]}>
+          <dodecahedronGeometry args={[0.44, 0]} />
           <meshStandardMaterial color="#58a35f" roughness={0.85} />
         </mesh>
       </group>
@@ -232,16 +189,19 @@ const StreetLamp: React.FC<{ position: [number, number, number]; rotationY?: num
       <meshStandardMaterial color="#fffbeb" emissive="#fbbf24" emissiveIntensity={nightGlow} toneMapped={false} />
     </mesh>
     {nightGlow > 0.6 && (
-      <pointLight position={[0.56, 3.55, 0]} color="#fde68a" intensity={nightGlow * 1.1} distance={8} decay={2} />
+      <mesh position={[0.56, 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+        <circleGeometry args={[1.65, 20]} />
+        <meshBasicMaterial color="#fde68a" transparent opacity={0.14} depthWrite={false} />
+      </mesh>
     )}
   </group>
 );
 
-export const UrbanEnvironment: React.FC = () => {
+export const UrbanEnvironment: React.FC = React.memo(() => {
   const { sunIntensity, powerOutage } = useStationStore();
   const skyMatRef = useRef<THREE.ShaderMaterial>(null);
 
-  const plazaPbr = useMemo(() => createPlazaTilePbr(), []);
+  const plazaPbr = usePlazaStoneImagePbr('/textures/concrete_plinth_albedo.jpg');
   const cycleTex = useMemo(() => createCycleLaneTexture(), []);
 
   const sunRatio = sunIntensity / 100;
@@ -303,7 +263,7 @@ export const UrbanEnvironment: React.FC = () => {
         <meshStandardMaterial
           map={plazaPbr.map}
           normalMap={plazaPbr.normalMap}
-          normalScale={new THREE.Vector2(0.45, 0.45)}
+          normalScale={NORMAL_MED}
           roughnessMap={plazaPbr.roughnessMap}
           roughness={0.85}
           metalness={0.05}
@@ -319,12 +279,12 @@ export const UrbanEnvironment: React.FC = () => {
       {/* Cycle Lane Safety Bollards */}
       {[-5.2, -3.7, 3.7, 5.2].map((bx, i) => (
         <group key={i} position={[bx, -1.21, 2.08]}>
-          <mesh position={[0, 0.34, 0]} castShadow>
-            <cylinderGeometry args={[0.045, 0.05, 0.68, 12]} />
+          <mesh position={[0, 0.34, 0]}>
+            <cylinderGeometry args={[0.045, 0.05, 0.68, 8]} />
             <meshStandardMaterial color="#1e293b" metalness={0.7} roughness={0.35} />
           </mesh>
           <mesh position={[0, 0.56, 0]}>
-            <cylinderGeometry args={[0.047, 0.047, 0.07, 12]} />
+            <cylinderGeometry args={[0.047, 0.047, 0.07, 8]} />
             <meshStandardMaterial color="#34d399" emissive="#10b981" emissiveIntensity={1.4} toneMapped={false} />
           </mesh>
         </group>
@@ -379,4 +339,4 @@ export const UrbanEnvironment: React.FC = () => {
       ))}
     </group>
   );
-};
+});

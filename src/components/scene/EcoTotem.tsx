@@ -1,14 +1,21 @@
 import React, { useMemo } from 'react';
-import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
 import { useStationStore } from '../../store/useStationStore';
-import { createConcretePlinthPbrSet } from '../../utils/pbrMaps';
+import { NORMAL_SOFT, useCachedImagePbrSet } from '../../utils/pbrMaps';
 import { createEcoTotemTexture } from '../../utils/textures';
 
-export const EcoTotem: React.FC = () => {
+export const EcoTotem: React.FC = React.memo(() => {
   const { lang, powerOutage } = useStationStore();
   const faceTex = useMemo(() => createEcoTotemTexture(lang), [lang]);
-  const concretePbr = useMemo(() => createConcretePlinthPbrSet(1, 2), []);
+  const concretePbr = useCachedImagePbrSet('/textures/concrete_plinth_albedo.jpg', {
+    strength: 1.8,
+    invertRoughness: true,
+    repeatX: 1,
+    repeatY: 2,
+    roughnessMin: 0.36,
+    roughnessMax: 0.65,
+    fallbackColor: '#e2e8f0',
+  });
 
   const foliage = useMemo(
     () => [
@@ -26,12 +33,12 @@ export const EcoTotem: React.FC = () => {
   return (
     <group position={[-2.92, 0.31, 0.36]}>
       {/* Beveled architectural aluminum/concrete housing */}
-      <RoundedBox args={[0.72, 1.44, 0.24]} radius={0.036} smoothness={4} position={[0, 0.72, 0]} castShadow receiveShadow>
+      <RoundedBox args={[0.72, 1.44, 0.24]} radius={0.036} smoothness={2} position={[0, 0.72, 0]} castShadow receiveShadow>
         <meshStandardMaterial
           color="#e5eaf0"
           map={concretePbr.map}
           normalMap={concretePbr.normalMap}
-          normalScale={new THREE.Vector2(0.24, 0.24)}
+          normalScale={NORMAL_SOFT}
           roughnessMap={concretePbr.roughnessMap}
           roughness={0.38}
           metalness={0.22}
@@ -64,12 +71,12 @@ export const EcoTotem: React.FC = () => {
       {/* Lush green miniature bush crowning the Eco Totem */}
       <group position={[0, 1.44, 0]}>
         {foliage.map((f, i) => (
-          <mesh key={i} position={f.pos} castShadow>
-            <dodecahedronGeometry args={[f.r, 1]} />
+          <mesh key={i} position={f.pos}>
+            <dodecahedronGeometry args={[f.r, 0]} />
             <meshStandardMaterial color={f.c} roughness={0.85} />
           </mesh>
         ))}
       </group>
     </group>
   );
-};
+});

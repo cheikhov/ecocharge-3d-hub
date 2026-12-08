@@ -201,7 +201,7 @@ export function createSolarPanelPbrSet(): PbrTextureSet {
     invertRoughness: true,
     roughnessMin: 0.1,
     roughnessMax: 0.34,
-    maxSize: 512,
+    normalSize: 256,
   });
 }
 

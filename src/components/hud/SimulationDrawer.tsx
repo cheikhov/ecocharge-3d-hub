@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   AlertOctagon,
   BatteryCharging,
@@ -54,7 +54,8 @@ export const SimulationDrawer: React.FC = () => {
     powerBanks,
     rentPowerBank,
     returnPowerBank,
-    nowMs,
+    qualityMode,
+    setQualityMode,
     setActivePreset,
     activeScenario,
     setActiveScenario,
@@ -66,9 +67,20 @@ export const SimulationDrawer: React.FC = () => {
     setPowerBankExploded,
   } = useStationStore();
 
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < 900 : false
+  );
   const [tab, setTab] = useState<DrawerTab>('scenarios');
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleType>('bike');
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  const hasRentedPowerBank = powerBanks.some((p) => p.status === 'rented');
+  useEffect(() => {
+    if (collapsed || tab !== 'powerbank' || !hasRentedPowerBank) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    return () => window.clearInterval(id);
+  }, [collapsed, tab, hasRentedPowerBank]);
 
   const t = TEXT[lang];
   const vState = selectedVehicle === 'bike' ? bike : scooter;
@@ -260,6 +272,34 @@ export const SimulationDrawer: React.FC = () => {
                     className="py-1.5 px-2 rounded-xl text-[11px] bg-white/5 hover:bg-white/15 text-white/80 transition-colors"
                   >
                     {p.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="apple-card rounded-2xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-white">{t.qualityTitle}</span>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                {(
+                  [
+                    { id: 'eco' as const, label: t.qualityEco },
+                    { id: 'balanced' as const, label: t.qualityBalanced },
+                    { id: 'high' as const, label: t.qualityHigh },
+                  ] as const
+                ).map((q) => (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => setQualityMode(q.id)}
+                    className={`py-1.5 px-2 rounded-xl text-[11px] font-medium transition-all ${
+                      qualityMode === q.id
+                        ? 'bg-white text-slate-950 font-semibold shadow-sm'
+                        : 'bg-white/5 hover:bg-white/15 text-white/80'
+                    }`}
+                  >
+                    {q.label}
                   </button>
                 ))}
               </div>

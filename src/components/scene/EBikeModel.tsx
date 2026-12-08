@@ -73,7 +73,7 @@ export interface EBikeProps {
   chassisRef?: React.RefObject<THREE.Group>;
 }
 
-export const EBikeModel: React.FC<EBikeProps> = ({
+export const EBikeModel: React.FC<EBikeProps> = React.memo(({
   charging = false,
   frontWheelRef,
   rearWheelRef,
@@ -143,4 +143,4 @@ export const EBikeModel: React.FC<EBikeProps> = ({
       </group>
     </group>
   );
-};
+});

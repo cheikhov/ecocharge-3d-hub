@@ -3,16 +3,31 @@ import * as THREE from 'three';
 import { Line, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
-import { createBrushedMetalPbrSet } from '../../utils/pbrMaps';
-import { createCanopyHeaderTextures, createSolarPanelPbrSet } from '../../utils/textures';
+import { NORMAL_MED, NORMAL_SOFT, useCachedImagePbrSet } from '../../utils/pbrMaps';
+import { createCanopyHeaderTextures } from '../../utils/textures';
 
-export const SolarCanopy: React.FC = () => {
+export const SolarCanopy: React.FC = React.memo(() => {
   const { lang, sunIntensity, powerOutage, explodeAmount, viewMode } = useStationStore();
   const roofGroupRef = useRef<THREE.Group>(null);
   const currentLift = useRef(0);
 
-  const solarPbr = useMemo(() => createSolarPanelPbrSet(), []);
-  const metalPbr = useMemo(() => createBrushedMetalPbrSet(2, 1), []);
+  const solarPbr = useCachedImagePbrSet('/textures/solar_panel_albedo.jpg', {
+    strength: 2.2,
+    invertRoughness: true,
+    roughnessMin: 0.08,
+    roughnessMax: 0.3,
+    normalSize: 256,
+    fallbackColor: '#0c234d',
+  });
+  const metalPbr = useCachedImagePbrSet('/textures/brushed_metal_albedo.jpg', {
+    strength: 1.5,
+    invertRoughness: true,
+    repeatX: 2,
+    repeatY: 1,
+    roughnessMin: 0.22,
+    roughnessMax: 0.48,
+    fallbackColor: '#475569',
+  });
   const headerTex = useMemo(() => createCanopyHeaderTextures(lang), [lang]);
 
   const isXray = viewMode === 'xray';
@@ -35,12 +50,12 @@ export const SolarCanopy: React.FC = () => {
     <group>
       {/* Left Structural Steel Column + Diagonal Brace */}
       <group position={[-2.96, 0.29, -0.34]}>
-        <RoundedBox args={[0.14, 2.96, 0.16]} radius={0.018} smoothness={3} position={[0, 1.48, 0]} castShadow receiveShadow>
+        <RoundedBox args={[0.14, 2.96, 0.16]} radius={0.018} smoothness={2} position={[0, 1.48, 0]} castShadow receiveShadow>
           <meshStandardMaterial
             color="#2b3542"
             map={metalPbr.map}
             normalMap={metalPbr.normalMap}
-            normalScale={new THREE.Vector2(0.3, 0.3)}
+            normalScale={NORMAL_SOFT}
             roughnessMap={metalPbr.roughnessMap}
             roughness={0.42}
             metalness={0.8}
@@ -64,12 +79,12 @@ export const SolarCanopy: React.FC = () => {
 
       {/* Right Structural Steel Column + Diagonal Brace */}
       <group position={[2.96, 0.29, -0.34]}>
-        <RoundedBox args={[0.14, 2.96, 0.16]} radius={0.018} smoothness={3} position={[0, 1.48, 0]} castShadow receiveShadow>
+        <RoundedBox args={[0.14, 2.96, 0.16]} radius={0.018} smoothness={2} position={[0, 1.48, 0]} castShadow receiveShadow>
           <meshStandardMaterial
             color="#2b3542"
             map={metalPbr.map}
             normalMap={metalPbr.normalMap}
-            normalScale={new THREE.Vector2(0.3, 0.3)}
+            normalScale={NORMAL_SOFT}
             roughnessMap={metalPbr.roughnessMap}
             roughness={0.42}
             metalness={0.8}
@@ -121,12 +136,12 @@ export const SolarCanopy: React.FC = () => {
 
       {/* Canopy Roof & Solar Panel Assembly */}
       <group ref={roofGroupRef}>
-        <RoundedBox args={[6.48, 0.16, 1.98]} radius={0.024} smoothness={3} position={[0, 3.24, -0.05]} castShadow receiveShadow>
+        <RoundedBox args={[6.48, 0.16, 1.98]} radius={0.024} smoothness={2} position={[0, 3.24, -0.05]} castShadow receiveShadow>
           <meshStandardMaterial
             color="#222a34"
             map={metalPbr.map}
             normalMap={metalPbr.normalMap}
-            normalScale={new THREE.Vector2(0.25, 0.25)}
+            normalScale={NORMAL_SOFT}
             roughnessMap={metalPbr.roughnessMap}
             roughness={0.44}
             metalness={0.75}
@@ -166,15 +181,15 @@ export const SolarCanopy: React.FC = () => {
           <meshStandardMaterial color="#4ade80" emissive="#22c55e" emissiveIntensity={neonStrength} toneMapped={false} />
         </mesh>
 
-        {/* 4 Recessed Warm-White Circular LED Ceiling Downlights */}
+        {/* 4 Recessed Warm-White Circular LED Ceiling Downlights (emissive lenses + 1 pooled light) */}
         {downlightX.map((x, idx) => (
           <group key={idx} position={[x, 3.155, 0.25]}>
             <mesh rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.11, 0.11, 0.02, 20]} />
+              <cylinderGeometry args={[0.11, 0.11, 0.02, 14]} />
               <meshStandardMaterial color="#334155" metalness={0.8} roughness={0.3} />
             </mesh>
             <mesh position={[0, -0.008, 0]} rotation={[Math.PI / 2, 0, 0]}>
-              <cylinderGeometry args={[0.085, 0.085, 0.012, 20]} />
+              <cylinderGeometry args={[0.085, 0.085, 0.012, 14]} />
               <meshStandardMaterial
                 color="#fffbeb"
                 emissive="#fbbf24"
@@ -182,17 +197,17 @@ export const SolarCanopy: React.FC = () => {
                 toneMapped={false}
               />
             </mesh>
-            {!powerOutage && (
-              <pointLight
-                position={[0, -0.18, 0]}
-                color="#fde68a"
-                intensity={1.35 * downlightStrength}
-                distance={4.2}
-                decay={2}
-              />
-            )}
           </group>
         ))}
+        {!powerOutage && (
+          <pointLight
+            position={[0, 2.75, 0.25]}
+            color="#fde68a"
+            intensity={2.4 * downlightStrength}
+            distance={7.5}
+            decay={2}
+          />
+        )}
 
         {/* Sloped 4-Panel Photovoltaic Array on Top */}
         <group position={[0, 3.57, -0.1]} rotation={[0.25, 0, 0]}>
@@ -207,7 +222,7 @@ export const SolarCanopy: React.FC = () => {
                   color="#cbd5e1"
                   map={metalPbr.map}
                   normalMap={metalPbr.normalMap}
-                  normalScale={new THREE.Vector2(0.2, 0.2)}
+                  normalScale={NORMAL_SOFT}
                   metalness={0.88}
                   roughness={0.28}
                 />
@@ -217,7 +232,7 @@ export const SolarCanopy: React.FC = () => {
                 <meshPhysicalMaterial
                   map={solarPbr.map}
                   normalMap={solarPbr.normalMap}
-                  normalScale={new THREE.Vector2(0.35, 0.35)}
+                  normalScale={NORMAL_MED}
                   roughnessMap={solarPbr.roughnessMap}
                   roughness={0.18}
                   metalness={0.28}
@@ -232,4 +247,4 @@ export const SolarCanopy: React.FC = () => {
       </group>
     </group>
   );
-};
+});

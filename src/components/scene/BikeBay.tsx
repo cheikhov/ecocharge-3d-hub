@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
-import { createBrushedMetalPbrSet } from '../../utils/pbrMaps';
+import { NORMAL_MED, NORMAL_SOFT, useCachedImagePbrSet } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
 import { HologramShield } from './CustomShaders';
 import { EBikeModel } from './EBikeModel';
@@ -11,7 +11,15 @@ import { EBikeModel } from './EBikeModel';
 export const BikeBay: React.FC = () => {
   const { lang, bike, powerOutage, tamperAlarm } = useStationStore();
   const signTex = useMemo(() => createBaySignTexture('bike', lang), [lang]);
-  const metalPbr = useMemo(() => createBrushedMetalPbrSet(1, 1), []);
+  const metalPbr = useCachedImagePbrSet('/textures/brushed_metal_albedo.jpg', {
+    strength: 1.5,
+    invertRoughness: true,
+    repeatX: 1,
+    repeatY: 1,
+    roughnessMin: 0.22,
+    roughnessMax: 0.48,
+    fallbackColor: '#64748b',
+  });
 
   const leftJawRef = useRef<THREE.Mesh>(null);
   const rightJawRef = useRef<THREE.Mesh>(null);
@@ -108,7 +116,7 @@ export const BikeBay: React.FC = () => {
           color="#94a3b8"
           map={metalPbr.map}
           normalMap={metalPbr.normalMap}
-          normalScale={new THREE.Vector2(0.28, 0.28)}
+          normalScale={NORMAL_SOFT}
           roughnessMap={metalPbr.roughnessMap}
           metalness={0.78}
           roughness={0.32}
@@ -132,12 +140,12 @@ export const BikeBay: React.FC = () => {
       {/* Beveled Steel Security Side Walls */}
       {[-0.36, 0.36].map((wx, idx) => (
         <group key={idx} position={[wx, 0.45, 0.25]}>
-          <RoundedBox args={[0.1, 0.88, 0.82]} radius={0.018} smoothness={3} castShadow receiveShadow>
+          <RoundedBox args={[0.1, 0.88, 0.82]} radius={0.018} smoothness={2} castShadow receiveShadow>
             <meshStandardMaterial
               color="#556272"
               map={metalPbr.map}
               normalMap={metalPbr.normalMap}
-              normalScale={new THREE.Vector2(0.32, 0.32)}
+              normalScale={NORMAL_MED}
               roughnessMap={metalPbr.roughnessMap}
               metalness={0.75}
               roughness={0.36}
