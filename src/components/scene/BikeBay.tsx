@@ -7,6 +7,7 @@ import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
 import { HologramShield } from './CustomShaders';
 import { EBikeModel } from './EBikeModel';
+import { ColabVehicleGlb } from './ColabVehicleGlb';
 
 export const BikeBay: React.FC = () => {
   const { lang, bike, powerOutage, tamperAlarm } = useStationStore();
@@ -192,13 +193,21 @@ export const BikeBay: React.FC = () => {
         <HologramShield color={statusColor} intensity={glowIntensity} />
       </group>
 
-      {/* 3D Electric Mountain Bike with Wheel Kinematics */}
+      {/* 3D Electric Mountain Bike (Colab Hunyuan3D GLB with procedural fallback) */}
       <group ref={bikeGroupRef} position={[0, 0.03, 0.04]}>
-        <EBikeModel
-          charging={bike.stage === 'charging' && !powerOutage}
-          frontWheelRef={frontWheelRef}
-          rearWheelRef={rearWheelRef}
+        <ColabVehicleGlb
+          url="/models/ebike.glb"
           chassisRef={chassisRef}
+          charging={bike.stage === 'charging' && !powerOutage}
+          ledPosition={[0, 0.54, 0.14]}
+          fallback={
+            <EBikeModel
+              charging={bike.stage === 'charging' && !powerOutage}
+              frontWheelRef={frontWheelRef}
+              rearWheelRef={rearWheelRef}
+              chassisRef={chassisRef}
+            />
+          }
         />
       </group>
     </group>

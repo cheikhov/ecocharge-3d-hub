@@ -7,6 +7,7 @@ import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
 import { HologramShield } from './CustomShaders';
 import { EScooterModel } from './EScooterModel';
+import { ColabVehicleGlb } from './ColabVehicleGlb';
 
 export const ScooterBay: React.FC = () => {
   const { lang, scooter, powerOutage, tamperAlarm } = useStationStore();
@@ -190,13 +191,21 @@ export const ScooterBay: React.FC = () => {
         <HologramShield color={statusColor} intensity={glowIntensity} scale={0.94} />
       </group>
 
-      {/* 3D Electric Kick-Scooter with Wheel Kinematics */}
+      {/* 3D Electric Kick-Scooter (Colab Hunyuan3D GLB with procedural fallback) */}
       <group ref={scooterGroupRef} position={[0, 0.03, 0.12]}>
-        <EScooterModel
-          charging={scooter.stage === 'charging' && !powerOutage}
-          frontWheelRef={frontWheelRef}
-          rearWheelRef={rearWheelRef}
+        <ColabVehicleGlb
+          url="/models/escooter.glb"
           chassisRef={chassisRef}
+          charging={scooter.stage === 'charging' && !powerOutage}
+          ledPosition={[0, 0.88, 0.34]}
+          fallback={
+            <EScooterModel
+              charging={scooter.stage === 'charging' && !powerOutage}
+              frontWheelRef={frontWheelRef}
+              rearWheelRef={rearWheelRef}
+              chassisRef={chassisRef}
+            />
+          }
         />
       </group>
     </group>
