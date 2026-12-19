@@ -15,8 +15,8 @@ const CAMERA_PRESETS: Record<
   CameraPresetId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  overview: { pos: [0.55, 1.55, 8.65], target: [0.45, 0.65, 0] },
-  dimensions: { pos: [0.05, 2.05, 11.4], target: [0.05, 0.72, 0] },
+  overview: { pos: [0.55, 2.02, 10.65], target: [0.22, 1.02, -0.35] },
+  dimensions: { pos: [0.05, 2.15, 12.25], target: [0.05, 0.78, 0] },
   solar: { pos: [2.2, 3.6, 5.1], target: [0, 2.35, -0.05] },
   kiosk: { pos: [0.05, 0.95, 3.25], target: [0, 0.72, 0.2] },
   kioskClose: { pos: [0.22, 1.4, 7.65], target: [0.18, 0.62, 0.1] },
@@ -73,9 +73,9 @@ const CameraRig: React.FC = () => {
       enableDamping
       dampingFactor={0.08}
       minDistance={1.5}
-      maxDistance={16.5}
+      maxDistance={15.2}
       maxPolarAngle={Math.PI / 2 - 0.03}
-      target={[0.45, 0.65, 0]}
+      target={[0.22, 1.02, -0.35]}
       onStart={() => {
         tweenRef.current?.kill();
         setTourActive(false);
@@ -95,72 +95,73 @@ export const SceneCanvas: React.FC = () => {
     [sunRatio, powerOutage]
   );
 
-  // Single soft directional sunlight balanced with bright overcast architectural sky fill
-  const dirIntensity = powerOutage ? 0.25 : 0.35 + sunRatio * 2.05;
-  const ambientIntensity = powerOutage ? 0.16 : 0.26 + sunRatio * 0.26;
-  const hemiIntensity = powerOutage ? 0.22 : 0.42 + sunRatio * 0.46;
-  const sunColor = sunRatio < 0.25 ? '#93c5fd' : sunRatio < 0.55 ? '#fde68a' : '#fffcf2';
+  // Warm crisp Algerian Mediterranean sunlight balanced with azure sky & warm sandstone bounce
+  const dirIntensity = powerOutage ? 0.22 : 0.42 + sunRatio * 2.55;
+  const ambientIntensity = powerOutage ? 0.14 : 0.22 + sunRatio * 0.22;
+  const hemiIntensity = powerOutage ? 0.20 : 0.46 + sunRatio * 0.56;
+  const sunColor = sunRatio < 0.25 ? '#93c5fd' : sunRatio < 0.58 ? '#ffd38c' : '#fff2d8';
   const sunPos: [number, number, number] = [
-    -3.2 + sunRatio * 7.8,
-    4.4 + sunRatio * 4.8,
-    6.2,
+    -2.5 + sunRatio * 10.5,
+    4.8 + sunRatio * 6.5,
+    8.2,
   ];
 
   const dpr: number | [number, number] = isEco ? 1 : qualityMode === 'balanced' ? [1, 1.25] : [1, 1.5];
+  const shadowSize = isEco ? 512 : 2048;
 
   return (
     <div className="absolute inset-0 w-full h-full">
       <Canvas
         shadows={isEco ? false : 'soft'}
         dpr={dpr}
-        camera={{ position: [0.55, 1.55, 8.65], fov: 40, near: 0.1, far: 90 }}
+        camera={{ position: [0.55, 2.02, 10.65], fov: 40, near: 0.1, far: 95 }}
         gl={{
           antialias: !isEco,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.05,
+          toneMappingExposure: 1.08,
         }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
-          gl.toneMappingExposure = 1.05;
+          gl.toneMappingExposure = 1.08;
         }}
         onPointerMissed={() => setSelectedHotspot(null)}
       >
         <PerformanceMonitor onDecline={() => setQualityMode('eco')} />
         <color attach="background" args={[skyPalette.horizonHex]} />
-        <fog attach="fog" args={[skyPalette.horizonHex, 21, 54]} />
+        <fog attach="fog" args={[skyPalette.horizonHex, 25, 64]} />
 
         <ambientLight
           intensity={ambientIntensity}
-          color={sunRatio < 0.25 || powerOutage ? '#94a3b8' : '#f1f5f9'}
+          color={sunRatio < 0.25 || powerOutage ? '#94a3b8' : '#fff6e8'}
         />
         <hemisphereLight
           args={[
-            sunRatio < 0.25 || powerOutage ? '#334155' : '#f4f9ff',
-            sunRatio < 0.25 || powerOutage ? '#0f172a' : '#9aa4b0',
+            sunRatio < 0.25 || powerOutage ? '#2c3d55' : '#cce7ff',
+            sunRatio < 0.25 || powerOutage ? '#0f172a' : '#d2b28d',
             hemiIntensity,
           ]}
         />
 
-        {/* Single Soft Directional Sunlight (1024x1024 PCFSoftShadowMap) */}
+        {/* Crisp Warm Algerian Directional Sunlight with Wide Courtyard Shadow Frustum */}
         <directionalLight
           position={sunPos}
           intensity={dirIntensity}
           color={sunColor}
           castShadow={!isEco}
-          shadow-mapSize-width={1024}
-          shadow-mapSize-height={1024}
+          shadow-mapSize-width={shadowSize}
+          shadow-mapSize-height={shadowSize}
           shadow-camera-near={1}
-          shadow-camera-far={26}
-          shadow-camera-left={-8}
-          shadow-camera-right={8}
-          shadow-camera-top={6.5}
-          shadow-camera-bottom={-4}
-          shadow-bias={-0.00035}
-          shadow-normalBias={0.02}
+          shadow-camera-far={38}
+          shadow-camera-left={-14}
+          shadow-camera-right={14}
+          shadow-camera-top={11}
+          shadow-camera-bottom={-6}
+          shadow-bias={-0.0003}
+          shadow-normalBias={0.024}
         />
 
-        {/* Lightweight 256px Overcast Urban HDRI Environment Map (baked once at startup, frames={1}) */}
+        {/* Lightweight 256px Sunlit Algerian Mediterranean HDRI Environment Map (baked once at startup, frames={1}) */}
         <Environment resolution={256} frames={1}>
           <mesh scale={[-1, 1, 1]}>
             <sphereGeometry args={[24, 32, 20]} />
@@ -168,27 +169,27 @@ export const SceneCanvas: React.FC = () => {
           </mesh>
           <Lightformer
             form="rect"
-            intensity={1.9}
-            position={[0, 10, 2]}
-            rotation={[Math.PI / 2, 0, 0]}
-            scale={[16, 12, 1]}
-            color="#ffffff"
+            intensity={2.6}
+            position={[7, 11, 6]}
+            rotation={[Math.PI / 3, -Math.PI / 6, 0]}
+            scale={[10, 10, 1]}
+            color="#fff4d6"
+          />
+          <Lightformer
+            form="rect"
+            intensity={1.55}
+            position={[-9, 7, 5]}
+            rotation={[0, Math.PI / 3, 0]}
+            scale={[12, 6, 1]}
+            color="#b9dcff"
           />
           <Lightformer
             form="rect"
             intensity={1.15}
-            position={[-8, 5, 5]}
-            rotation={[0, Math.PI / 3, 0]}
-            scale={[8, 4, 1]}
-            color="#eef6ff"
-          />
-          <Lightformer
-            form="rect"
-            intensity={1.1}
-            position={[8, 6, 4]}
-            rotation={[0, -Math.PI / 3, 0]}
-            scale={[7, 4, 1]}
-            color="#fffdf5"
+            position={[0, -3, 2]}
+            rotation={[-Math.PI / 2, 0, 0]}
+            scale={[18, 14, 1]}
+            color="#e2c9a6"
           />
         </Environment>
 

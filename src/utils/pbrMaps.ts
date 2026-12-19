@@ -893,3 +893,89 @@ export function useTireTreadPbr(repeatX = 24, repeatY = 2): PbrTextureSet {
 
   return pbrSet;
 }
+
+/**
+ * Direct PBR loader for pre-baked albedo + normal + optional roughness texture sets
+ * (zero runtime Sobel CPU work; full 1024px normal & roughness fidelity).
+ */
+export function useDirectPbrTextureSet(
+  albedoUrl: string,
+  normalUrl: string,
+  roughnessUrl: string | null,
+  repeatX: number,
+  repeatY: number,
+  fallbackColor = '#d2c2a8'
+): PbrTextureSet {
+  const cacheKey = `direct|${albedoUrl}|${normalUrl}|${roughnessUrl ?? 'none'}|${repeatX}|${repeatY}`;
+  const [pbrSet, setPbrSet] = useState<PbrTextureSet>(
+    () => pbrCache.get(cacheKey) ?? getInstantPlaceholder(fallbackColor, repeatX, repeatY, 196)
+  );
+
+  useEffect(() => {
+    const cached = pbrCache.get(cacheKey);
+    if (cached) {
+      setPbrSet(cached);
+      return;
+    }
+
+    let active = true;
+    let promise = pbrPromiseCache.get(cacheKey);
+    if (!promise) {
+      promise = Promise.all([
+        loadImage(albedoUrl),
+        loadImage(normalUrl),
+        roughnessUrl ? loadImage(roughnessUrl) : Promise.resolve(null),
+      ]).then(([albImg, normImg, roughImg]) => {
+        const map = configureTex(new THREE.Texture(albImg), true, repeatX, repeatY, 8);
+        const normalMap = configureTex(new THREE.Texture(normImg), false, repeatX, repeatY, 8);
+        const roughnessMap = roughImg
+          ? configureTex(new THREE.Texture(roughImg), false, repeatX, repeatY, 8)
+          : getInstantPlaceholder(fallbackColor, repeatX, repeatY, 178).roughnessMap;
+        const built: PbrTextureSet = { map, normalMap, roughnessMap };
+        pbrCache.set(cacheKey, built);
+        return built;
+      });
+      pbrPromiseCache.set(cacheKey, promise);
+    }
+
+    promise
+      .then((built) => {
+        if (active) setPbrSet(built);
+      })
+      .catch(() => {});
+
+    return () => {
+      active = false;
+    };
+  }, [cacheKey, albedoUrl, normalUrl, roughnessUrl, repeatX, repeatY, fallbackColor]);
+
+  return pbrSet;
+}
+
+/**
+ * High-resolution Mediterranean / Algerian travertine-limestone courtyard paver tiles.
+ */
+export function useAlgerianPlazaTilesPbr(repeatX = 18, repeatY = 15): PbrTextureSet {
+  return useDirectPbrTextureSet(
+    '/textures/algerian_plaza_tiles_albedo.jpg',
+    '/textures/algerian_plaza_tiles_normal.jpg',
+    '/textures/algerian_plaza_tiles_roughness.jpg',
+    repeatX,
+    repeatY,
+    '#d6c6ad'
+  );
+}
+
+/**
+ * Glazed Algerian Zellige geometric ceramic tile border (cobalt, turquoise, ochre, ivory).
+ */
+export function useAlgerianZelligePbr(repeatX = 14, repeatY = 1): PbrTextureSet {
+  return useDirectPbrTextureSet(
+    '/textures/algerian_zellige_albedo.jpg',
+    '/textures/algerian_zellige_normal.jpg',
+    null,
+    repeatX,
+    repeatY,
+    '#2a6a8c'
+  );
+}

@@ -943,27 +943,35 @@ export function createOvercastUrbanHdriTexture(): THREE.CanvasTexture {
   canvas.height = h;
   const ctx = canvas.getContext('2d')!;
 
-  // Sky zenith -> bright overcast cloud layer -> luminous mist horizon -> concrete plaza bounce
+  // Sunlit Algerian Mediterranean sky -> bright azure dome -> warm apricot horizon -> sandstone courtyard bounce
   const skyGrad = ctx.createLinearGradient(0, 0, 0, h);
-  skyGrad.addColorStop(0.0, '#8ab4dc');
-  skyGrad.addColorStop(0.24, '#c6dcf0');
-  skyGrad.addColorStop(0.46, '#eef4fa');
-  skyGrad.addColorStop(0.51, '#dfe7ef');
-  skyGrad.addColorStop(0.55, '#99a4b0');
-  skyGrad.addColorStop(0.75, '#7c8692');
-  skyGrad.addColorStop(1.0, '#5f6873');
+  skyGrad.addColorStop(0.0, '#2e74c8');
+  skyGrad.addColorStop(0.24, '#79baef');
+  skyGrad.addColorStop(0.45, '#e8eef5');
+  skyGrad.addColorStop(0.50, '#fff2db');
+  skyGrad.addColorStop(0.54, '#e3ccb0');
+  skyGrad.addColorStop(0.75, '#bfa588');
+  skyGrad.addColorStop(1.0, '#8d755b');
   ctx.fillStyle = skyGrad;
   ctx.fillRect(0, 0, w, h);
 
-  // Soft overcast cloud banks in upper hemisphere for rich metallic & solar clearcoat reflections
-  for (let i = 0; i < 28; i++) {
-    const cx = ((i * 73) % w);
-    const cy = 22 + ((i * 29) % 86);
-    const rx = 44 + (i % 5) * 18;
-    const ry = 10 + (i % 3) * 6;
+  // Crisp bright Mediterranean sun specular lobe in upper-right sky (gives solar glass & metal realistic glint!)
+  const sunG = ctx.createRadialGradient(w * 0.72, h * 0.23, 2, w * 0.72, h * 0.23, 74);
+  sunG.addColorStop(0.0, 'rgba(255, 252, 236, 1.0)');
+  sunG.addColorStop(0.28, 'rgba(255, 240, 206, 0.75)');
+  sunG.addColorStop(1.0, 'rgba(255, 236, 198, 0.0)');
+  ctx.fillStyle = sunG;
+  ctx.fillRect(0, 0, w, h * 0.55);
+
+  // Delicate bright Mediterranean cirrus wisps for smooth clearcoat reflections
+  for (let i = 0; i < 18; i++) {
+    const cx = ((i * 89) % w);
+    const cy = 24 + ((i * 23) % 76);
+    const rx = 46 + (i % 4) * 18;
+    const ry = 8 + (i % 3) * 5;
     const g = ctx.createRadialGradient(cx, cy, 2, cx, cy, rx);
-    g.addColorStop(0, 'rgba(255, 255, 255, 0.55)');
-    g.addColorStop(1, 'rgba(255, 255, 255, 0.0)');
+    g.addColorStop(0, 'rgba(255, 254, 250, 0.45)');
+    g.addColorStop(1, 'rgba(255, 254, 250, 0.0)');
     ctx.fillStyle = g;
     ctx.save();
     ctx.translate(cx, cy);
@@ -974,14 +982,14 @@ export function createOvercastUrbanHdriTexture(): THREE.CanvasTexture {
     ctx.restore();
   }
 
-  // Subtle architectural urban skyline blocks along horizon (y = 128) for authentic grazing-angle reflections
+  // Sunlit Algerian whitewashed & ochre neighborhood facades along horizon (y = 130) for authentic grazing reflections
   const horizonY = 130;
+  const wallTones = ['#f4efe6', '#ecd8bc', '#e6c59f', '#f1eadf', '#e4c2a3'];
   for (let i = 0; i < 32; i++) {
     const bx = i * 16;
     const bw = 13 + (i % 3) * 2;
-    const bh = 8 + ((i * 19) % 24);
-    const shade = 112 + ((i * 23) % 38);
-    ctx.fillStyle = `rgba(${shade}, ${shade + 8}, ${shade + 18}, 0.72)`;
+    const bh = 10 + ((i * 19) % 26);
+    ctx.fillStyle = wallTones[i % wallTones.length];
     ctx.fillRect(bx, horizonY - bh, bw, bh + 4);
   }
 

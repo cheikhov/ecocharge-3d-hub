@@ -104,16 +104,49 @@ const BlenderGlbInner: React.FC<BlenderModelProps> = ({
             std.emissive.set('#22c55e');
             std.color.set('#10b981');
           }
-          std.emissiveIntensity = powerOutage ? 0.06 : tamperAlarm ? 2.2 : 1.75;
+          const isStreetLantern = std.name.includes('Warm_Street_Lantern');
+          std.emissiveIntensity = powerOutage
+            ? 0.06
+            : isStreetLantern
+              ? 1.55
+              : tamperAlarm
+                ? 2.2
+                : 1.75;
           std.toneMapped = false;
         } else {
-          std.transparent = isXray || std.name.includes('Glass');
+          const isClearGlass = std.name.includes('Tempered_Clear_Glass');
+          const isSmokedHood = std.name.includes('IP65_Smoked_Hood');
+          const isBotanicalCutout =
+            std.name.includes('Leaf_Botanical') ||
+            std.name.includes('Palm_Frond') ||
+            std.name.includes('Bougainvillea');
+          if (isBotanicalCutout) {
+            std.side = THREE.DoubleSide;
+            std.alphaTest = 0.45;
+            std.transparent = isXray;
+          } else {
+            std.transparent = isXray || isClearGlass || isSmokedHood;
+          }
           if (isXray) {
             std.opacity = xrayOpacity;
             std.wireframe = true;
           } else {
-            std.opacity = std.name.includes('Tempered_Clear_Glass') ? 0.24 : 1.0;
+            std.opacity = isClearGlass ? 0.24 : isSmokedHood ? 0.56 : 1.0;
             std.wireframe = false;
+          }
+          // Boost HDRI reflections on brushed aluminum, stainless steel, glass, and monocrystalline solar cells
+          if (
+            std.name.includes('Solar') ||
+            std.name.includes('Silver') ||
+            std.name.includes('Stainless') ||
+            std.name.includes('Glass') ||
+            std.name.includes('Fountain')
+          ) {
+            std.envMapIntensity = 1.55;
+          } else if (std.metalness > 0.35) {
+            std.envMapIntensity = 1.25;
+          } else {
+            std.envMapIntensity = 0.92;
           }
         }
         std.needsUpdate = true;
