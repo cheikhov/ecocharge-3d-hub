@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { Line } from '@react-three/drei';
+import { Line, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
+import { LIVE_PAYMENT_STATE } from '../../utils/collisionHitboxes';
 import { drawKioskScreen } from '../../utils/textures';
 import { NfcRadarRing } from './CustomShaders';
 import { InternalElectronics } from './InternalElectronics';
@@ -24,6 +25,9 @@ export const CentralKiosk: React.FC = () => {
   const frontDoorRef = useRef<THREE.Group>(null);
   const leftShellRef = useRef<THREE.Group>(null);
   const rightShellRef = useRef<THREE.Group>(null);
+  const payScreenMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const paySlotLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const insertedCardRef = useRef<THREE.Mesh>(null);
 
   const isXray = viewMode === 'xray';
 
@@ -75,6 +79,31 @@ export const CentralKiosk: React.FC = () => {
         6.5,
         dt
       );
+    }
+
+    // Live Credit Card & Contactless NFC Payment Terminal feedback
+    if (payScreenMatRef.current) {
+      const approved = LIVE_PAYMENT_STATE.kioskApproved;
+      const active = LIVE_PAYMENT_STATE.kioskActive;
+      payScreenMatRef.current.color.set(approved ? '#22c55e' : active ? '#38bdf8' : '#0f2740');
+      payScreenMatRef.current.emissive.set(approved ? '#22c55e' : active ? '#38bdf8' : '#0284c7');
+      payScreenMatRef.current.emissiveIntensity = powerOutage
+        ? 0.08
+        : approved
+          ? 2.2
+          : active
+            ? 1.5
+            : 0.65;
+    }
+    if (paySlotLedMatRef.current) {
+      const approved = LIVE_PAYMENT_STATE.kioskApproved;
+      paySlotLedMatRef.current.emissive.set(approved ? '#22c55e' : '#38bdf8');
+      paySlotLedMatRef.current.emissiveIntensity = powerOutage ? 0.06 : approved ? 2.4 : 1.3;
+    }
+    if (insertedCardRef.current) {
+      const depth = LIVE_PAYMENT_STATE.kioskCardInsert;
+      insertedCardRef.current.visible = depth > 0.04;
+      insertedCardRef.current.position.z = THREE.MathUtils.lerp(0.062, 0.018, depth);
     }
   });
 
@@ -183,6 +212,79 @@ export const CentralKiosk: React.FC = () => {
         {!isXray && (
           <NfcRadarRing position={[0.165, 1.66, 0.322]} activeBoost={nfcActive} powerOutage={powerOutage} />
         )}
+
+        {/* Dedicated Credit Card (CIB / Edahabia / Visa) & Contactless NFC Payment Terminal (TPE) */}
+        <group position={[0, 1.18, 0.315]}>
+          <RoundedBox args={[0.56, 0.145, 0.042]} radius={0.012} smoothness={2} castShadow>
+            <meshStandardMaterial color="#181f29" metalness={0.82} roughness={0.26} />
+          </RoundedBox>
+          <RoundedBox args={[0.54, 0.125, 0.014]} radius={0.008} smoothness={2} position={[0, 0, 0.018]}>
+            <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.22} />
+          </RoundedBox>
+          <mesh position={[0, 0, 0.024]}>
+            <boxGeometry args={[0.515, 0.105, 0.006]} />
+            <meshStandardMaterial color="#0d131b" roughness={0.35} metalness={0.4} />
+          </mesh>
+
+          {/* Left: Live TPE Status Screen */}
+          <mesh position={[-0.16, 0.012, 0.029]}>
+            <planeGeometry args={[0.16, 0.058]} />
+            <meshStandardMaterial
+              ref={payScreenMatRef}
+              color="#0f2740"
+              emissive="#0284c7"
+              emissiveIntensity={0.65}
+              toneMapped={false}
+            />
+          </mesh>
+          {[-0.21, -0.175, -0.14, -0.105].map((kx, i) => (
+            <mesh key={i} position={[kx, -0.032, 0.029]}>
+              <boxGeometry args={[0.022, 0.014, 0.004]} />
+              <meshStandardMaterial color={i === 3 ? '#22c55e' : '#cbd5e1'} roughness={0.35} metalness={0.5} />
+            </mesh>
+          ))}
+
+          {/* Center: Illuminated Credit Card Slot */}
+          <group position={[0.02, 0, 0.027]}>
+            <RoundedBox args={[0.125, 0.042, 0.018]} radius={0.005} smoothness={2}>
+              <meshStandardMaterial color="#253040" metalness={0.85} roughness={0.24} />
+            </RoundedBox>
+            <mesh position={[0, 0, 0.009]}>
+              <boxGeometry args={[0.095, 0.009, 0.006]} />
+              <meshStandardMaterial color="#04070b" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 0.014, 0.009]}>
+              <boxGeometry args={[0.095, 0.005, 0.004]} />
+              <meshStandardMaterial
+                ref={paySlotLedMatRef}
+                color="#38bdf8"
+                emissive="#38bdf8"
+                emissiveIntensity={1.3}
+                toneMapped={false}
+              />
+            </mesh>
+            {/* Bank Card visibly inserting into slot during Credit Card Payment */}
+            <mesh ref={insertedCardRef} position={[0, 0, 0.05]} visible={false} castShadow>
+              <boxGeometry args={[0.085, 0.003, 0.056]} />
+              <meshStandardMaterial color="#d4af37" metalness={0.78} roughness={0.22} />
+            </mesh>
+          </group>
+
+          {/* Right: Contactless NFC Phone / Card Tap Pad */}
+          <group position={[0.18, 0, 0.028]}>
+            <RoundedBox args={[0.115, 0.088, 0.008]} radius={0.008} smoothness={2}>
+              <meshStandardMaterial color="#162230" roughness={0.2} metalness={0.3} />
+            </RoundedBox>
+            <mesh position={[0, 0, 0.005]}>
+              <ringGeometry args={[0.018, 0.025, 20]} />
+              <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={1.5} toneMapped={false} />
+            </mesh>
+            <mesh position={[0, 0, 0.005]}>
+              <ringGeometry args={[0.030, 0.036, 20]} />
+              <meshStandardMaterial color="#22c55e" emissive="#22c55e" emissiveIntensity={1.2} toneMapped={false} />
+            </mesh>
+          </group>
+        </group>
       </group>
     </group>
   );

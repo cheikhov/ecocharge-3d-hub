@@ -4,6 +4,7 @@ import { Html, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import gsap from 'gsap';
 import { useStationStore } from '../../store/useStationStore';
+import { LIVE_PAYMENT_STATE } from '../../utils/collisionHitboxes';
 import { samplePhoneSequence } from '../../utils/stationChoreographies';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createPowerBankHeaderTexture, createPcbTexture } from '../../utils/textures';
@@ -233,6 +234,7 @@ export const PowerBankLocker: React.FC = () => {
 
   const doorPivotRef = useRef<THREE.Group>(null);
   const slot0WrapRef = useRef<THREE.Group>(null);
+  const lockerReaderLedRef = useRef<THREE.MeshStandardMaterial>(null);
   const [pulseOpen, setPulseOpen] = useState(false);
   const rentedSignature = powerBanks.map((p) => (p.status === 'rented' ? '1' : '0')).join('');
   const prevSigRef = useRef(rentedSignature);
@@ -270,6 +272,13 @@ export const PowerBankLocker: React.FC = () => {
     if (slot0WrapRef.current) {
       slot0WrapRef.current.visible = !slot0Borrowed;
     }
+    if (lockerReaderLedRef.current) {
+      const approved = LIVE_PAYMENT_STATE.lockerApproved;
+      const active = LIVE_PAYMENT_STATE.lockerActive;
+      lockerReaderLedRef.current.color.set(approved ? '#22c55e' : '#38bdf8');
+      lockerReaderLedRef.current.emissive.set(approved ? '#22c55e' : '#38bdf8');
+      lockerReaderLedRef.current.emissiveIntensity = powerOutage ? 0.08 : approved ? 2.4 : active ? 1.8 : 0.9;
+    }
   });
 
   const slotPositions: Array<[number, number, number]> = [
@@ -305,6 +314,27 @@ export const PowerBankLocker: React.FC = () => {
           roughness={0.25}
         />
       </mesh>
+
+      {/* Contactless Card & Phone NFC Payment Reader on Locker Header */}
+      <group position={[0.26, 1.32, 0.115]}>
+        <RoundedBox args={[0.14, 0.11, 0.025]} radius={0.008} smoothness={2} castShadow>
+          <meshStandardMaterial color="#151c26" metalness={0.82} roughness={0.26} />
+        </RoundedBox>
+        <mesh position={[0, 0.012, 0.015]}>
+          <ringGeometry args={[0.02, 0.028, 20]} />
+          <meshStandardMaterial
+            ref={lockerReaderLedRef}
+            color="#38bdf8"
+            emissive="#38bdf8"
+            emissiveIntensity={0.9}
+            toneMapped={false}
+          />
+        </mesh>
+        <mesh position={[0, -0.032, 0.014]}>
+          <boxGeometry args={[0.08, 0.008, 0.006]} />
+          <meshStandardMaterial color="#05080c" roughness={0.5} />
+        </mesh>
+      </group>
 
       {/* 6 Modular Portable Power Banks */}
       {powerBanks.map((pb, idx) => (

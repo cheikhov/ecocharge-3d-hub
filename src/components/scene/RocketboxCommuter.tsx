@@ -30,6 +30,35 @@ export type RocketboxClipName =
   | 'phone_text'
   | 'knock_door';
 
+export type RightHandProp = 'none' | 'phone' | 'card' | 'charger';
+export type LeftHandProp = 'none' | 'laptop' | 'powerbank';
+
+export interface ArmIKCommand {
+  /** Target in Station Local Space (same parent group as the commuter!) */
+  leftTargetStation?: [number, number, number] | null;
+  rightTargetStation?: [number, number, number] | null;
+  /** Target in Commuter Local Space (relative to avatar feet & yaw) */
+  leftTargetLocal?: [number, number, number] | null;
+  rightTargetLocal?: [number, number, number] | null;
+  /** 0..1 blend weight for left & right arms */
+  leftWeight?: number;
+  rightWeight?: number;
+}
+
+export interface HandPropsCommand {
+  rightProp?: RightHandProp;
+  leftProp?: LeftHandProp;
+  phoneGlowColor?: string;
+}
+
+export interface CommuterFrameAPI {
+  switchClip: (nextClip: RocketboxClipName) => void;
+  setArmIK: (cmd: ArmIKCommand) => void;
+  setHandProps: (cmd: HandPropsCommand) => void;
+  getLeftHandWorld: (out: THREE.Vector3) => boolean;
+  getRightHandWorld: (out: THREE.Vector3) => boolean;
+}
+
 const avatarPromiseCache = new Map<string, Promise<Avatar>>();
 const clipSetPromiseCache = new Map<'male' | 'female', Promise<ClipSet>>();
 let preloadPromise: Promise<void> | null = null;
@@ -53,7 +82,6 @@ function getCachedClipSet(skeleton: 'male' | 'female'): Promise<ClipSet> {
   return p;
 }
 
-/** Eagerly preloads all 4 Rocketbox avatars & animation sets so old placeholders NEVER flash! */
 export function preloadAllRocketboxAvatars(): Promise<void> {
   if (!preloadPromise) {
     preloadPromise = Promise.all([
@@ -74,6 +102,213 @@ if (typeof window !== 'undefined') {
   preloadAllRocketboxAvatars();
 }
 
+// Scratch math objects for zero-GC 60fps 2-bone IK solving
+const V_S = new THREE.Vector3();
+const V_E = new THREE.Vector3();
+const V_H = new THREE.Vector3();
+const V_T = new THREE.Vector3();
+const V_ST = new THREE.Vector3();
+const V_CUR = new THREE.Vector3();
+const V_DES = new THREE.Vector3();
+const V_POLE = new THREE.Vector3();
+const V_BEND = new THREE.Vector3();
+const V_E_DES = new THREE.Vector3();
+const V_DIR_T = new THREE.Vector3();
+const Q_DELTA_W = new THREE.Quaternion();
+const Q_PARENT_W = new THREE.Quaternion();
+const Q_BONE_W = new THREE.Quaternion();
+const Q_TARGET_L = new THREE.Quaternion();
+
+/**
+ * World-space analytical 2-bone IK arm solver.
+ * Works identically on any 3dsMax/Bip01 bone axis convention without needing guessed Euler offsets!
+ */
+function solveTwoBoneArmIK(
+  upper: THREE.Object3D,
+  fore: THREE.Object3D,
+  hand: THREE.Object3D,
+  targetWorld: THREE.Vector3,
+  poleWorldDir: THREE.Vector3,
+  weight: number
+) {
+  if (weight <= 0.01) return;
+  const w = THREE.MathUtils.clamp(weight, 0, 1);
+
+  upper.updateMatrixWorld(true);
+  upper.getWorldPosition(V_S);
+  fore.getWorldPosition(V_E);
+  hand.getWorldPosition(V_H);
+
+  const l1 = V_S.distanceTo(V_E);
+  const l2 = V_E.distanceTo(V_H);
+  if (l1 < 0.05 || l2 < 0.05) return;
+
+  V_ST.subVectors(targetWorld, V_S);
+  const rawDist = V_ST.length();
+  if (rawDist < 0.02) return;
+
+  const maxReach = (l1 + l2) * 0.985;
+  const minReach = Math.abs(l1 - l2) + 0.04;
+  const d = THREE.MathUtils.clamp(rawDist, minReach, maxReach);
+  V_DIR_T.copy(V_ST).divideScalar(rawDist);
+
+  // Law of cosines for shoulder angle alpha
+  const cosAlpha = THREE.MathUtils.clamp((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1);
+  const sinAlpha = Math.sqrt(Math.max(0, 1 - cosAlpha * cosAlpha));
+
+  // Orthogonalize elbow pole vector relative to shoulder->target axis
+  V_POLE.copy(poleWorldDir).normalize();
+  V_BEND.copy(V_POLE).addScaledVector(V_DIR_T, -V_POLE.dot(V_DIR_T));
+  if (V_BEND.lengthSq() < 1e-4) {
+    V_BEND.set(0, -1, 0);
+  } else {
+    V_BEND.normalize();
+  }
+
+  // Desired world elbow position
+  V_E_DES.copy(V_S)
+    .addScaledVector(V_DIR_T, l1 * cosAlpha)
+    .addScaledVector(V_BEND, l1 * sinAlpha);
+
+  // Step 1: Rotate upperArm so current S->E aligns with S->E_DES
+  V_CUR.subVectors(V_E, V_S).normalize();
+  V_DES.subVectors(V_E_DES, V_S).normalize();
+  Q_DELTA_W.setFromUnitVectors(V_CUR, V_DES);
+  if (upper.parent) {
+    upper.parent.getWorldQuaternion(Q_PARENT_W);
+    upper.getWorldQuaternion(Q_BONE_W);
+    Q_BONE_W.premultiply(Q_DELTA_W);
+    Q_TARGET_L.copy(Q_PARENT_W).invert().multiply(Q_BONE_W);
+    upper.quaternion.slerp(Q_TARGET_L, w);
+  }
+
+  // Step 2: Re-evaluate forearm & hand world positions, rotate forearm to aim hand right at targetWorld!
+  upper.updateMatrixWorld(true);
+  fore.getWorldPosition(V_E);
+  hand.getWorldPosition(V_H);
+  V_CUR.subVectors(V_H, V_E).normalize();
+  V_DES.subVectors(targetWorld, V_E).normalize();
+  Q_DELTA_W.setFromUnitVectors(V_CUR, V_DES);
+  if (fore.parent) {
+    fore.parent.getWorldQuaternion(Q_PARENT_W);
+    fore.getWorldQuaternion(Q_BONE_W);
+    Q_BONE_W.premultiply(Q_DELTA_W);
+    Q_TARGET_L.copy(Q_PARENT_W).invert().multiply(Q_BONE_W);
+    fore.quaternion.slerp(Q_TARGET_L, w);
+  }
+  fore.updateMatrixWorld(true);
+}
+
+interface AttachedHandMeshes {
+  phone: THREE.Group;
+  phoneScreenMat: THREE.MeshStandardMaterial;
+  card: THREE.Group;
+  charger: THREE.Group;
+  laptop: THREE.Group;
+  powerBank: THREE.Group;
+}
+
+function buildHandPropMeshes(): AttachedHandMeshes {
+  // 1. Sleek Glowing Smartphone (snugly seated inside Bip01_R_Hand palm!)
+  const phone = new THREE.Group();
+  phone.position.set(0.068, -0.008, 0.016);
+  phone.rotation.set(0.55, -0.18, 1.55);
+  const phoneBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.082, 0.162, 0.012),
+    new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.82, roughness: 0.22 })
+  );
+  phoneBody.castShadow = true;
+  phone.add(phoneBody);
+  const phoneScreenMat = new THREE.MeshStandardMaterial({
+    color: '#22c55e',
+    emissive: '#22c55e',
+    emissiveIntensity: 1.85,
+    toneMapped: false,
+  });
+  const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.072, 0.148), phoneScreenMat);
+  phoneScreen.position.set(0, 0, 0.007);
+  phone.add(phoneScreen);
+  const phoneBackGlow = new THREE.Mesh(
+    new THREE.BoxGeometry(0.032, 0.032, 0.004),
+    new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.9, roughness: 0.18 })
+  );
+  phoneBackGlow.position.set(-0.018, 0.052, -0.008);
+  phone.add(phoneBackGlow);
+  phone.visible = false;
+
+  // 2. Contactless Gold/Emerald Credit Card (CIB / Edahabia / Visa) (parented to Bip01 R Hand!)
+  const card = new THREE.Group();
+  card.position.set(0.075, 0.005, 0.01);
+  card.rotation.set(0.15, 0.1, 0.05);
+  const cardBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.088, 0.003, 0.056),
+    new THREE.MeshStandardMaterial({ color: '#d4af37', metalness: 0.82, roughness: 0.22 })
+  );
+  cardBody.castShadow = true;
+  card.add(cardBody);
+  const cardChip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.016, 0.004, 0.012),
+    new THREE.MeshStandardMaterial({ color: '#fef08a', metalness: 0.92, roughness: 0.15 })
+  );
+  cardChip.position.set(-0.02, 0.001, 0.0);
+  card.add(cardChip);
+  card.visible = false;
+
+  // 3. Personal Black AC Laptop Charger Brick (parented to Bip01 R Hand while walking in!)
+  const charger = new THREE.Group();
+  charger.position.set(0.065, -0.02, 0.01);
+  const brick = new THREE.Mesh(
+    new THREE.BoxGeometry(0.095, 0.036, 0.052),
+    new THREE.MeshStandardMaterial({ color: '#151b24', metalness: 0.45, roughness: 0.42 })
+  );
+  brick.castShadow = true;
+  charger.add(brick);
+  charger.visible = false;
+
+  // 4. Folded Silver Aluminum Laptop (parented to Bip01 L Hand while walking in!)
+  const laptop = new THREE.Group();
+  laptop.position.set(0.06, -0.05, 0.01);
+  laptop.rotation.set(0.1, 0.1, 1.5);
+  const lapBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.24, 0.022, 0.33),
+    new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.84, roughness: 0.24 })
+  );
+  lapBody.castShadow = true;
+  laptop.add(lapBody);
+  laptop.visible = false;
+
+  // 5. Borrowed ECOCHARGE Portable Power Bank (parented to Bip01 L Hand!)
+  const powerBank = new THREE.Group();
+  powerBank.position.set(0.06, 0.015, 0.02);
+  powerBank.rotation.set(0.25, 0.2, 1.4);
+  const pbBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.085, 0.17, 0.038),
+    new THREE.MeshStandardMaterial({ color: '#252d38', metalness: 0.84, roughness: 0.28 })
+  );
+  pbBody.castShadow = true;
+  powerBank.add(pbBody);
+  const pbCap = new THREE.Mesh(
+    new THREE.BoxGeometry(0.08, 0.012, 0.034),
+    new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.9, roughness: 0.2 })
+  );
+  pbCap.position.set(0, 0.088, 0);
+  powerBank.add(pbCap);
+  const pbLed = new THREE.Mesh(
+    new THREE.BoxGeometry(0.014, 0.09, 0.005),
+    new THREE.MeshStandardMaterial({
+      color: '#22c55e',
+      emissive: '#22c55e',
+      emissiveIntensity: 2.2,
+      toneMapped: false,
+    })
+  );
+  pbLed.position.set(0.022, 0, 0.021);
+  powerBank.add(pbLed);
+  powerBank.visible = false;
+
+  return { phone, phoneScreenMat, card, charger, laptop, powerBank };
+}
+
 export interface RocketboxCommuterProps {
   avatarId: RocketboxAvatarId;
   clipName: RocketboxClipName;
@@ -81,87 +316,14 @@ export interface RocketboxCommuterProps {
   rotationY?: number;
   scale?: number;
   timeOffset?: number;
-  prop?: 'phone' | 'laptop' | 'none';
-  chargingActive?: boolean;
   fallback?: React.ReactNode;
-  /** Optional 60fps imperative driver for choreographed walking/reaching/clip crossfading */
   onFrameUpdate?: (
     group: THREE.Group,
-    switchClip: (nextClip: RocketboxClipName) => void,
+    api: CommuterFrameAPI,
     delta: number,
     elapsedTime: number
   ) => void;
 }
-
-const CommuterProp: React.FC<{ prop: 'phone' | 'laptop'; chargingActive: boolean }> = ({
-  prop,
-  chargingActive,
-}) => {
-  if (prop === 'laptop') {
-    return (
-      <group position={[0, 0, 0.42]}>
-        {/* Matching Oak & Black Steel Side Laptop Desk Stand */}
-        <mesh position={[0, 0.34, 0]} castShadow>
-          <cylinderGeometry args={[0.022, 0.026, 0.66, 14]} />
-          <meshStandardMaterial color="#1f252e" metalness={0.82} roughness={0.3} />
-        </mesh>
-        <mesh position={[0, 0.012, 0]} receiveShadow>
-          <boxGeometry args={[0.28, 0.02, 0.24]} />
-          <meshStandardMaterial color="#1c222b" metalness={0.82} roughness={0.3} />
-        </mesh>
-        <mesh position={[0, 0.68, 0]} castShadow receiveShadow>
-          <boxGeometry args={[0.42, 0.026, 0.28]} />
-          <meshStandardMaterial color="#c28e5c" roughness={0.58} metalness={0.05} />
-        </mesh>
-
-        {/* Sleek Aluminum Laptop resting cleanly on Oak Desk */}
-        <group position={[0, 0.702, 0.01]} rotation={[0, Math.PI, 0]}>
-          <mesh castShadow receiveShadow>
-            <boxGeometry args={[0.31, 0.014, 0.21]} />
-            <meshStandardMaterial color="#cbd5e1" metalness={0.82} roughness={0.26} />
-          </mesh>
-          <mesh position={[0, 0.008, -0.01]}>
-            <boxGeometry args={[0.26, 0.003, 0.11]} />
-            <meshStandardMaterial color="#1e293b" roughness={0.6} />
-          </mesh>
-          <group position={[0, 0.01, -0.1]} rotation={[-0.24, 0, 0]}>
-            <mesh position={[0, 0.1, 0]} castShadow>
-              <boxGeometry args={[0.31, 0.2, 0.008]} />
-              <meshStandardMaterial color="#cbd5e1" metalness={0.84} roughness={0.24} />
-            </mesh>
-            <mesh position={[0, 0.1, 0.005]}>
-              <planeGeometry args={[0.285, 0.175]} />
-              <meshStandardMaterial
-                color="#0ea5e9"
-                emissive={chargingActive ? '#38bdf8' : '#1e293b'}
-                emissiveIntensity={chargingActive ? 1.15 : 0.35}
-                toneMapped={false}
-              />
-            </mesh>
-          </group>
-        </group>
-      </group>
-    );
-  }
-
-  return (
-    <group position={[0.16, 1.08, 0.26]} rotation={[-0.45, -0.2, 0.1]}>
-      <mesh castShadow>
-        <boxGeometry args={[0.072, 0.145, 0.009]} />
-        <meshStandardMaterial color="#111827" metalness={0.7} roughness={0.25} />
-      </mesh>
-      <mesh position={[0, 0, 0.005]}>
-        <planeGeometry args={[0.064, 0.132]} />
-        <meshStandardMaterial
-          color="#10b981"
-          emissive={chargingActive ? '#22c55e' : '#38bdf8'}
-          emissiveIntensity={1.4}
-          toneMapped={false}
-        />
-      </mesh>
-    </group>
-  );
-};
 
 export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   avatarId,
@@ -170,8 +332,6 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   rotationY = 0,
   scale = 1,
   timeOffset = 0,
-  prop = 'none',
-  chargingActive = true,
   fallback = null,
   onFrameUpdate,
 }) => {
@@ -182,6 +342,20 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   const avatarObjRef = useRef<Avatar | null>(null);
   const currentClipRef = useRef<RocketboxClipName>(clipName);
   const initializedRef = useRef(false);
+
+  const bonesRef = useRef<{
+    rUpper: THREE.Object3D | null;
+    rFore: THREE.Object3D | null;
+    rHand: THREE.Object3D | null;
+    lUpper: THREE.Object3D | null;
+    lFore: THREE.Object3D | null;
+    lHand: THREE.Object3D | null;
+  }>({ rUpper: null, rFore: null, rHand: null, lUpper: null, lFore: null, lHand: null });
+
+  const handPropsMeshesRef = useRef<AttachedHandMeshes | null>(null);
+  const ikCmdRef = useRef<ArmIKCommand>({});
+  const leftWRef = useRef(0);
+  const rightWRef = useRef(0);
 
   const switchClip = useCallback((nextClip: RocketboxClipName) => {
     if (currentClipRef.current === nextClip) return;
@@ -198,6 +372,43 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       currentClipRef.current = nextClip;
     }
   }, []);
+
+  const setArmIK = useCallback((cmd: ArmIKCommand) => {
+    ikCmdRef.current = cmd;
+  }, []);
+
+  const setHandProps = useCallback((cmd: HandPropsCommand) => {
+    const meshes = handPropsMeshesRef.current;
+    if (!meshes) return;
+    const rp = cmd.rightProp ?? 'none';
+    const lp = cmd.leftProp ?? 'none';
+    meshes.phone.visible = rp === 'phone';
+    meshes.card.visible = rp === 'card';
+    meshes.charger.visible = rp === 'charger';
+    meshes.laptop.visible = lp === 'laptop';
+    meshes.powerBank.visible = lp === 'powerbank';
+    if (cmd.phoneGlowColor) {
+      meshes.phoneScreenMat.color.set(cmd.phoneGlowColor);
+      meshes.phoneScreenMat.emissive.set(cmd.phoneGlowColor);
+    }
+  }, []);
+
+  const getLeftHandWorld = useCallback((out: THREE.Vector3) => {
+    if (!bonesRef.current.lHand) return false;
+    bonesRef.current.lHand.getWorldPosition(out);
+    return true;
+  }, []);
+
+  const getRightHandWorld = useCallback((out: THREE.Vector3) => {
+    if (!bonesRef.current.rHand) return false;
+    bonesRef.current.rHand.getWorldPosition(out);
+    return true;
+  }, []);
+
+  const api = useMemo<CommuterFrameAPI>(
+    () => ({ switchClip, setArmIK, setHandProps, getLeftHandWorld, getRightHandWorld }),
+    [switchClip, setArmIK, setHandProps, getLeftHandWorld, getRightHandWorld]
+  );
 
   useEffect(() => {
     let alive = true;
@@ -219,13 +430,43 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
             if (!m) continue;
             const std = m as THREE.MeshStandardMaterial;
             if ('roughness' in std) {
-              std.roughness = Math.max(std.roughness ?? 0.65, 0.52);
+              std.roughness = Math.max(std.roughness ?? 0.65, 0.54);
               std.metalness = Math.min(std.metalness ?? 0.05, 0.12);
-              std.envMapIntensity = 0.68;
+              std.envMapIntensity = 0.62;
               std.needsUpdate = true;
             }
           }
         });
+
+        // Bind exact Bip01 arm bones via normalized name matching (handles GLTFLoader '_' sanitization!)
+        let rUpper: THREE.Object3D | null = null;
+        let rFore: THREE.Object3D | null = null;
+        let rHand: THREE.Object3D | null = null;
+        let lUpper: THREE.Object3D | null = null;
+        let lFore: THREE.Object3D | null = null;
+        let lHand: THREE.Object3D | null = null;
+        localClone.scene.traverse((obj) => {
+          const norm = obj.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (norm === 'bip01rupperarm') rUpper = obj;
+          else if (norm === 'bip01rforearm') rFore = obj;
+          else if (norm === 'bip01rhand') rHand = obj;
+          else if (norm === 'bip01lupperarm') lUpper = obj;
+          else if (norm === 'bip01lforearm') lFore = obj;
+          else if (norm === 'bip01lhand') lHand = obj;
+        });
+        bonesRef.current = { rUpper, rFore, rHand, lUpper, lFore, lHand };
+
+        const propMeshes = buildHandPropMeshes();
+        if (rHand) {
+          (rHand as THREE.Object3D).add(propMeshes.phone);
+          (rHand as THREE.Object3D).add(propMeshes.card);
+          (rHand as THREE.Object3D).add(propMeshes.charger);
+        }
+        if (lHand) {
+          (lHand as THREE.Object3D).add(propMeshes.laptop);
+          (lHand as THREE.Object3D).add(propMeshes.powerBank);
+        }
+        handPropsMeshesRef.current = propMeshes;
 
         const detected = clipSkeletonFor(localClone) ?? (avatarId.startsWith('Female') ? 'female' : 'male');
         const clipSet = await getCachedClipSet(detected);
@@ -254,7 +495,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
         initializedRef.current = true;
         setInstance(localClone);
       } catch (err) {
-        console.warn(`Rocketbox avatar load failed (${avatarId}), using fallback:`, err);
+        console.warn(`Rocketbox avatar load failed (${avatarId}):`, err);
       }
     })();
 
@@ -264,13 +505,14 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       animatorRef.current = null;
       clipSetRef.current = null;
       avatarObjRef.current = null;
+      handPropsMeshesRef.current = null;
+      bonesRef.current = { rUpper: null, rFore: null, rHand: null, lUpper: null, lFore: null, lHand: null };
       initializedRef.current = false;
       localClone?.dispose();
       setInstance(null);
     };
   }, [avatarId, timeOffset]);
 
-  // Smoothly crossfade when clipName prop changes externally
   useEffect(() => {
     switchClip(clipName);
   }, [clipName, switchClip]);
@@ -278,10 +520,54 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     if (onFrameUpdate && groupRef.current) {
-      onFrameUpdate(groupRef.current, switchClip, dt, state.clock.elapsedTime);
+      onFrameUpdate(groupRef.current, api, dt, state.clock.elapsedTime);
     }
     if (animatorRef.current && initializedRef.current) {
       animatorRef.current.update(dt);
+    }
+
+    // Apply smooth procedural 2-Bone Arm IK directly onto Bip01 UpperArm & Forearm AFTER mocap!
+    const grp = groupRef.current;
+    const bones = bonesRef.current;
+    const cmd = ikCmdRef.current;
+    if (grp && initializedRef.current && grp.visible) {
+      grp.updateMatrixWorld(true);
+      const wantL = cmd.leftTargetStation || cmd.leftTargetLocal ? cmd.leftWeight ?? 0.92 : 0;
+      const wantR = cmd.rightTargetStation || cmd.rightTargetLocal ? cmd.rightWeight ?? 0.92 : 0;
+      leftWRef.current = THREE.MathUtils.damp(leftWRef.current, wantL, 10, dt);
+      rightWRef.current = THREE.MathUtils.damp(rightWRef.current, wantR, 10, dt);
+
+      const stationParent = grp.parent;
+      // Natural outward & downward elbow bend directions in world space
+      const yaw = grp.rotation.y;
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+
+      if (leftWRef.current > 0.02 && bones.lUpper && bones.lFore && bones.lHand) {
+        if (cmd.leftTargetStation && stationParent) {
+          V_T.set(cmd.leftTargetStation[0], cmd.leftTargetStation[1], cmd.leftTargetStation[2]);
+          stationParent.localToWorld(V_T);
+        } else if (cmd.leftTargetLocal) {
+          V_T.set(cmd.leftTargetLocal[0], cmd.leftTargetLocal[1], cmd.leftTargetLocal[2]);
+          grp.localToWorld(V_T);
+        }
+        // Left elbow pole: slightly left (+X local), down (-Y), back (-Z local)
+        V_POLE.set(cosY * 0.55 - sinY * 0.35, -0.78, -sinY * 0.55 - cosY * 0.35);
+        solveTwoBoneArmIK(bones.lUpper, bones.lFore, bones.lHand, V_T, V_POLE, leftWRef.current);
+      }
+
+      if (rightWRef.current > 0.02 && bones.rUpper && bones.rFore && bones.rHand) {
+        if (cmd.rightTargetStation && stationParent) {
+          V_T.set(cmd.rightTargetStation[0], cmd.rightTargetStation[1], cmd.rightTargetStation[2]);
+          stationParent.localToWorld(V_T);
+        } else if (cmd.rightTargetLocal) {
+          V_T.set(cmd.rightTargetLocal[0], cmd.rightTargetLocal[1], cmd.rightTargetLocal[2]);
+          grp.localToWorld(V_T);
+        }
+        // Right elbow pole: slightly right (-X local), down (-Y), back (-Z local)
+        V_POLE.set(-cosY * 0.55 - sinY * 0.35, -0.78, sinY * 0.55 - cosY * 0.35);
+        solveTwoBoneArmIK(bones.rUpper, bones.rFore, bones.rHand, V_T, V_POLE, rightWRef.current);
+      }
     }
   });
 
@@ -299,7 +585,6 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       <group position={innerPos}>
         <primitive object={instance.scene} />
       </group>
-      {prop !== 'none' && <CommuterProp prop={prop} chargingActive={chargingActive} />}
     </group>
   );
 };

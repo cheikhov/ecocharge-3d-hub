@@ -4,13 +4,18 @@ import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
 import {
+  LIVE_AGENT_POSITIONS,
+  LIVE_PAYMENT_STATE,
+  resolveCommuterHitbox,
+} from '../../utils/collisionHitboxes';
+import {
   sampleBikeSequence,
   sampleLaptopSequence,
   samplePhoneSequence,
   sampleScooterSequence,
 } from '../../utils/stationChoreographies';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
-import { RocketboxClipName, RocketboxCommuter } from './RocketboxCommuter';
+import { CommuterFrameAPI, RocketboxCommuter } from './RocketboxCommuter';
 
 const CORD_SEGS = 16;
 const PULSE_CNT = 4;
@@ -26,6 +31,8 @@ const V_UP = new THREE.Vector3(0, 1, 0);
 const Q_TMP = new THREE.Quaternion();
 const S_TMP = new THREE.Vector3(1, 1, 1);
 const M_TMP = new THREE.Matrix4();
+const HAND_L_W = new THREE.Vector3();
+const HAND_R_W = new THREE.Vector3();
 
 function evalCubic(
   p0: THREE.Vector3,
@@ -102,7 +109,6 @@ const OakChargingStationSet: React.FC<{
   const anodizedPbr = useAnodizedBrushedMetalPbr(1, 1);
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      {/* Warm slatted oak stool */}
       <RoundedBox args={[0.42, 0.045, 0.34]} radius={0.014} smoothness={3} position={[0, 0.47, 0]} castShadow receiveShadow>
         <meshStandardMaterial color="#c28e5c" roughness={0.62} metalness={0.05} />
       </RoundedBox>
@@ -122,7 +128,7 @@ const OakChargingStationSet: React.FC<{
         <meshStandardMaterial color="#1c222b" metalness={0.85} roughness={0.28} />
       </RoundedBox>
 
-      {/* Matching Oak & Black Steel Side Laptop Desk Stand (permanently mounted beside stool) */}
+      {/* Matching Oak & Black Steel Side Laptop Desk Stand */}
       <group position={[0, 0, 0.42]}>
         <mesh position={[0, 0.34, 0]} castShadow>
           <cylinderGeometry args={[0.022, 0.026, 0.66, 14]} />
@@ -137,7 +143,7 @@ const OakChargingStationSet: React.FC<{
           <meshStandardMaterial color="#c28e5c" roughness={0.58} metalness={0.05} />
         </mesh>
 
-        {/* User's Silver Aluminum Laptop (only appears once user arrives & places it on the desk!) */}
+        {/* User's Silver Aluminum Laptop (appears once placed on desk!) */}
         <group ref={laptopGroupRef} position={[0, 0.702, 0.01]} rotation={[0, Math.PI, 0]} visible={false}>
           <mesh castShadow receiveShadow>
             <boxGeometry args={[0.31, 0.014, 0.21]} />
@@ -182,15 +188,15 @@ export const UseScenarios: React.FC = () => {
     explodeAmount,
   } = useStationStore();
 
+  const rootRef = useRef<THREE.Group>(null);
   const showBikeUser = activeScenario === 'all' || activeScenario === 'bike';
   const showScooterUser = activeScenario === 'all' || activeScenario === 'scooter';
   const showPhoneUser = activeScenario === 'all' || activeScenario === 'phone';
   const showLaptopUser = activeScenario === 'all' || activeScenario === 'laptop';
 
-  // Laptop user's OWN personal charger & laptop refs (NO station cable hanging out beforehand!)
+  // Laptop user's OWN personal charger refs
   const laptopDeskMeshRef = useRef<THREE.Group>(null);
   const laptopScreenMatRef = useRef<THREE.MeshStandardMaterial>(null);
-  const laptopCarryBagRef = useRef<THREE.Group>(null);
   const personalSchukoPlugRef = useRef<THREE.Group>(null);
   const personalBrickRef = useRef<THREE.Mesh>(null);
   const personalWallCordRef = useRef<THREE.InstancedMesh>(null);
@@ -198,89 +204,179 @@ export const UseScenarios: React.FC = () => {
   const personalAcPulsesRef = useRef<THREE.InstancedMesh>(null);
   const personalDcPulsesRef = useRef<THREE.InstancedMesh>(null);
 
-  // Phone user's USB cable (Mode 1) & Handheld Portable Power Bank + Smartphone (Mode 2) refs
+  // Phone user's USB cable (Mode 1) & live hand-to-hand Power Bank cord (Mode 2) refs
   const phoneUsbPlugRef = useRef<THREE.Group>(null);
   const phoneUsbCordRef = useRef<THREE.InstancedMesh>(null);
   const phoneUsbPulsesRef = useRef<THREE.InstancedMesh>(null);
-  const phoneHandheldOutletRef = useRef<THREE.Group>(null);
-  const phoneHandheldPowerBankRef = useRef<THREE.Group>(null);
-  const pbLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const phonePbCordRef = useRef<THREE.InstancedMesh>(null);
+  const phonePbPulsesRef = useRef<THREE.InstancedMesh>(null);
+  const phoneApiRef = useRef<CommuterFrameAPI | null>(null);
 
-  // 1. Bike Rider 60fps driver (enters from hidden West Alley -> locks -> walks around -> plugs in -> STOPS charging!)
+  // 1. Bike Rider 60fps driver — Hitbox-resolved + Handlebar IK + NFC Payment + Plug-In + Real Handheld Phone!
   const animateBikeRider = useCallback(
-    (group: THREE.Group, switchClip: (clip: RocketboxClipName) => void) => {
+    (group: THREE.Group, api: CommuterFrameAPI) => {
       const elapsed = Math.max(0, performance.now() / 1000 - bikeAnim.startedAt);
       const frame = sampleBikeSequence(elapsed, bikeAnim.mode, bike.isParked, powerOutage);
       group.visible = frame.riderVisible;
-      group.position.set(frame.riderPos[0], frame.riderPos[1], frame.riderPos[2]);
+
+      const [rx, rz] = resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
+        agentId: 'bike',
+        radius: 0.24,
+        ignoreIds: frame.ignoreBikeHitbox ? ['docked_bike', 'bike_wall_L'] : [],
+        bikeDocked: frame.clampClosed,
+        scooterDocked: scooter.isParked,
+      });
+
+      LIVE_AGENT_POSITIONS.bike.x = rx;
+      LIVE_AGENT_POSITIONS.bike.z = rz;
+      LIVE_AGENT_POSITIONS.bike.active = frame.riderVisible;
+
+      group.position.set(rx, frame.riderPos[1], rz);
       group.rotation.y = frame.riderYaw;
-      switchClip(frame.riderClip);
+      api.switchClip(frame.riderClip);
+      api.setArmIK(frame.armIK);
+      api.setHandProps({
+        rightProp: frame.rightProp,
+        leftProp: frame.leftProp,
+        phoneGlowColor: frame.isCharging ? '#22c55e' : '#38bdf8',
+      });
     },
-    [bikeAnim.mode, bikeAnim.startedAt, bike.isParked, powerOutage]
+    [bikeAnim.mode, bikeAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
   );
 
-  // 2. E-Scooter Rider 60fps driver (enters from hidden East Alley -> locks -> walks around -> plugs in -> STOPS charging!)
+  // 2. E-Scooter Rider 60fps driver — Hitbox-resolved + Handlebar IK + Card Payment + Plug-In + Real Phone!
   const animateScooterRider = useCallback(
-    (group: THREE.Group, switchClip: (clip: RocketboxClipName) => void) => {
+    (group: THREE.Group, api: CommuterFrameAPI) => {
       const elapsed = Math.max(0, performance.now() / 1000 - scooterAnim.startedAt);
       const frame = sampleScooterSequence(elapsed, scooterAnim.mode, scooter.isParked, powerOutage);
       group.visible = frame.riderVisible;
-      group.position.set(frame.riderPos[0], frame.riderPos[1], frame.riderPos[2]);
+
+      const [rx, rz] = resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
+        agentId: 'scooter',
+        radius: 0.24,
+        ignoreIds: frame.ignoreScooterHitbox ? ['docked_scooter', 'scooter_wall_R'] : [],
+        bikeDocked: bike.isParked,
+        scooterDocked: frame.clampClosed,
+      });
+
+      LIVE_AGENT_POSITIONS.scooter.x = rx;
+      LIVE_AGENT_POSITIONS.scooter.z = rz;
+      LIVE_AGENT_POSITIONS.scooter.active = frame.riderVisible;
+
+      group.position.set(rx, frame.riderPos[1], rz);
       group.rotation.y = frame.riderYaw;
-      switchClip(frame.riderClip);
+      api.switchClip(frame.riderClip);
+      api.setArmIK(frame.armIK);
+      api.setHandProps({
+        rightProp: frame.rightProp,
+        leftProp: frame.leftProp,
+        phoneGlowColor: frame.isCharging ? '#22c55e' : '#38bdf8',
+      });
     },
-    [scooterAnim.mode, scooterAnim.startedAt, scooter.isParked, powerOutage]
+    [scooterAnim.mode, scooterAnim.startedAt, scooter.isParked, bike.isParked, powerOutage]
   );
 
-  // 3. Laptop User 60fps driver (enters from West Alley with HIS OWN charger -> plugs into 220V -> plugs into laptop -> sits!)
+  // 3. Laptop User 60fps driver — Hitbox-resolved + Carries OWN Laptop & Charger + Card Payment + 2-Stage Plug-In!
   const animateLaptopUser = useCallback(
-    (group: THREE.Group, switchClip: (clip: RocketboxClipName) => void) => {
+    (group: THREE.Group, api: CommuterFrameAPI) => {
       const elapsed = Math.max(0, performance.now() / 1000 - laptopAnim.startedAt);
       const frame = sampleLaptopSequence(elapsed, laptopAnim.mode, powerOutage);
       group.visible = frame.userVisible;
-      group.position.set(frame.userPos[0], frame.userPos[1], frame.userPos[2]);
+
+      const [rx, rz] = frame.ignoreStoolHitbox
+        ? [frame.userPos[0], frame.userPos[2]]
+        : resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
+            agentId: 'laptop',
+            radius: 0.24,
+            bikeDocked: bike.isParked,
+            scooterDocked: scooter.isParked,
+          });
+
+      LIVE_AGENT_POSITIONS.laptop.x = rx;
+      LIVE_AGENT_POSITIONS.laptop.z = rz;
+      LIVE_AGENT_POSITIONS.laptop.active = frame.userVisible;
+
+      group.position.set(rx, frame.userPos[1], rz);
       group.rotation.y = frame.userYaw;
-      switchClip(frame.userClip);
-      if (laptopCarryBagRef.current) {
-        laptopCarryBagRef.current.visible = frame.carryingGear;
-      }
+      api.switchClip(frame.userClip);
+      api.setArmIK(frame.armIK);
+      api.setHandProps({ rightProp: frame.rightProp, leftProp: frame.leftProp });
     },
-    [laptopAnim.mode, laptopAnim.startedAt, powerOutage]
+    [laptopAnim.mode, laptopAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
   );
 
-  // 4. Phone User 60fps driver (Mode 'outlet': kiosk USB port | Mode 'powerbank': borrow -> charge -> return -> leave!)
+  // 4. Phone User 60fps driver — Mode 1 (NFC Pay -> USB Outlet) & Mode 2 (Card Pay -> Borrow Power Bank -> Charge -> Return -> Leave!)
   const animatePhoneUser = useCallback(
-    (group: THREE.Group, switchClip: (clip: RocketboxClipName) => void) => {
+    (group: THREE.Group, api: CommuterFrameAPI) => {
+      phoneApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - phoneAnim.startedAt);
       const frame = samplePhoneSequence(elapsed, phoneAnim.mode, powerOutage);
       group.visible = frame.userVisible;
-      group.position.set(frame.userPos[0], frame.userPos[1], frame.userPos[2]);
-      group.rotation.y = frame.userYaw;
-      switchClip(frame.userClip);
 
-      if (phoneHandheldOutletRef.current) {
-        phoneHandheldOutletRef.current.visible =
-          phoneAnim.mode === 'outlet' && frame.usbPlugProgress > 0.15;
-      }
-      if (phoneHandheldPowerBankRef.current) {
-        phoneHandheldPowerBankRef.current.visible =
-          phoneAnim.mode === 'powerbank' && frame.holdingPowerBank;
-      }
+      const [rx, rz] = resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
+        agentId: 'phone',
+        radius: 0.24,
+        bikeDocked: bike.isParked,
+        scooterDocked: scooter.isParked,
+      });
+
+      LIVE_AGENT_POSITIONS.phone.x = rx;
+      LIVE_AGENT_POSITIONS.phone.z = rz;
+      LIVE_AGENT_POSITIONS.phone.active = frame.userVisible;
+
+      group.position.set(rx, frame.userPos[1], rz);
+      group.rotation.y = frame.userYaw;
+      api.switchClip(frame.userClip);
+      api.setArmIK(frame.armIK);
+      api.setHandProps({
+        rightProp: frame.rightProp,
+        leftProp: frame.leftProp,
+        phoneGlowColor: frame.usbCharging || frame.powerBankCharging ? '#22c55e' : '#38bdf8',
+      });
     },
-    [phoneAnim.mode, phoneAnim.startedAt, powerOutage]
+    [phoneAnim.mode, phoneAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
   );
 
-  // Synchronized 60fps props & dynamic personal chargers update!
+  // Synchronized 60fps props, dynamic personal cords & live Payment Terminal aggregation!
   useFrame((state) => {
     const nowSec = performance.now() / 1000;
     const pulseT = state.clock.elapsedTime;
     const kioskFrontZ = 0.295 + explodeAmount * 0.85;
 
-    // --- A. Laptop User's Personal Charger (2-stage: 1. Plug OWN charger into 220V socket -> 2. Plug DC cord into laptop) ---
-    if (showLaptopUser) {
-      const lapElapsed = Math.max(0, nowSec - laptopAnim.startedAt);
-      const lf = sampleLaptopSequence(lapElapsed, laptopAnim.mode, powerOutage);
+    // Aggregate Payment Terminal & Locker Reader active/approved status across all 4 users
+    const bf = showBikeUser
+      ? sampleBikeSequence(Math.max(0, nowSec - bikeAnim.startedAt), bikeAnim.mode, bike.isParked, powerOutage)
+      : null;
+    const sf = showScooterUser
+      ? sampleScooterSequence(Math.max(0, nowSec - scooterAnim.startedAt), scooterAnim.mode, scooter.isParked, powerOutage)
+      : null;
+    const lf = showLaptopUser
+      ? sampleLaptopSequence(Math.max(0, nowSec - laptopAnim.startedAt), laptopAnim.mode, powerOutage)
+      : null;
+    const pf = showPhoneUser
+      ? samplePhoneSequence(Math.max(0, nowSec - phoneAnim.startedAt), phoneAnim.mode, powerOutage)
+      : null;
 
+    LIVE_PAYMENT_STATE.kioskActive = Boolean(
+      bf?.payingAtKiosk || sf?.payingAtKiosk || lf?.payingAtKiosk || pf?.payingAtKiosk
+    );
+    LIVE_PAYMENT_STATE.kioskApproved = Boolean(
+      bf?.paymentApproved || sf?.paymentApproved || lf?.paymentApproved || pf?.paymentApproved
+    );
+    LIVE_PAYMENT_STATE.kioskCardInsert = Math.max(
+      sf?.cardInsertDepth ?? 0,
+      lf?.cardInsertDepth ?? 0
+    );
+    LIVE_PAYMENT_STATE.lockerActive = Boolean(pf?.payingAtLocker);
+    LIVE_PAYMENT_STATE.lockerApproved = Boolean(pf?.lockerPaymentApproved);
+
+    if (!showBikeUser) LIVE_AGENT_POSITIONS.bike.active = false;
+    if (!showScooterUser) LIVE_AGENT_POSITIONS.scooter.active = false;
+    if (!showLaptopUser) LIVE_AGENT_POSITIONS.laptop.active = false;
+    if (!showPhoneUser) LIVE_AGENT_POSITIONS.phone.active = false;
+
+    // --- A. Laptop User's Personal Charger (2-stage: Plug OWN charger into 220V -> Plug DC into Laptop) ---
+    if (lf) {
       if (laptopDeskMeshRef.current) {
         laptopDeskMeshRef.current.visible = lf.laptopOnDesk;
       }
@@ -292,15 +388,13 @@ export const UseScenarios: React.FC = () => {
       const wallVisible = lf.wallPlugProgress > 0.04;
       const dcVisible = lf.laptopPlugProgress > 0.04;
 
-      // Personal Schuko 220V plug animates from user's hand into kiosk 220V socket [-0.20, 0.80, kioskFrontZ]
-      const plugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.28, kioskFrontZ + 0.02, lf.wallPlugProgress);
+      const plugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.26, kioskFrontZ + 0.02, lf.wallPlugProgress);
       const plugY = THREE.MathUtils.lerp(0.92, 0.80, lf.wallPlugProgress);
       if (personalSchukoPlugRef.current) {
         personalSchukoPlugRef.current.visible = wallVisible;
         personalSchukoPlugRef.current.position.set(-0.20, plugY, plugZ);
       }
 
-      // Personal AC Adapter Brick lowers onto deck beside desk [-0.30, 0.335, 0.68]
       const brickY = THREE.MathUtils.lerp(0.84, 0.335, Math.min(1, lf.wallPlugProgress * 1.15));
       const brickZ = THREE.MathUtils.lerp(0.62, 0.68, lf.wallPlugProgress);
       if (personalBrickRef.current) {
@@ -308,7 +402,6 @@ export const UseScenarios: React.FC = () => {
         personalBrickRef.current.position.set(-0.30, brickY, brickZ);
       }
 
-      // Stage 1 Cord: Kiosk 220V socket -> User's floor AC power brick
       P0.set(-0.20, plugY, plugZ);
       P1.set(-0.23, plugY - 0.18, plugZ + 0.16);
       P2.set(-0.28, brickY + 0.12, brickZ - 0.12);
@@ -316,10 +409,9 @@ export const UseScenarios: React.FC = () => {
       updateInstancedCord(personalWallCordRef.current, P0, P1, P2, P3, wallVisible);
       updateInstancedPulses(personalAcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);
 
-      // Stage 2 Cord: User's floor AC power brick -> User's silver laptop on oak desk ([-0.29, 1.02, 0.78])
       P0.set(-0.30, brickY, brickZ);
       P1.set(-0.33, 0.48, 0.72);
-      const tipX = THREE.MathUtils.lerp(-0.36, -0.28, lf.laptopPlugProgress);
+      const tipX = THREE.MathUtils.lerp(-0.34, -0.27, lf.laptopPlugProgress);
       const tipY = THREE.MathUtils.lerp(0.88, 1.01, lf.laptopPlugProgress);
       const tipZ = THREE.MathUtils.lerp(0.86, 0.77, lf.laptopPlugProgress);
       P2.set(-0.34, 0.78, 0.76);
@@ -328,35 +420,47 @@ export const UseScenarios: React.FC = () => {
       updateInstancedPulses(personalDcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);
     }
 
-    // --- B. Phone User's Personal USB Cable (Mode 1) & Power Bank LED (Mode 2) ---
-    if (showPhoneUser) {
-      const phElapsed = Math.max(0, nowSec - phoneAnim.startedAt);
-      const pf = samplePhoneSequence(phElapsed, phoneAnim.mode, powerOutage);
-
+    // --- B. Phone User's Personal USB Cable (Mode 1) & Live Hand-to-Hand Power Bank Cord (Mode 2) ---
+    if (pf && rootRef.current) {
       const usbVis = phoneAnim.mode === 'outlet' && pf.usbPlugProgress > 0.04;
-      const uPlugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.26, kioskFrontZ + 0.02, pf.usbPlugProgress);
-      const uPlugY = THREE.MathUtils.lerp(0.92, 0.80, pf.usbPlugProgress);
+      const uPlugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.25, kioskFrontZ + 0.02, pf.usbPlugProgress);
+      const uPlugY = THREE.MathUtils.lerp(0.94, 0.80, pf.usbPlugProgress);
 
       if (phoneUsbPlugRef.current) {
         phoneUsbPlugRef.current.visible = usbVis;
         phoneUsbPlugRef.current.position.set(0.20, uPlugY, uPlugZ);
       }
 
-      // Personal USB cable connects kiosk USB module [+0.20, 0.80, kioskFrontZ] -> Phone user's handheld smartphone!
-      const phoneHandX = pf.userPos[0] - 0.10;
-      const phoneHandY = pf.userPos[1] + 1.04;
-      const phoneHandZ = pf.userPos[2] - 0.22;
+      // Connect USB cord directly to Phone User's real Bip01 R Hand bone position!
+      let hasRHand = false;
+      if (phoneApiRef.current && phoneApiRef.current.getRightHandWorld(HAND_R_W)) {
+        rootRef.current.worldToLocal(HAND_R_W);
+        hasRHand = true;
+      }
+      if (!hasRHand) {
+        HAND_R_W.set(pf.userPos[0] - 0.1, pf.userPos[1] + 1.08, pf.userPos[2] - 0.22);
+      }
+
       P0.set(0.20, uPlugY, uPlugZ);
-      P1.set(0.24, 0.68, uPlugZ + 0.20);
-      P2.set(phoneHandX - 0.04, 0.86, phoneHandZ - 0.14);
-      P3.set(phoneHandX, phoneHandY, phoneHandZ);
+      P1.set(0.24, 0.66, uPlugZ + 0.20);
+      P2.set(HAND_R_W.x - 0.04, HAND_R_W.y - 0.18, HAND_R_W.z - 0.14);
+      P3.copy(HAND_R_W);
       updateInstancedCord(phoneUsbCordRef.current, P0, P1, P2, P3, usbVis);
       updateInstancedPulses(phoneUsbPulsesRef.current, P0, P1, P2, P3, pf.usbCharging, pulseT);
 
-      if (pbLedMatRef.current) {
-        pbLedMatRef.current.emissiveIntensity = pf.powerBankCharging
-          ? 2.2 + Math.sin(pulseT * 5.0) * 0.8
-          : 0.6;
+      // Mode 2: Live glowing USB-C cable connecting Borrowed Power Bank (L Hand) -> Smartphone (R Hand)!
+      const pbCordVis = phoneAnim.mode === 'powerbank' && pf.powerBankCharging;
+      if (pbCordVis && phoneApiRef.current && phoneApiRef.current.getLeftHandWorld(HAND_L_W) && hasRHand) {
+        rootRef.current.worldToLocal(HAND_L_W);
+        P0.copy(HAND_L_W);
+        P1.copy(HAND_L_W).lerp(HAND_R_W, 0.33).add(new THREE.Vector3(0, -0.09, 0.04));
+        P2.copy(HAND_L_W).lerp(HAND_R_W, 0.67).add(new THREE.Vector3(0, -0.09, 0.04));
+        P3.copy(HAND_R_W);
+        updateInstancedCord(phonePbCordRef.current, P0, P1, P2, P3, true);
+        updateInstancedPulses(phonePbPulsesRef.current, P0, P1, P2, P3, true, pulseT);
+      } else {
+        if (phonePbCordRef.current) phonePbCordRef.current.visible = false;
+        if (phonePbPulsesRef.current) phonePbPulsesRef.current.visible = false;
       }
     }
   });
@@ -364,8 +468,8 @@ export const UseScenarios: React.FC = () => {
   if (activeScenario === 'none') return null;
 
   return (
-    <group>
-      {/* 1. E-Bike Rider (Rocketbox GLB ONLY — no old placeholder!) */}
+    <group ref={rootRef}>
+      {/* 1. E-Bike Rider */}
       {showBikeUser && (
         <RocketboxCommuter
           avatarId="Male_Adult_04"
@@ -373,14 +477,12 @@ export const UseScenarios: React.FC = () => {
           position={[-13.8, -0.11, 2.96]}
           rotationY={Math.PI * 0.5}
           timeOffset={0}
-          prop="none"
-          chargingActive={bike.stage === 'charging' && !powerOutage}
           onFrameUpdate={animateBikeRider}
           fallback={null}
         />
       )}
 
-      {/* 2. E-Scooter Rider (Rocketbox GLB ONLY — no old placeholder!) */}
+      {/* 2. E-Scooter Rider */}
       {showScooterUser && (
         <RocketboxCommuter
           avatarId="Female_Adult_14"
@@ -388,90 +490,25 @@ export const UseScenarios: React.FC = () => {
           position={[13.8, -0.11, 2.86]}
           rotationY={-Math.PI * 0.5}
           timeOffset={0.5}
-          prop="none"
-          chargingActive={scooter.stage === 'charging' && !powerOutage}
           onFrameUpdate={animateScooterRider}
           fallback={null}
         />
       )}
 
-      {/* 3. Phone User — Mode 1 (Kiosk USB Outlet) & Mode 2 (Borrow Power Bank -> Charge -> Return -> Leave) */}
+      {/* 3. Phone User (USB Outlet OR Power Bank Borrow/Charge/Return) */}
       {showPhoneUser && (
         <group>
-          <group>
-            <RocketboxCommuter
-              avatarId="Female_Adult_06"
-              clipName="walk"
-              position={[13.0, -0.11, 3.34]}
-              rotationY={-Math.PI * 0.5}
-              timeOffset={0.2}
-              prop="none"
-              chargingActive={!powerOutage}
-              onFrameUpdate={(group, switchClip) => {
-                animatePhoneUser(group, switchClip);
-                // Sync handheld props directly onto Phone User's world transform cleanly
-                if (phoneHandheldOutletRef.current) {
-                  phoneHandheldOutletRef.current.position.copy(group.position);
-                  phoneHandheldOutletRef.current.rotation.copy(group.rotation);
-                }
-                if (phoneHandheldPowerBankRef.current) {
-                  phoneHandheldPowerBankRef.current.position.copy(group.position);
-                  phoneHandheldPowerBankRef.current.rotation.copy(group.rotation);
-                }
-              }}
-              fallback={null}
-            />
+          <RocketboxCommuter
+            avatarId="Female_Adult_06"
+            clipName="walk"
+            position={[13.0, -0.11, 3.42]}
+            rotationY={-Math.PI * 0.5}
+            timeOffset={0.2}
+            onFrameUpdate={animatePhoneUser}
+            fallback={null}
+          />
 
-            {/* Handheld Smartphone (Mode 1: Kiosk USB Outlet charging) */}
-            <group ref={phoneHandheldOutletRef} visible={false}>
-              <group position={[0.08, 1.06, 0.25]} rotation={[-0.48, -0.12, 0.08]}>
-                <mesh castShadow>
-                  <boxGeometry args={[0.072, 0.145, 0.009]} />
-                  <meshStandardMaterial color="#111827" metalness={0.75} roughness={0.25} />
-                </mesh>
-                <mesh position={[0, 0, 0.0055]}>
-                  <planeGeometry args={[0.064, 0.132]} />
-                  <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={1.5} toneMapped={false} />
-                </mesh>
-              </group>
-            </group>
-
-            {/* Handheld Borrowed ECOCHARGE Power Bank + Connected Smartphone (Mode 2: Power Bank Borrow/Charge/Return!) */}
-            <group ref={phoneHandheldPowerBankRef} visible={false}>
-              {/* Borrowed Portable Power Bank #1 in Left Hand */}
-              <group position={[-0.12, 1.04, 0.24]} rotation={[-0.3, 0.2, 0.12]}>
-                <RoundedBox args={[0.095, 0.18, 0.042]} radius={0.01} smoothness={2} castShadow>
-                  <meshStandardMaterial color="#252d38" metalness={0.85} roughness={0.28} />
-                </RoundedBox>
-                <mesh position={[0, 0.092, 0]}>
-                  <boxGeometry args={[0.086, 0.012, 0.036]} />
-                  <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.2} />
-                </mesh>
-                <mesh position={[0.025, 0, 0.023]}>
-                  <boxGeometry args={[0.014, 0.09, 0.005]} />
-                  <meshStandardMaterial ref={pbLedMatRef} color="#22c55e" emissive="#22c55e" emissiveIntensity={2.2} toneMapped={false} />
-                </mesh>
-              </group>
-              {/* Short USB-C Cord bridging Handheld Power Bank -> Smartphone */}
-              <mesh position={[-0.01, 1.02, 0.25]} rotation={[0, 0, Math.PI * 0.45]}>
-                <cylinderGeometry args={[0.005, 0.005, 0.22, 8]} />
-                <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={1.8} toneMapped={false} />
-              </mesh>
-              {/* Smartphone Charging in Right Hand */}
-              <group position={[0.10, 1.07, 0.26]} rotation={[-0.45, -0.18, -0.08]}>
-                <mesh castShadow>
-                  <boxGeometry args={[0.072, 0.145, 0.009]} />
-                  <meshStandardMaterial color="#111827" metalness={0.75} roughness={0.25} />
-                </mesh>
-                <mesh position={[0, 0, 0.0055]}>
-                  <planeGeometry args={[0.064, 0.132]} />
-                  <meshStandardMaterial color="#22c55e" emissive="#22c55e" emissiveIntensity={1.6} toneMapped={false} />
-                </mesh>
-              </group>
-            </group>
-          </group>
-
-          {/* Phone User's Personal USB Plug & Cable (ONLY appears once she plugs into kiosk USB port!) */}
+          {/* Mode 1: Personal USB Plug & Cable connected to Kiosk USB port -> R Hand Phone */}
           <group ref={phoneUsbPlugRef} visible={false}>
             <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
               <boxGeometry args={[0.028, 0.048, 0.018]} />
@@ -486,10 +523,20 @@ export const UseScenarios: React.FC = () => {
             <sphereGeometry args={[0.011, 8, 8]} />
             <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={2.6} toneMapped={false} />
           </instancedMesh>
+
+          {/* Mode 2: Live Hand-to-Hand USB-C Cable bridging Borrowed Power Bank (L Hand) -> Smartphone (R Hand) */}
+          <instancedMesh ref={phonePbCordRef} args={[undefined, undefined, CORD_SEGS]} visible={false}>
+            <cylinderGeometry args={[0.0055, 0.0055, 1, 8]} />
+            <meshStandardMaterial color="#e2e8f0" roughness={0.45} />
+          </instancedMesh>
+          <instancedMesh ref={phonePbPulsesRef} args={[undefined, undefined, PULSE_CNT]} visible={false}>
+            <sphereGeometry args={[0.010, 8, 8]} />
+            <meshStandardMaterial color="#22c55e" emissive="#22c55e" emissiveIntensity={2.6} toneMapped={false} />
+          </instancedMesh>
         </group>
       )}
 
-      {/* 4. Laptop User — Brings HIS OWN Laptop & Personal 220V AC Charger (positioned clear of Bike User!) */}
+      {/* 4. Laptop User — Carries & Plugs In HIS OWN Personal 220V AC Charger */}
       {showLaptopUser && (
         <group>
           <OakChargingStationSet
@@ -502,34 +549,13 @@ export const UseScenarios: React.FC = () => {
           <RocketboxCommuter
             avatarId="Male_Adult_08"
             clipName="walk"
-            position={[-13.2, -0.11, 3.38]}
+            position={[-13.2, -0.11, 3.44]}
             rotationY={Math.PI * 0.5}
             timeOffset={0.1}
-            prop="none"
-            chargingActive={!powerOutage}
-            onFrameUpdate={(group, switchClip) => {
-              animateLaptopUser(group, switchClip);
-              if (laptopCarryBagRef.current) {
-                laptopCarryBagRef.current.position.copy(group.position);
-                laptopCarryBagRef.current.rotation.copy(group.rotation);
-              }
-            }}
+            onFrameUpdate={animateLaptopUser}
             fallback={null}
           />
 
-          {/* Folded Silver Laptop + Personal Charger carried in hand while walking in */}
-          <group ref={laptopCarryBagRef} visible={false}>
-            <mesh position={[0.24, 0.86, 0.06]} rotation={[0.12, 0.1, 0.15]} castShadow>
-              <boxGeometry args={[0.032, 0.24, 0.33]} />
-              <meshStandardMaterial color="#cbd5e1" metalness={0.84} roughness={0.24} />
-            </mesh>
-            <mesh position={[-0.22, 0.84, 0.08]} castShadow>
-              <boxGeometry args={[0.055, 0.042, 0.11]} />
-              <meshStandardMaterial color="#181e27" roughness={0.45} metalness={0.4} />
-            </mesh>
-          </group>
-
-          {/* User's OWN Personal 220V Schuko Plug + Floor Power Brick + Two-Stage Charger Cord */}
           <group ref={personalSchukoPlugRef} visible={false}>
             <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
               <cylinderGeometry args={[0.022, 0.024, 0.055, 12]} />

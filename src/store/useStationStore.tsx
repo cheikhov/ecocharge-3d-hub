@@ -329,10 +329,11 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setActiveScenarioState('all');
     setBike((prev) => ({ ...prev, isParked: true, clampClosed: true, stage: 'charging' }));
     setScooter((prev) => ({ ...prev, isParked: true, clampClosed: true, stage: 'charging' }));
+    // Staggered so each user walks cleanly to the Kiosk Payment Terminal one at a time without crowding!
     setBikeAnim((prev) => ({ mode: 'arrive', runId: prev.runId + 1, startedAt: now }));
-    setScooterAnim((prev) => ({ mode: 'arrive', runId: prev.runId + 1, startedAt: now + 0.8 }));
-    setLaptopAnim((prev) => ({ mode: 'arrive', runId: prev.runId + 1, startedAt: now + 2.0 }));
-    setPhoneAnim((prev) => ({ mode: 'outlet', runId: prev.runId + 1, startedAt: now + 1.2 }));
+    setPhoneAnim((prev) => ({ mode: 'outlet', runId: prev.runId + 1, startedAt: now + 0.6 }));
+    setLaptopAnim((prev) => ({ mode: 'arrive', runId: prev.runId + 1, startedAt: now + 2.8 }));
+    setScooterAnim((prev) => ({ mode: 'arrive', runId: prev.runId + 1, startedAt: now + 4.4 }));
   }, []);
 
   const [bike, setBike] = useState<VehicleState>({

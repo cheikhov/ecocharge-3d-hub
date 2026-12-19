@@ -75,18 +75,18 @@ def generate_rich_stucco_sets():
     trowel = 0.5 + 0.28 * np.sin(y_idx * 5.0 + np.sin(x_idx * 2.0) * 1.4) + 0.22 * np.cos(x_idx * 3.0 - y_idx * 2.0)
 
     height = np.clip(0.55 * n_macro + 0.30 * n_micro + 0.15 * trowel, 0.0, 1.0)
-    save_jpg(height_to_normal(height, strength=4.2), "algerian_stucco_normal.jpg", quality=90)
+    save_jpg(height_to_normal(height, strength=5.2), "algerian_stucco_normal.jpg", quality=90)
 
     rough = np.clip(0.72 + (1.0 - height) * 0.24, 0.62, 0.96)
     save_jpg(Image.fromarray((rough * 255).astype(np.uint8), mode="L"), "stucco_roughness.jpg", quality=88)
 
-    # Rich sunlit limewash plaster shades with gentle tonal variation
+    # True PBR sunlight-calibrated Algerian limewash plaster tones (rich visible detail, zero blown-out white glare!)
     variants = {
-        "stucco_white.jpg": ((0.95, 0.93, 0.87), (0.87, 0.84, 0.77)),
-        "stucco_cream.jpg": ((0.94, 0.85, 0.71), (0.84, 0.73, 0.57)),
-        "stucco_ochre.jpg": ((0.90, 0.73, 0.52), (0.78, 0.59, 0.38)),
-        "stucco_terracotta.jpg": ((0.84, 0.59, 0.45), (0.70, 0.45, 0.33)),
-        "travertine.jpg": ((0.88, 0.83, 0.73), (0.75, 0.69, 0.59)),
+        "stucco_white.jpg": ((0.74, 0.71, 0.65), (0.63, 0.59, 0.53)),
+        "stucco_cream.jpg": ((0.73, 0.64, 0.51), (0.60, 0.50, 0.38)),
+        "stucco_ochre.jpg": ((0.71, 0.54, 0.36), (0.56, 0.40, 0.25)),
+        "stucco_terracotta.jpg": ((0.66, 0.43, 0.31), (0.52, 0.31, 0.21)),
+        "travertine.jpg": ((0.68, 0.62, 0.53), (0.55, 0.49, 0.40)),
     }
     for fname, (hi, lo) in variants.items():
         mix = np.clip((height - 0.18) / 0.68, 0.0, 1.0)
@@ -286,9 +286,9 @@ def generate_med_tree_leaves():
         draw.line(path, fill=twig_col, width=6, joint="curve")
 
     layers = [
-        (96, [(22, 56, 24, 255), (28, 68, 28, 255), (36, 78, 30, 255)], 185, 38, 20),
-        (110, [(40, 92, 34, 255), (50, 108, 38, 255), (60, 118, 42, 255)], 204, 34, 18),
-        (85, [(74, 134, 46, 255), (90, 148, 54, 255), (106, 162, 62, 255)], 190, 30, 15),
+        (115, [(24, 62, 26, 255), (32, 74, 30, 255), (40, 84, 34, 255)], 195, 52, 28),
+        (125, [(44, 98, 38, 255), (56, 114, 42, 255), (66, 126, 46, 255)], 212, 46, 24),
+        (95, [(78, 138, 50, 255), (96, 154, 58, 255), (112, 168, 66, 255)], 198, 40, 20),
     ]
     for count, palette, max_r, l_len, l_wid in layers:
         for _ in range(count):

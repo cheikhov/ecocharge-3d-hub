@@ -129,11 +129,11 @@ export const SceneCanvas: React.FC = () => {
     [sunRatio, powerOutage]
   );
 
-  // Warm crisp Algerian Mediterranean sunlight balanced with azure sky & warm sandstone bounce
-  const dirIntensity = powerOutage ? 0.22 : 0.42 + sunRatio * 2.55;
-  const ambientIntensity = powerOutage ? 0.14 : 0.22 + sunRatio * 0.22;
-  const hemiIntensity = powerOutage ? 0.20 : 0.46 + sunRatio * 0.56;
-  const sunColor = sunRatio < 0.25 ? '#93c5fd' : sunRatio < 0.58 ? '#ffd38c' : '#fff2d8';
+  // Balanced sunlit Algerian Mediterranean lighting (crisp readable shadows & textures, zero blown-out white glare!)
+  const dirIntensity = powerOutage ? 0.22 : 0.34 + sunRatio * 1.65;
+  const ambientIntensity = powerOutage ? 0.12 : 0.14 + sunRatio * 0.12;
+  const hemiIntensity = powerOutage ? 0.18 : 0.30 + sunRatio * 0.34;
+  const sunColor = sunRatio < 0.25 ? '#93c5fd' : sunRatio < 0.58 ? '#ffd086' : '#ffefd2';
   const sunPos: [number, number, number] = [
     -2.5 + sunRatio * 10.5,
     4.8 + sunRatio * 6.5,
@@ -153,11 +153,11 @@ export const SceneCanvas: React.FC = () => {
           antialias: !isEco,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 1.08,
+          toneMappingExposure: 0.94,
         }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
-          gl.toneMappingExposure = 1.08;
+          gl.toneMappingExposure = 0.94;
         }}
         onPointerMissed={() => setSelectedHotspot(null)}
       >

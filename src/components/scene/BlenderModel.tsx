@@ -146,7 +146,7 @@ const BlenderGlbInner: React.FC<BlenderModelProps> = ({
           } else if (std.metalness > 0.35) {
             std.envMapIntensity = 1.25;
           } else {
-            std.envMapIntensity = 0.92;
+            std.envMapIntensity = 0.58;
           }
         }
         std.needsUpdate = true;
