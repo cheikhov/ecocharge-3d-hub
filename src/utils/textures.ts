@@ -781,13 +781,22 @@ export function drawKioskScreen(canvas: HTMLCanvasElement, params: KioskDrawPara
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.fillStyle = '#4ade80';
-    ctx.font = 'bold 22px JetBrains Mono, monospace';
-    ctx.fillText(`PV ${params.solarWatts}W  •  LiFePO4 ${params.batterySoc.toFixed(0)}%`, w / 2, footY + 34);
+    ctx.font = 'bold 20px JetBrains Mono, monospace';
+    ctx.fillText(`PV ${params.solarWatts}W  •  Stockage ${params.batterySoc.toFixed(0)}%`, w / 2, footY + 28);
     ctx.fillStyle = '#cbd5e1';
-    ctx.font = '600 18px Inter, Arial, sans-serif';
+    ctx.font = '600 15px Inter, Arial, sans-serif';
     const bikeStr = `${params.lang === 'fr' ? 'Vélo' : 'Bike'}: ${Math.round(params.bike.batteryPct)}%`;
     const scootStr = `${params.lang === 'fr' ? 'Trott' : 'Scoot'}: ${Math.round(params.scooter.batteryPct)}%`;
-    ctx.fillText(`${bikeStr}   |   ${scootStr}`, w / 2, footY + 64);
+    ctx.fillText(`${bikeStr}  |  ${scootStr}  •  Power Banks OK`, w / 2, footY + 52);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = '600 13px Inter, Arial, sans-serif';
+    ctx.fillText(
+      params.lang === 'fr'
+        ? 'Chargeurs d’origine compatibles • Info & Espace Partenaires'
+        : 'Use compatible original chargers • Info & Local Partners',
+      w / 2,
+      footY + 74
+    );
   }
 }
 

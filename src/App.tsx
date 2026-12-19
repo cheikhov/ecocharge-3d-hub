@@ -35,13 +35,13 @@ const AppShell: React.FC = () => {
             <SpecCard />
             <SimulationDrawer />
             <CameraPresetBar />
-            <BusinessModelModal />
           </>
         )}
       </section>
 
       {/* Right Split-Screen Presenter & Storyboard Panel */}
       {pitchMode && <PitchModeStudio />}
+      <BusinessModelModal />
     </main>
   );
 };

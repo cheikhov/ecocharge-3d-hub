@@ -202,7 +202,7 @@ const HeroPowerBankInspector: React.FC<{
       ))}
 
       {visible && exploded && (
-        <Html position={[0, -0.32, 0]} center>
+        <Html position={[0, -0.32, 0]} center zIndexRange={[20, 0]}>
           <div className="apple-glass px-3 py-1 rounded-full text-[11px] font-medium text-white whitespace-nowrap pointer-events-none">
             {lang === 'fr' ? '2 × Cellules 21700 • PCB USB-C PD 22.5W' : '2 × 21700 Li-Ion Cells • 22.5W USB-C PD PCB'}
           </div>

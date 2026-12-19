@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Calculator,
   Camera,
   CameraOff,
   ChevronLeft,
@@ -35,6 +36,7 @@ export const PitchModeStudio: React.FC = () => {
     setShowEnergyFlow,
     solarWatts,
     batterySoc,
+    setShowBusinessModal,
   } = useStationStore();
 
   const isFr = lang === 'fr';
@@ -342,6 +344,15 @@ export const PitchModeStudio: React.FC = () => {
           >
             <Zap className="w-3.5 h-3.5" />
             <span>{isFr ? 'Flux Énergie' : 'Energy Flow'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowBusinessModal(true)}
+            className="col-span-2 px-2.5 py-2 rounded-xl text-[11px] font-medium flex items-center justify-center gap-1.5 border bg-white/[0.04] border-white/15 text-emerald-200 hover:bg-emerald-500/15 transition-colors"
+          >
+            <Calculator className="w-3.5 h-3.5" />
+            <span>{isFr ? 'Calculateur Dimensionnement & Dossier' : 'Sizing Calculator & Academic Dossier'}</span>
           </button>
         </div>
       </div>

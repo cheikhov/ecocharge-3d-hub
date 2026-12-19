@@ -26,7 +26,7 @@ export const InternalElectronics: React.FC = () => {
         <meshStandardMaterial color="#334155" metalness={0.75} roughness={0.4} />
       </mesh>
 
-      {/* 1. MPPT SOLAR CHARGE CONTROLLER (Top Section) */}
+      {/* 1. MPPT SOLAR CHARGE CONTROLLER (Régulateur de charge - Sec. 2.2) */}
       <group position={[0, 2.22, 0.02]}>
         <mesh castShadow>
           <boxGeometry args={[0.56, 0.36, 0.18]} />
@@ -60,9 +60,9 @@ export const InternalElectronics: React.FC = () => {
           />
         </mesh>
         {showLabels && (
-          <Html position={[0.46, 0.05, 0.04]} center distanceFactor={6}>
+          <Html position={[0.48, 0.04, 0.04]} center distanceFactor={6} zIndexRange={[20, 0]}>
             <div className="px-2.5 py-0.5 rounded bg-slate-950/95 border border-sky-400/70 text-[10px] font-mono text-sky-300 whitespace-nowrap shadow-lg">
-              2. MPPT 48V/40A ({solarWatts}W)
+              {lang === 'fr' ? `2. Régulateur de charge (${solarWatts}W)` : `2. Solar Charge Controller (${solarWatts}W)`}
             </div>
           </Html>
         )}
@@ -72,9 +72,9 @@ export const InternalElectronics: React.FC = () => {
           <meshStandardMaterial color="#f59e0b" metalness={0.85} roughness={0.25} />
         </mesh>
         {showLabels && (
-          <Html position={[-0.44, 0.36, 0.04]} center distanceFactor={6}>
+          <Html position={[-0.46, 0.36, 0.04]} center distanceFactor={6} zIndexRange={[20, 0]}>
             <div className="px-2.5 py-0.5 rounded bg-slate-950/95 border border-yellow-400/80 text-[10px] font-mono text-yellow-300 whitespace-nowrap shadow-lg">
-              {lang === 'fr' ? '1. Entrée Panneaux Solaires (1,6 kWc) ↓' : '1. Upper Solar Canopy Input (1.6 kWp) ↓'}
+              {lang === 'fr' ? '1. Panneaux photovoltaïques ↓' : '1. Photovoltaic Panels ↓'}
             </div>
           </Html>
         )}
@@ -119,10 +119,21 @@ export const InternalElectronics: React.FC = () => {
             </mesh>
           </group>
         ))}
+        {/* Surge Arrester (Parafoudre) & Copper Earth Grounding Terminal */}
+        <mesh position={[-0.27, -0.12, 0.045]}>
+          <boxGeometry args={[0.065, 0.13, 0.065]} />
+          <meshStandardMaterial color="#f59e0b" roughness={0.32} metalness={0.45} />
+        </mesh>
+        <mesh position={[0, -0.2, 0.06]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.012, 0.012, 0.56, 10]} />
+          <meshStandardMaterial color="#22c55e" roughness={0.4} />
+        </mesh>
         {showLabels && (
-          <Html position={[-0.48, 0.04, 0.06]} center distanceFactor={6}>
-            <div className="px-2.5 py-0.5 rounded bg-slate-950/95 border border-emerald-400/70 text-[10px] font-mono text-emerald-300 whitespace-nowrap shadow-lg">
-              {lang === 'fr' ? '3. Automate PLC + NFC + Relais Fail-Secure' : '3. PLC Logic + NFC + Fail-Secure Relays'}
+          <Html position={[-0.5, 0.04, 0.06]} center distanceFactor={6} zIndexRange={[20, 0]}>
+            <div className="px-2.5 py-0.5 rounded bg-slate-950/95 border border-amber-400/70 text-[10px] font-mono text-amber-300 whitespace-nowrap shadow-lg">
+              {lang === 'fr'
+                ? '4. Protections : Différentiel • Parafoudre • Terre • NFC'
+                : '4. Protections: RCD • Surge Arrester • Earth • NFC'}
             </div>
           </Html>
         )}
@@ -166,9 +177,11 @@ export const InternalElectronics: React.FC = () => {
         </mesh>
 
         {showLabels && (
-          <Html position={[0.48, 0, 0.06]} center distanceFactor={6}>
-            <div className="px-2.5 py-0.5 rounded bg-slate-950/95 border border-amber-400/70 text-[10px] font-mono text-amber-300 whitespace-nowrap shadow-lg">
-              {lang === 'fr' ? '4. Onduleur 220V + Buck DC-DC (Baies & USB)' : '4. 220V Inverter + DC-DC (Bays & USB)'}
+          <Html position={[0.5, 0, 0.06]} center distanceFactor={6} zIndexRange={[20, 0]}>
+            <div className="px-2.5 py-0.5 rounded bg-slate-950/95 border border-cyan-400/70 text-[10px] font-mono text-cyan-300 whitespace-nowrap shadow-lg">
+              {lang === 'fr'
+                ? '5. Distribution : Onduleur 220V + DC-DC USB + Baies'
+                : '5. Services: 220V Inverter + DC-DC USB + Bays'}
             </div>
           </Html>
         )}
@@ -201,10 +214,24 @@ export const InternalElectronics: React.FC = () => {
           </group>
         ))}
 
+        {/* Dedicated Battery Compartment Ventilation Grille & Maintenance Lock */}
+        <mesh position={[0, -0.04, 0.145]}>
+          <boxGeometry args={[0.54, 0.14, 0.014]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.8} roughness={0.35} />
+        </mesh>
+        {[-0.2, -0.1, 0, 0.1, 0.2].map((vx, i) => (
+          <mesh key={`v-${i}`} position={[vx, -0.04, 0.155]}>
+            <boxGeometry args={[0.065, 0.018, 0.008]} />
+            <meshStandardMaterial color="#64748b" metalness={0.85} roughness={0.28} />
+          </mesh>
+        ))}
+
         {showLabels && (
-          <Html position={[0, -0.34, 0.18]} center distanceFactor={6}>
+          <Html position={[0, -0.36, 0.18]} center distanceFactor={6} zIndexRange={[20, 0]}>
             <div className="px-2.5 py-0.5 rounded bg-slate-950/95 border border-emerald-400/80 text-[10px] font-mono text-emerald-300 whitespace-nowrap shadow-lg">
-              5. LiFePO4 48V 100Ah (4,8 kWh) • {bike.stage === 'charging' || scooter.stage === 'charging' ? 'ALIMENTATION BAIES' : 'PRÊT'}
+              {lang === 'fr'
+                ? `3. Batteries de stockage (Ventilé · Accès maintenance · ${bike.stage === 'charging' || scooter.stage === 'charging' ? 'ACTIF' : 'PRÊT'})`
+                : `3. Storage Batteries (Ventilated · Maintenance Lock · ${bike.stage === 'charging' || scooter.stage === 'charging' ? 'ACTIVE' : 'READY'})`}
             </div>
           </Html>
         )}
