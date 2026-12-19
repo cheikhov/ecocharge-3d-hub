@@ -1,4 +1,4 @@
-import React, { Component, Suspense, useMemo } from 'react';
+import React, { Component, Suspense, useEffect, useMemo } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 
@@ -33,6 +33,10 @@ class GlbErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
 interface GlbMeshProps {
   url: string;
   chassisRef?: React.RefObject<THREE.Group>;
+  frontWheelRef?: React.MutableRefObject<THREE.Object3D | null>;
+  rearWheelRef?: React.MutableRefObject<THREE.Object3D | null>;
+  batteryLedMatRef?: React.MutableRefObject<THREE.MeshStandardMaterial | null>;
+  preservePbr?: boolean;
   position?: [number, number, number];
   rotation?: [number, number, number];
   scale?: number;
@@ -43,6 +47,10 @@ interface GlbMeshProps {
 const GlbMesh: React.FC<GlbMeshProps> = ({
   url,
   chassisRef,
+  frontWheelRef,
+  rearWheelRef,
+  batteryLedMatRef,
+  preservePbr = false,
   position = [0, 0, 0],
   rotation = [0, 0, 0],
   scale = 1,
@@ -63,9 +71,24 @@ const GlbMesh: React.FC<GlbMeshProps> = ({
           if (!m) return m;
           const std = m.clone() as THREE.MeshStandardMaterial;
           if ('roughness' in std) {
-            std.roughness = Math.max(std.roughness ?? 0.5, 0.42);
-            std.metalness = Math.min(std.metalness ?? 0.15, 0.35);
-            std.envMapIntensity = 0.85;
+            if (preservePbr) {
+              const isEmissive =
+                std.name.includes('LED') ||
+                std.name.includes('OLED') ||
+                (std.emissive && (std.emissive.r > 0.05 || std.emissive.g > 0.05 || std.emissive.b > 0.05));
+              if (isEmissive) {
+                std.toneMapped = false;
+                if (std.name.includes('Battery_LED')) {
+                  std.emissiveIntensity = 0.08;
+                }
+              } else {
+                std.envMapIntensity = std.metalness > 0.4 ? 1.45 : 1.0;
+              }
+            } else {
+              std.roughness = Math.max(std.roughness ?? 0.5, 0.42);
+              std.metalness = Math.min(std.metalness ?? 0.15, 0.35);
+              std.envMapIntensity = 0.85;
+            }
             std.needsUpdate = true;
           }
           return std;
@@ -74,12 +97,45 @@ const GlbMesh: React.FC<GlbMeshProps> = ({
       }
     });
     return copy;
-  }, [scene]);
+  }, [scene, preservePbr]);
+
+  useEffect(() => {
+    let frontWheel: THREE.Object3D | null = null;
+    let rearWheel: THREE.Object3D | null = null;
+    let ledMat: THREE.MeshStandardMaterial | null = null;
+
+    cloned.traverse((child) => {
+      if (child.name === 'Wheel_Front' || child.name.startsWith('Wheel_Front')) {
+        frontWheel = child;
+      } else if (child.name === 'Wheel_Rear' || child.name.startsWith('Wheel_Rear')) {
+        rearWheel = child;
+      }
+      if ((child as THREE.Mesh).isMesh) {
+        const mesh = child as THREE.Mesh;
+        const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+        for (const m of mats) {
+          if (m && m.name.includes('Battery_LED')) {
+            ledMat = m as THREE.MeshStandardMaterial;
+          }
+        }
+      }
+    });
+
+    if (frontWheelRef) frontWheelRef.current = frontWheel;
+    if (rearWheelRef) rearWheelRef.current = rearWheel;
+    if (batteryLedMatRef) batteryLedMatRef.current = ledMat;
+
+    return () => {
+      if (frontWheelRef) frontWheelRef.current = null;
+      if (rearWheelRef) rearWheelRef.current = null;
+      if (batteryLedMatRef) batteryLedMatRef.current = null;
+    };
+  }, [cloned, frontWheelRef, rearWheelRef, batteryLedMatRef]);
 
   return (
     <group ref={chassisRef} position={position} rotation={rotation} scale={scale}>
       <primitive object={cloned} />
-      {charging && (
+      {charging && !preservePbr && (
         <mesh position={ledPosition}>
           <sphereGeometry args={[0.022, 10, 10]} />
           <meshStandardMaterial

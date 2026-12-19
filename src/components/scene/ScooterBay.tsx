@@ -3,54 +3,111 @@ import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
+import { sampleScooterSequence } from '../../utils/stationChoreographies';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
-import { HologramShield } from './CustomShaders';
-import { EScooterModel } from './EScooterModel';
 import { ColabVehicleGlb } from './ColabVehicleGlb';
+import { HologramShield } from './CustomShaders';
+
+const CABLE_SEGMENTS = 18;
+const PULSE_BEADS = 5;
+
+const TMP_P0 = new THREE.Vector3();
+const TMP_P1 = new THREE.Vector3();
+const TMP_P2 = new THREE.Vector3();
+const TMP_P3 = new THREE.Vector3();
+const TMP_POS = new THREE.Vector3();
+const TMP_NEXT = new THREE.Vector3();
+const TMP_DIR = new THREE.Vector3();
+const UP_VEC = new THREE.Vector3(0, 1, 0);
+const TMP_QUAT = new THREE.Quaternion();
+const TMP_SCALE = new THREE.Vector3(1, 1, 1);
+const TMP_MAT = new THREE.Matrix4();
+
+function evalCubicBezier(
+  p0: THREE.Vector3,
+  p1: THREE.Vector3,
+  p2: THREE.Vector3,
+  p3: THREE.Vector3,
+  t: number,
+  out: THREE.Vector3
+) {
+  const mt = 1 - t;
+  const mt2 = mt * mt;
+  const t2 = t * t;
+  out.set(
+    mt2 * mt * p0.x + 3 * mt2 * t * p1.x + 3 * mt * t2 * p2.x + t2 * t * p3.x,
+    mt2 * mt * p0.y + 3 * mt2 * t * p1.y + 3 * mt * t2 * p2.y + t2 * t * p3.y,
+    mt2 * mt * p0.z + 3 * mt2 * t * p1.z + 3 * mt * t2 * p2.z + t2 * t * p3.z
+  );
+}
+
+const C_EMPTY = new THREE.Color('#38bdf8');
+const C_DETECTED = new THREE.Color('#f59e0b');
+const C_LOCKED = new THREE.Color('#10b981');
+const C_CHARGING = new THREE.Color('#22c55e');
+const C_ALARM = new THREE.Color('#ef4444');
+const C_OUTAGE = new THREE.Color('#f59e0b');
 
 export const ScooterBay: React.FC = () => {
-  const { lang, scooter, powerOutage, tamperAlarm } = useStationStore();
+  const { lang, scooter, scooterAnim, activeScenario, powerOutage, tamperAlarm } = useStationStore();
   const signTex = useMemo(() => createBaySignTexture('scooter', lang), [lang]);
   const anodizedPbr = useAnodizedBrushedMetalPbr(1, 1);
 
   const leftJawRef = useRef<THREE.Mesh>(null);
   const rightJawRef = useRef<THREE.Mesh>(null);
   const scooterGroupRef = useRef<THREE.Group>(null);
-  const frontWheelRef = useRef<THREE.Group>(null);
-  const rearWheelRef = useRef<THREE.Group>(null);
   const chassisRef = useRef<THREE.Group>(null);
   const shieldRef = useRef<THREE.Group>(null);
 
-  const prevZ = useRef(scooter.isParked ? 0.12 : 1.7);
+  const plugRef = useRef<THREE.Group>(null);
+  const cableInstRef = useRef<THREE.InstancedMesh>(null);
+  const pulseInstRef = useRef<THREE.InstancedMesh>(null);
+  const railLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const holsterRingMatRef = useRef<THREE.MeshStandardMaterial>(null);
+
   const settleTimer = useRef(1);
+  const animateSequence = (activeScenario === 'all' || activeScenario === 'scooter') && scooter.isParked;
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    const targetJawX = scooter.clampClosed ? 0.065 : 0.19;
+    const nowSec = performance.now() / 1000;
+    const elapsed = Math.max(0, nowSec - scooterAnim.startedAt);
+    const choreo = sampleScooterSequence(elapsed, scooterAnim.mode, animateSequence, powerOutage);
+
+    // 1. Automated Stem/Wheel Clamp Jaws
+    const shouldClamp = animateSequence ? choreo.clampClosed : scooter.clampClosed;
+    const targetJawX = shouldClamp ? 0.068 : 0.195;
     if (leftJawRef.current) {
-      leftJawRef.current.position.x = THREE.MathUtils.damp(leftJawRef.current.position.x, -targetJawX, 9, dt);
+      leftJawRef.current.position.x = THREE.MathUtils.damp(leftJawRef.current.position.x, -targetJawX, 10, dt);
     }
     if (rightJawRef.current) {
-      rightJawRef.current.position.x = THREE.MathUtils.damp(rightJawRef.current.position.x, targetJawX, 9, dt);
+      rightJawRef.current.position.x = THREE.MathUtils.damp(rightJawRef.current.position.x, targetJawX, 10, dt);
     }
 
+    // 2. E-Scooter World-to-Bay Position, Yaw & Ramp Pitch
     if (scooterGroupRef.current) {
-      const targetZ = scooter.isParked ? 0.12 : 1.7;
-      const nextZ = THREE.MathUtils.damp(scooterGroupRef.current.position.z, targetZ, 6.2, dt);
-      const dz = nextZ - prevZ.current;
-      prevZ.current = nextZ;
-      scooterGroupRef.current.position.z = nextZ;
-      scooterGroupRef.current.visible = nextZ < 1.56;
-
-      const spin = dz / 0.14;
-      if (frontWheelRef.current) frontWheelRef.current.rotation.x += spin;
-      if (rearWheelRef.current) rearWheelRef.current.rotation.x += spin;
+      if (animateSequence) {
+        // ScooterBay sits at station [+1.36, 0.30, 0.14]
+        scooterGroupRef.current.position.set(
+          choreo.scooterPos[0] - 1.36,
+          choreo.scooterPos[1] - 0.30,
+          choreo.scooterPos[2] - 0.14
+        );
+        scooterGroupRef.current.rotation.set(choreo.scooterPitch, choreo.scooterYaw, 0);
+        scooterGroupRef.current.visible = choreo.scooterVisible;
+      } else {
+        const targetZ = scooter.isParked ? 0.0 : 1.7;
+        const nextZ = THREE.MathUtils.damp(scooterGroupRef.current.position.z, targetZ, 6.2, dt);
+        scooterGroupRef.current.position.set(0, 0.03, nextZ);
+        scooterGroupRef.current.rotation.set(0, Math.PI, 0);
+        scooterGroupRef.current.visible = nextZ < 1.56;
+      }
 
       if (chassisRef.current) {
-        if (scooter.isParked && Math.abs(targetZ - nextZ) < 0.05) {
+        if (shouldClamp && Math.abs(scooterGroupRef.current.position.z) < 0.05) {
           settleTimer.current = Math.min(1, settleTimer.current + dt * 2.5);
-          const dip = Math.exp(-settleTimer.current * 7) * Math.sin(settleTimer.current * 24) * 0.016;
+          const dip = Math.exp(-settleTimer.current * 7) * Math.sin(settleTimer.current * 24) * 0.014;
           chassisRef.current.position.y = -Math.abs(dip);
         } else {
           settleTimer.current = 0;
@@ -59,23 +116,99 @@ export const ScooterBay: React.FC = () => {
       }
     }
 
+    // 3. Articulated Inner-Left Wall E-Scooter Charging Cable & Plug Connector
+    const plugU = animateSequence ? choreo.plugProgress : scooter.stage === 'charging' ? 1 : 0;
+    const isChargingNow = animateSequence ? choreo.isCharging : scooter.stage === 'charging' && !powerOutage;
+
+    TMP_P0.set(-0.235, 0.68, -0.10);
+    const arcLift = Math.sin(plugU * Math.PI) * 0.12;
+    const arcOutZ = Math.sin(plugU * Math.PI) * 0.08;
+    TMP_P3.set(
+      THREE.MathUtils.lerp(-0.235, -0.048, plugU),
+      THREE.MathUtils.lerp(0.60, 0.28, plugU) + arcLift,
+      THREE.MathUtils.lerp(0.02, -0.14, plugU) + arcOutZ
+    );
+    TMP_P1.set(-0.24, 0.40, -0.06);
+    TMP_P2.set(
+      THREE.MathUtils.lerp(-0.22, -0.14, plugU),
+      THREE.MathUtils.lerp(0.36, 0.24, plugU) + arcLift * 0.45,
+      THREE.MathUtils.lerp(0.02, -0.10, plugU) + arcOutZ * 0.5
+    );
+
+    if (plugRef.current) {
+      plugRef.current.position.copy(TMP_P3);
+      plugRef.current.rotation.set(0, 0, THREE.MathUtils.lerp(0, -Math.PI * 0.5, plugU));
+    }
+
+    if (cableInstRef.current) {
+      for (let i = 0; i < CABLE_SEGMENTS; i++) {
+        const t0 = i / CABLE_SEGMENTS;
+        const t1 = (i + 1) / CABLE_SEGMENTS;
+        evalCubicBezier(TMP_P0, TMP_P1, TMP_P2, TMP_P3, t0, TMP_POS);
+        evalCubicBezier(TMP_P0, TMP_P1, TMP_P2, TMP_P3, t1, TMP_NEXT);
+        TMP_DIR.subVectors(TMP_NEXT, TMP_POS);
+        const len = Math.max(TMP_DIR.length(), 0.001);
+        TMP_POS.lerp(TMP_NEXT, 0.5);
+        TMP_QUAT.setFromUnitVectors(UP_VEC, TMP_DIR.normalize());
+        TMP_SCALE.set(1, len * 1.06, 1);
+        TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
+        cableInstRef.current.setMatrixAt(i, TMP_MAT);
+      }
+      cableInstRef.current.instanceMatrix.needsUpdate = true;
+    }
+
+    // 4. Glowing Emerald Energy Flow Pulses
+    const pulseTime = state.clock.elapsedTime;
+    if (pulseInstRef.current) {
+      pulseInstRef.current.visible = isChargingNow;
+      if (isChargingNow) {
+        for (let i = 0; i < PULSE_BEADS; i++) {
+          const u = (pulseTime * 0.85 + i / PULSE_BEADS) % 1.0;
+          evalCubicBezier(TMP_P0, TMP_P1, TMP_P2, TMP_P3, u, TMP_POS);
+          TMP_QUAT.identity();
+          TMP_SCALE.setScalar(0.75 + Math.sin(u * Math.PI) * 0.45);
+          TMP_MAT.compose(TMP_POS, TMP_QUAT, TMP_SCALE);
+          pulseInstRef.current.setMatrixAt(i, TMP_MAT);
+        }
+        pulseInstRef.current.instanceMatrix.needsUpdate = true;
+      }
+    }
+
+    // 5. Dynamic Bay LEDs & Shield
+    const liveStage = animateSequence ? choreo.bayStage : scooter.stage;
+    const activeColor = tamperAlarm
+      ? C_ALARM
+      : powerOutage && shouldClamp
+        ? C_OUTAGE
+        : liveStage === 'detected'
+          ? C_DETECTED
+          : liveStage === 'empty'
+            ? C_EMPTY
+            : liveStage === 'locked'
+              ? C_LOCKED
+              : C_CHARGING;
+
+    if (railLedMatRef.current) {
+      railLedMatRef.current.color.copy(activeColor);
+      railLedMatRef.current.emissive.copy(activeColor);
+      railLedMatRef.current.emissiveIntensity =
+        powerOutage && !tamperAlarm
+          ? 0.35
+          : isChargingNow
+            ? 1.75 + Math.sin(pulseTime * 4.5) * 0.45
+            : 1.55;
+    }
+    if (holsterRingMatRef.current) {
+      holsterRingMatRef.current.emissive.copy(isChargingNow ? C_CHARGING : C_EMPTY);
+      holsterRingMatRef.current.emissiveIntensity = powerOutage ? 0.1 : isChargingNow ? 2.4 : 1.1;
+    }
     if (shieldRef.current) {
-      shieldRef.current.scale.setScalar(
-        scooter.stage === 'charging' ? 1 + Math.sin(state.clock.elapsedTime * 3.5) * 0.045 : 1
-      );
+      shieldRef.current.visible = shouldClamp;
+      shieldRef.current.scale.setScalar(isChargingNow ? 1 + Math.sin(pulseTime * 3.8) * 0.05 : 1);
     }
   });
 
-  const statusColor = tamperAlarm
-    ? '#ef4444'
-    : powerOutage && scooter.clampClosed
-      ? '#f59e0b'
-      : scooter.stage === 'detected'
-        ? '#f59e0b'
-        : scooter.stage === 'authorized' || scooter.stage === 'empty'
-          ? '#38bdf8'
-          : '#22c55e';
-
+  const staticStatusColor = tamperAlarm ? '#ef4444' : powerOutage ? '#f59e0b' : '#22c55e';
   const glowIntensity = powerOutage && !tamperAlarm ? 0.38 : 1.85;
 
   return (
@@ -115,8 +248,19 @@ export const ScooterBay: React.FC = () => {
         </mesh>
       </group>
 
+      {/* Sleek Front Scooter Roll-In Access Ramp */}
+      <group position={[0, -0.21, 1.57]} rotation={[0.59, 0, 0]}>
+        <RoundedBox args={[0.54, 0.045, 0.75]} radius={0.01} smoothness={2} receiveShadow castShadow>
+          <meshStandardMaterial color="#3c4654" metalness={0.78} roughness={0.34} />
+        </RoundedBox>
+        <mesh position={[0, 0.025, 0]}>
+          <boxGeometry args={[0.18, 0.008, 0.72]} />
+          <meshStandardMaterial color="#181e26" metalness={0.6} roughness={0.45} />
+        </mesh>
+      </group>
+
       {/* Narrow Anodized Brushed Floor Wheel Track */}
-      <RoundedBox args={[0.42, 0.04, 1.56]} radius={0.012} smoothness={3} position={[0, 0.02, 0]} receiveShadow>
+      <RoundedBox args={[0.42, 0.04, 1.60]} radius={0.012} smoothness={3} position={[0, 0.02, -0.02]} receiveShadow>
         <meshStandardMaterial
           color="#303845"
           map={anodizedPbr.map}
@@ -128,24 +272,24 @@ export const ScooterBay: React.FC = () => {
           envMapIntensity={1.2}
         />
       </RoundedBox>
-      <mesh position={[0, 0.045, 0]}>
-        <boxGeometry args={[0.2, 0.02, 1.52]} />
+      <mesh position={[0, 0.045, -0.02]}>
+        <boxGeometry args={[0.2, 0.02, 1.54]} />
         <meshStandardMaterial color="#171c23" metalness={0.85} roughness={0.28} />
       </mesh>
 
-      <mesh position={[-0.17, 0.048, 0]}>
-        <boxGeometry args={[0.026, 0.02, 1.5]} />
-        <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={glowIntensity} toneMapped={false} />
+      <mesh position={[-0.17, 0.048, -0.02]}>
+        <boxGeometry args={[0.026, 0.02, 1.52]} />
+        <meshStandardMaterial ref={railLedMatRef} color={staticStatusColor} emissive={staticStatusColor} emissiveIntensity={glowIntensity} toneMapped={false} />
       </mesh>
-      <mesh position={[0.17, 0.048, 0]}>
-        <boxGeometry args={[0.026, 0.02, 1.5]} />
-        <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={glowIntensity} toneMapped={false} />
+      <mesh position={[0.17, 0.048, -0.02]}>
+        <boxGeometry args={[0.026, 0.02, 1.52]} />
+        <meshStandardMaterial color={staticStatusColor} emissive={staticStatusColor} emissiveIntensity={glowIntensity} toneMapped={false} />
       </mesh>
 
       {/* Twin Vertical Black Anodized Security Fins */}
       {[-0.28, 0.28].map((fx, idx) => (
-        <group key={idx} position={[fx, 0.45, 0.16]}>
-          <RoundedBox args={[0.09, 0.88, 0.72]} radius={0.02} smoothness={3} castShadow receiveShadow>
+        <group key={idx} position={[fx, 0.45, -0.18]}>
+          <RoundedBox args={[0.09, 0.88, 0.78]} radius={0.02} smoothness={3} castShadow receiveShadow>
             <meshStandardMaterial
               color="#222832"
               map={anodizedPbr.map}
@@ -157,55 +301,87 @@ export const ScooterBay: React.FC = () => {
               envMapIntensity={1.25}
             />
           </RoundedBox>
-          <mesh position={[0, 0, 0.365]}>
+          <mesh position={[0, 0, 0.395]}>
             <boxGeometry args={[0.042, 0.8, 0.018]} />
-            <meshStandardMaterial color={statusColor} emissive={statusColor} emissiveIntensity={glowIntensity} toneMapped={false} />
+            <meshStandardMaterial color={staticStatusColor} emissive={staticStatusColor} emissiveIntensity={glowIntensity} toneMapped={false} />
           </mesh>
-          <RoundedBox args={[0.096, 0.028, 0.73]} radius={0.008} smoothness={2} position={[0, 0.45, 0]}>
+          <RoundedBox args={[0.096, 0.028, 0.79]} radius={0.008} smoothness={2} position={[0, 0.45, 0]}>
             <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.08 : 1.4} toneMapped={false} />
           </RoundedBox>
         </group>
       ))}
 
-      {/* Automated Electromechanical Anodized Stem Clamp */}
-      <RoundedBox ref={leftJawRef} args={[0.12, 0.12, 0.16]} radius={0.015} smoothness={3} position={[-0.065, 0.62, 0.43]} castShadow>
-        <meshStandardMaterial color="#1c222b" metalness={0.85} roughness={0.28} />
+      {/* Inner Left-Wall E-Scooter Smart Charging Cable Holster */}
+      <group position={[-0.235, 0.68, -0.10]}>
+        <RoundedBox args={[0.030, 0.14, 0.11]} radius={0.008} smoothness={2} castShadow>
+          <meshStandardMaterial color="#19202a" metalness={0.85} roughness={0.25} />
+        </RoundedBox>
+        <mesh position={[0.018, 0, 0]} rotation={[0, 0, Math.PI / 2]}>
+          <cylinderGeometry args={[0.026, 0.026, 0.014, 16]} />
+          <meshStandardMaterial ref={holsterRingMatRef} color="#22c55e" emissive="#22c55e" emissiveIntensity={1.6} toneMapped={false} />
+        </mesh>
+      </group>
+
+      {/* Articulated 3D E-Scooter Charging Cable */}
+      <instancedMesh ref={cableInstRef} args={[undefined, undefined, CABLE_SEGMENTS]} castShadow>
+        <cylinderGeometry args={[0.008, 0.008, 1, 8]} />
+        <meshStandardMaterial color="#141920" roughness={0.55} metalness={0.25} />
+      </instancedMesh>
+
+      {/* Animated Emerald Energy Pulse Beads */}
+      <instancedMesh ref={pulseInstRef} args={[undefined, undefined, PULSE_BEADS]}>
+        <sphereGeometry args={[0.014, 10, 10]} />
+        <meshStandardMaterial color="#34d399" emissive="#22c55e" emissiveIntensity={2.8} toneMapped={false} />
+      </instancedMesh>
+
+      {/* Ergonomic E-Scooter Charging Connector Plug */}
+      <group ref={plugRef} position={[-0.235, 0.60, 0.02]}>
+        <mesh castShadow>
+          <cylinderGeometry args={[0.015, 0.019, 0.070, 12]} />
+          <meshStandardMaterial color="#1e293b" metalness={0.75} roughness={0.28} />
+        </mesh>
+        <mesh position={[0, 0.040, 0]}>
+          <cylinderGeometry args={[0.009, 0.009, 0.024, 12]} />
+          <meshStandardMaterial color="#cbd5e1" metalness={0.92} roughness={0.18} />
+        </mesh>
+        <mesh position={[0, 0.016, 0]}>
+          <torusGeometry args={[0.0165, 0.0032, 8, 16]} />
+          <meshStandardMaterial color="#22c55e" emissive="#10b981" emissiveIntensity={2.2} toneMapped={false} />
+        </mesh>
+      </group>
+
+      {/* Automated Electromechanical Stem Clamp (positioned at front stem stop z = -0.34) */}
+      <RoundedBox ref={leftJawRef} args={[0.12, 0.12, 0.16]} radius={0.015} smoothness={3} position={[-0.068, 0.56, -0.34]} castShadow>
+        <meshStandardMaterial color="#26303d" metalness={0.88} roughness={0.24} />
       </RoundedBox>
-      <RoundedBox ref={rightJawRef} args={[0.12, 0.12, 0.16]} radius={0.015} smoothness={3} position={[0.065, 0.62, 0.43]} castShadow>
-        <meshStandardMaterial color="#1c222b" metalness={0.85} roughness={0.28} />
+      <RoundedBox ref={rightJawRef} args={[0.12, 0.12, 0.16]} radius={0.015} smoothness={3} position={[0.068, 0.56, -0.34]} castShadow>
+        <meshStandardMaterial color="#26303d" metalness={0.88} roughness={0.24} />
       </RoundedBox>
 
       {/* Proximity Presence Sensor */}
-      <mesh position={[0, 0.056, 0.56]}>
+      <mesh position={[0, 0.056, -0.50]}>
         <boxGeometry args={[0.14, 0.015, 0.1]} />
         <meshStandardMaterial
-          color={scooter.stage === 'detected' ? '#f59e0b' : statusColor}
-          emissive={scooter.stage === 'detected' ? '#f59e0b' : statusColor}
+          color={staticStatusColor}
+          emissive={staticStatusColor}
           emissiveIntensity={1.7}
           toneMapped={false}
         />
       </mesh>
 
       {/* GLSL Holographic Scanline Shield + Padlock Badge */}
-      <group ref={shieldRef} position={[0, 0.46, 0.62]}>
-        <HologramShield color={statusColor} intensity={glowIntensity} scale={0.94} />
+      <group ref={shieldRef} position={[0, 0.46, 0.22]}>
+        <HologramShield color={staticStatusColor} intensity={glowIntensity} scale={0.94} />
       </group>
 
-      {/* 3D Electric Kick-Scooter (Colab Hunyuan3D GLB with procedural fallback) */}
-      <group ref={scooterGroupRef} position={[0, 0.03, 0.12]}>
+      {/* 3D Electric Kick-Scooter GLB ONLY (fallback={null} — never flashes old placeholder scooter!) */}
+      <group ref={scooterGroupRef} position={[0, 0.03, 0]} rotation={[0, Math.PI, 0]}>
         <ColabVehicleGlb
           url="/models/escooter.glb"
           chassisRef={chassisRef}
           charging={scooter.stage === 'charging' && !powerOutage}
           ledPosition={[0, 0.88, 0.34]}
-          fallback={
-            <EScooterModel
-              charging={scooter.stage === 'charging' && !powerOutage}
-              frontWheelRef={frontWheelRef}
-              rearWheelRef={rearWheelRef}
-              chassisRef={chassisRef}
-            />
-          }
+          fallback={null}
         />
       </group>
     </group>

@@ -173,3 +173,12 @@ export const BlenderModel: React.FC<BlenderModelProps & { fallback?: React.React
     </BlenderErrorBoundary>
   );
 };
+
+// Preload all Blender station & Algerian neighborhood GLBs immediately so no pop-in occurs
+useGLTF.preload('/models/ecocharge_plinth.glb');
+useGLTF.preload('/models/ecocharge_canopy.glb');
+useGLTF.preload('/models/ecocharge_kiosk.glb');
+useGLTF.preload('/models/ecocharge_locker.glb');
+useGLTF.preload('/models/ecocharge_totem.glb');
+useGLTF.preload('/models/algerian_neighborhood.glb');
+useGLTF.preload('/models/algerian_trees.glb');

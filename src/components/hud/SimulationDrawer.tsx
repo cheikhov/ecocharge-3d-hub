@@ -65,6 +65,15 @@ export const SimulationDrawer: React.FC = () => {
     setInspectingPowerBank,
     powerBankExploded,
     setPowerBankExploded,
+    bikeAnim,
+    scooterAnim,
+    laptopAnim,
+    phoneAnim,
+    triggerBikeAnim,
+    triggerScooterAnim,
+    triggerLaptopAnim,
+    triggerPhoneAnim,
+    replayAllArrivals,
   } = useStationStore();
 
   const [collapsed, setCollapsed] = useState(() =>
@@ -206,6 +215,177 @@ export const SimulationDrawer: React.FC = () => {
                   {t.scenarios.noneDesc}
                 </p>
               </button>
+            </div>
+
+            {/* Live User Choreographies (Arrive, Stop Charging, Depart, Power Bank Borrow/Return) */}
+            <div className="apple-card rounded-2xl p-3 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold text-white">
+                  {lang === 'fr' ? 'Animations Usagers (Direct)' : 'Live User Animations'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    replayAllArrivals();
+                    setActivePreset('overview');
+                  }}
+                  className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 transition-colors"
+                >
+                  {lang === 'fr' ? 'Tout rejouer' : 'Replay All'}
+                </button>
+              </div>
+
+              {/* Bike Arrive / Leave */}
+              <div className="space-y-1">
+                <div className="text-[10px] text-white/60 flex items-center gap-1.5">
+                  <Bike className="w-3 h-3 text-emerald-400" />
+                  <span>{lang === 'fr' ? 'Vélo électrique' : 'E-Bike Rider'}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerBikeAnim('arrive');
+                      setActivePreset('bike');
+                    }}
+                    className={`py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
+                      bikeAnim.mode === 'arrive'
+                        ? 'bg-emerald-500 text-slate-950 font-semibold'
+                        : 'bg-white/8 text-white/80 hover:bg-white/15'
+                    }`}
+                  >
+                    {lang === 'fr' ? 'Arrivée & Charge' : 'Arrive & Charge'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerBikeAnim('leave');
+                      setActivePreset('bike');
+                    }}
+                    className={`py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
+                      bikeAnim.mode === 'leave'
+                        ? 'bg-amber-400 text-slate-950 font-semibold'
+                        : 'bg-white/8 text-white/80 hover:bg-white/15'
+                    }`}
+                  >
+                    {lang === 'fr' ? 'Retirer & Partir' : 'Take Out & Leave'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Scooter Arrive / Leave */}
+              <div className="space-y-1">
+                <div className="text-[10px] text-white/60 flex items-center gap-1.5">
+                  <Zap className="w-3 h-3 text-emerald-400" />
+                  <span>{lang === 'fr' ? 'Trottinette électrique' : 'E-Scooter Rider'}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerScooterAnim('arrive');
+                      setActivePreset('scooter');
+                    }}
+                    className={`py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
+                      scooterAnim.mode === 'arrive'
+                        ? 'bg-emerald-500 text-slate-950 font-semibold'
+                        : 'bg-white/8 text-white/80 hover:bg-white/15'
+                    }`}
+                  >
+                    {lang === 'fr' ? 'Arrivée & Charge' : 'Arrive & Charge'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerScooterAnim('leave');
+                      setActivePreset('scooter');
+                    }}
+                    className={`py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
+                      scooterAnim.mode === 'leave'
+                        ? 'bg-amber-400 text-slate-950 font-semibold'
+                        : 'bg-white/8 text-white/80 hover:bg-white/15'
+                    }`}
+                  >
+                    {lang === 'fr' ? 'Retirer & Partir' : 'Take Out & Leave'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Phone User — 2 Animations (USB Outlet vs Power Bank Borrow/Charge/Return) */}
+              <div className="space-y-1">
+                <div className="text-[10px] text-white/60 flex items-center gap-1.5">
+                  <Smartphone className="w-3 h-3 text-sky-400" />
+                  <span>{lang === 'fr' ? 'Téléphone (2 scénarios)' : 'Phone User (2 Modes)'}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerPhoneAnim('outlet');
+                      setActivePreset('phone');
+                    }}
+                    className={`py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
+                      phoneAnim.mode === 'outlet'
+                        ? 'bg-sky-400 text-slate-950 font-semibold'
+                        : 'bg-white/8 text-white/80 hover:bg-white/15'
+                    }`}
+                  >
+                    {lang === 'fr' ? 'Prise USB Borne' : 'Plug USB Outlet'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerPhoneAnim('powerbank');
+                      setActivePreset('powerbank');
+                    }}
+                    className={`py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
+                      phoneAnim.mode === 'powerbank'
+                        ? 'bg-emerald-400 text-slate-950 font-semibold'
+                        : 'bg-white/8 text-white/80 hover:bg-white/15'
+                    }`}
+                  >
+                    {lang === 'fr' ? 'Power Bank (Aller/Retour)' : 'Borrow & Return PB'}
+                  </button>
+                </div>
+              </div>
+
+              {/* Laptop User — Plug Own Charger 220V -> Laptop */}
+              <div className="space-y-1">
+                <div className="text-[10px] text-white/60 flex items-center gap-1.5">
+                  <Laptop className="w-3 h-3 text-emerald-400" />
+                  <span>{lang === 'fr' ? 'PC Portable (Chargeur perso)' : 'Laptop (Own Charger)'}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerLaptopAnim('arrive');
+                      setActivePreset('laptop');
+                    }}
+                    className={`py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
+                      laptopAnim.mode === 'arrive'
+                        ? 'bg-emerald-500 text-slate-950 font-semibold'
+                        : 'bg-white/8 text-white/80 hover:bg-white/15'
+                    }`}
+                  >
+                    {lang === 'fr' ? 'Brancher 220V + PC' : 'Plug 220V & Laptop'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      triggerLaptopAnim('leave');
+                      setActivePreset('laptop');
+                    }}
+                    className={`py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
+                      laptopAnim.mode === 'leave'
+                        ? 'bg-amber-400 text-slate-950 font-semibold'
+                        : 'bg-white/8 text-white/80 hover:bg-white/15'
+                    }`}
+                  >
+                    {lang === 'fr' ? 'Débrancher & Partir' : 'Unplug & Leave'}
+                  </button>
+                </div>
+              </div>
             </div>
 
             {/* 4 Focused Use Scenarios */}

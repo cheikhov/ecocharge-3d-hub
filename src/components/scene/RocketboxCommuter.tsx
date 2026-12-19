@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import {
@@ -22,10 +22,17 @@ export type RocketboxClipName =
   | 'idle_look_around'
   | 'listen'
   | 'sit_chair_idle'
-  | 'sit_table_idle';
+  | 'sit_table_idle'
+  | 'walk'
+  | 'stroll'
+  | 'walk_stop'
+  | 'work_table'
+  | 'phone_text'
+  | 'knock_door';
 
 const avatarPromiseCache = new Map<string, Promise<Avatar>>();
 const clipSetPromiseCache = new Map<'male' | 'female', Promise<ClipSet>>();
+let preloadPromise: Promise<void> | null = null;
 
 function getCachedAvatar(id: RocketboxAvatarId): Promise<Avatar> {
   const url = `/models/avatars/${id}.low.glb`;
@@ -46,6 +53,27 @@ function getCachedClipSet(skeleton: 'male' | 'female'): Promise<ClipSet> {
   return p;
 }
 
+/** Eagerly preloads all 4 Rocketbox avatars & animation sets so old placeholders NEVER flash! */
+export function preloadAllRocketboxAvatars(): Promise<void> {
+  if (!preloadPromise) {
+    preloadPromise = Promise.all([
+      getCachedAvatar('Male_Adult_04'),
+      getCachedAvatar('Male_Adult_08'),
+      getCachedAvatar('Female_Adult_06'),
+      getCachedAvatar('Female_Adult_14'),
+      getCachedClipSet('male'),
+      getCachedClipSet('female'),
+    ])
+      .then(() => undefined)
+      .catch(() => undefined);
+  }
+  return preloadPromise;
+}
+
+if (typeof window !== 'undefined') {
+  preloadAllRocketboxAvatars();
+}
+
 export interface RocketboxCommuterProps {
   avatarId: RocketboxAvatarId;
   clipName: RocketboxClipName;
@@ -56,6 +84,13 @@ export interface RocketboxCommuterProps {
   prop?: 'phone' | 'laptop' | 'none';
   chargingActive?: boolean;
   fallback?: React.ReactNode;
+  /** Optional 60fps imperative driver for choreographed walking/reaching/clip crossfading */
+  onFrameUpdate?: (
+    group: THREE.Group,
+    switchClip: (nextClip: RocketboxClipName) => void,
+    delta: number,
+    elapsedTime: number
+  ) => void;
 }
 
 const CommuterProp: React.FC<{ prop: 'phone' | 'laptop'; chargingActive: boolean }> = ({
@@ -138,10 +173,31 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   prop = 'none',
   chargingActive = true,
   fallback = null,
+  onFrameUpdate,
 }) => {
   const [instance, setInstance] = useState<Avatar | null>(null);
+  const groupRef = useRef<THREE.Group>(null);
   const animatorRef = useRef<AvatarAnimator | null>(null);
+  const clipSetRef = useRef<ClipSet | null>(null);
+  const avatarObjRef = useRef<Avatar | null>(null);
+  const currentClipRef = useRef<RocketboxClipName>(clipName);
   const initializedRef = useRef(false);
+
+  const switchClip = useCallback((nextClip: RocketboxClipName) => {
+    if (currentClipRef.current === nextClip) return;
+    const animator = animatorRef.current;
+    const clipSet = clipSetRef.current;
+    const avatar = avatarObjRef.current;
+    if (!animator || !clipSet || !avatar) return;
+    const clip =
+      clipSet.clipFor(nextClip, avatar) ??
+      clipSet.clipFor('idle_breathe', avatar) ??
+      clipSet.clipFor('idle', avatar);
+    if (clip) {
+      animator.play(clip, { loop: true, fade: 0.22 });
+      currentClipRef.current = nextClip;
+    }
+  }, []);
 
   useEffect(() => {
     let alive = true;
@@ -178,20 +234,23 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
           return;
         }
 
-        const animator = new AvatarAnimator(localClone, { inPlace: true, fade: 0.25 });
-        const clip =
+        const animator = new AvatarAnimator(localClone, { inPlace: true, fade: 0.22 });
+        const initialClip =
           clipSet.clipFor(clipName, localClone) ??
           clipSet.clipFor('idle_breathe', localClone) ??
           clipSet.clipFor('idle', localClone);
-        if (clip) {
-          const action = animator.play(clip, { loop: true, fade: 0 });
+        if (initialClip) {
+          const action = animator.play(initialClip, { loop: true, fade: 0 });
           if (action && timeOffset > 0) {
-            action.time = timeOffset % Math.max(clip.duration, 0.1);
+            action.time = timeOffset % Math.max(initialClip.duration, 0.1);
           }
           animator.update(0.016);
         }
 
         animatorRef.current = animator;
+        clipSetRef.current = clipSet;
+        avatarObjRef.current = localClone;
+        currentClipRef.current = clipName;
         initializedRef.current = true;
         setInstance(localClone);
       } catch (err) {
@@ -203,18 +262,29 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       alive = false;
       animatorRef.current?.dispose();
       animatorRef.current = null;
+      clipSetRef.current = null;
+      avatarObjRef.current = null;
+      initializedRef.current = false;
       localClone?.dispose();
       setInstance(null);
     };
-  }, [avatarId, clipName, timeOffset]);
+  }, [avatarId, timeOffset]);
 
-  useFrame((_, delta) => {
+  // Smoothly crossfade when clipName prop changes externally
+  useEffect(() => {
+    switchClip(clipName);
+  }, [clipName, switchClip]);
+
+  useFrame((state, delta) => {
+    const dt = Math.min(delta, 0.05);
+    if (onFrameUpdate && groupRef.current) {
+      onFrameUpdate(groupRef.current, switchClip, dt, state.clock.elapsedTime);
+    }
     if (animatorRef.current && initializedRef.current) {
-      animatorRef.current.update(Math.min(delta, 0.05));
+      animatorRef.current.update(dt);
     }
   });
 
-  // Subtle offset when seated so hips rest cleanly centered on the oak stool
   const innerPos = useMemo<[number, number, number]>(
     () => (clipName === 'sit_chair_idle' ? [0, 0.01, -0.09] : [0, 0, 0]),
     [clipName]
@@ -225,7 +295,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   }
 
   return (
-    <group position={position} rotation={[0, rotationY, 0]} scale={scale}>
+    <group ref={groupRef} position={position} rotation={[0, rotationY, 0]} scale={scale}>
       <group position={innerPos}>
         <primitive object={instance.scene} />
       </group>

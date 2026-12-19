@@ -1,6 +1,13 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { CameraPresetId, HotspotId, Lang } from '../i18n/translations';
+import { PhoneAnimMode, VehicleAnimMode } from '../utils/stationChoreographies';
 import { soundFx } from '../utils/sound';
+
+export interface AnimTrack<M extends string = VehicleAnimMode> {
+  mode: M;
+  runId: number;
+  startedAt: number;
+}
 
 export type ViewMode = 'normal' | 'exploded' | 'xray';
 export type VehicleType = 'bike' | 'scooter';
@@ -218,6 +225,15 @@ interface StationContextValue {
   powerSource: 'solar' | 'battery' | 'outage';
   qualityMode: QualityMode;
   setQualityMode: (mode: QualityMode) => void;
+  bikeAnim: AnimTrack<VehicleAnimMode>;
+  scooterAnim: AnimTrack<VehicleAnimMode>;
+  laptopAnim: AnimTrack<VehicleAnimMode>;
+  phoneAnim: AnimTrack<PhoneAnimMode>;
+  triggerBikeAnim: (mode: VehicleAnimMode) => void;
+  triggerScooterAnim: (mode: VehicleAnimMode) => void;
+  triggerLaptopAnim: (mode: VehicleAnimMode) => void;
+  triggerPhoneAnim: (mode: PhoneAnimMode) => void;
+  replayAllArrivals: () => void;
 }
 
 const StationContext = createContext<StationContextValue | null>(null);
@@ -249,6 +265,75 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [lockerDoorOpen, setLockerDoorOpen] = useState<boolean>(false);
   const [inspectingPowerBank, setInspectingPowerBankState] = useState<boolean>(false);
   const [powerBankExploded, setPowerBankExploded] = useState<boolean>(false);
+
+  const initNow = typeof performance !== 'undefined' ? performance.now() / 1000 : 0;
+  const [bikeAnim, setBikeAnim] = useState<AnimTrack<VehicleAnimMode>>({
+    mode: 'arrive',
+    runId: 1,
+    startedAt: initNow + 0.4,
+  });
+  const [scooterAnim, setScooterAnim] = useState<AnimTrack<VehicleAnimMode>>({
+    mode: 'arrive',
+    runId: 1,
+    startedAt: initNow + 1.0,
+  });
+  const [laptopAnim, setLaptopAnim] = useState<AnimTrack<VehicleAnimMode>>({
+    mode: 'arrive',
+    runId: 1,
+    startedAt: initNow + 2.2,
+  });
+  const [phoneAnim, setPhoneAnim] = useState<AnimTrack<PhoneAnimMode>>({
+    mode: 'outlet',
+    runId: 1,
+    startedAt: initNow + 1.4,
+  });
+
+  const triggerBikeAnim = useCallback((mode: VehicleAnimMode) => {
+    const now = performance.now() / 1000;
+    setActiveScenarioState((prev) => (prev === 'none' || prev === 'scooter' || prev === 'phone' || prev === 'laptop' ? 'all' : prev));
+    setBike((prev) => ({
+      ...prev,
+      isParked: true,
+      clampClosed: mode === 'arrive',
+      stage: mode === 'arrive' ? 'charging' : 'authorized',
+    }));
+    setBikeAnim((prev) => ({ mode, runId: prev.runId + 1, startedAt: now }));
+  }, []);
+
+  const triggerScooterAnim = useCallback((mode: VehicleAnimMode) => {
+    const now = performance.now() / 1000;
+    setActiveScenarioState((prev) => (prev === 'none' || prev === 'bike' || prev === 'phone' || prev === 'laptop' ? 'all' : prev));
+    setScooter((prev) => ({
+      ...prev,
+      isParked: true,
+      clampClosed: mode === 'arrive',
+      stage: mode === 'arrive' ? 'charging' : 'authorized',
+    }));
+    setScooterAnim((prev) => ({ mode, runId: prev.runId + 1, startedAt: now }));
+  }, []);
+
+  const triggerLaptopAnim = useCallback((mode: VehicleAnimMode) => {
+    const now = performance.now() / 1000;
+    setActiveScenarioState((prev) => (prev === 'none' || prev === 'bike' || prev === 'scooter' || prev === 'phone' ? 'all' : prev));
+    setLaptopAnim((prev) => ({ mode, runId: prev.runId + 1, startedAt: now }));
+  }, []);
+
+  const triggerPhoneAnim = useCallback((mode: PhoneAnimMode) => {
+    const now = performance.now() / 1000;
+    setActiveScenarioState((prev) => (prev === 'none' || prev === 'bike' || prev === 'scooter' || prev === 'laptop' ? 'all' : prev));
+    setPhoneAnim((prev) => ({ mode, runId: prev.runId + 1, startedAt: now }));
+  }, []);
+
+  const replayAllArrivals = useCallback(() => {
+    const now = performance.now() / 1000;
+    setActiveScenarioState('all');
+    setBike((prev) => ({ ...prev, isParked: true, clampClosed: true, stage: 'charging' }));
+    setScooter((prev) => ({ ...prev, isParked: true, clampClosed: true, stage: 'charging' }));
+    setBikeAnim((prev) => ({ mode: 'arrive', runId: prev.runId + 1, startedAt: now }));
+    setScooterAnim((prev) => ({ mode: 'arrive', runId: prev.runId + 1, startedAt: now + 0.8 }));
+    setLaptopAnim((prev) => ({ mode: 'arrive', runId: prev.runId + 1, startedAt: now + 2.0 }));
+    setPhoneAnim((prev) => ({ mode: 'outlet', runId: prev.runId + 1, startedAt: now + 1.2 }));
+  }, []);
 
   const [bike, setBike] = useState<VehicleState>({
     stage: 'charging',
@@ -752,6 +837,15 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     powerSource,
     qualityMode,
     setQualityMode,
+    bikeAnim,
+    scooterAnim,
+    laptopAnim,
+    phoneAnim,
+    triggerBikeAnim,
+    triggerScooterAnim,
+    triggerLaptopAnim,
+    triggerPhoneAnim,
+    replayAllArrivals,
   };
 
   return <StationContext.Provider value={value}>{children}</StationContext.Provider>;

@@ -4,6 +4,7 @@ import { Html, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import gsap from 'gsap';
 import { useStationStore } from '../../store/useStationStore';
+import { samplePhoneSequence } from '../../utils/stationChoreographies';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createPowerBankHeaderTexture, createPcbTexture } from '../../utils/textures';
 import { BlenderModel } from './BlenderModel';
@@ -222,6 +223,8 @@ export const PowerBankLocker: React.FC = () => {
     toggleLockerDoor,
     inspectingPowerBank,
     powerBankExploded,
+    phoneAnim,
+    activeScenario,
   } = useStationStore();
 
   const headerTex = useMemo(() => createPowerBankHeaderTexture(lang), [lang]);
@@ -229,6 +232,7 @@ export const PowerBankLocker: React.FC = () => {
   const isXray = viewMode === 'xray';
 
   const doorPivotRef = useRef<THREE.Group>(null);
+  const slot0WrapRef = useRef<THREE.Group>(null);
   const [pulseOpen, setPulseOpen] = useState(false);
   const rentedSignature = powerBanks.map((p) => (p.status === 'rented' ? '1' : '0')).join('');
   const prevSigRef = useRef(rentedSignature);
@@ -245,14 +249,28 @@ export const PowerBankLocker: React.FC = () => {
 
   const shouldDoorBeOpen = lockerDoorOpen || inspectingPowerBank || pulseOpen;
 
-  useEffect(() => {
-    if (!doorPivotRef.current) return;
-    gsap.to(doorPivotRef.current.rotation, {
-      y: shouldDoorBeOpen ? -Math.PI * 0.62 : 0,
-      duration: 0.55,
-      ease: shouldDoorBeOpen ? 'power3.out' : 'power2.inOut',
-    });
-  }, [shouldDoorBeOpen]);
+  // Synchronize hinged glass locker door & Slot #1 visibility smoothly at 60fps with Phone User Power Bank choreography!
+  useFrame((_, delta) => {
+    const dt = Math.min(delta, 0.05);
+    const showPhone = activeScenario === 'all' || activeScenario === 'phone';
+    const isPbChoreo = showPhone && phoneAnim.mode === 'powerbank';
+    let choreoDoor = false;
+    let slot0Borrowed = false;
+    if (isPbChoreo) {
+      const elapsed = Math.max(0, performance.now() / 1000 - phoneAnim.startedAt);
+      const pFrame = samplePhoneSequence(elapsed, 'powerbank', powerOutage);
+      choreoDoor = pFrame.lockerDoorOpen;
+      slot0Borrowed = pFrame.slot0Borrowed;
+    }
+
+    if (doorPivotRef.current) {
+      const targetRot = shouldDoorBeOpen || choreoDoor ? -Math.PI * 0.62 : 0;
+      doorPivotRef.current.rotation.y = THREE.MathUtils.damp(doorPivotRef.current.rotation.y, targetRot, 7.5, dt);
+    }
+    if (slot0WrapRef.current) {
+      slot0WrapRef.current.visible = !slot0Borrowed;
+    }
+  });
 
   const slotPositions: Array<[number, number, number]> = [
     [-0.24, 1.07, 0.03],
@@ -290,14 +308,15 @@ export const PowerBankLocker: React.FC = () => {
 
       {/* 6 Modular Portable Power Banks */}
       {powerBanks.map((pb, idx) => (
-        <PowerBankModule
-          key={pb.id}
-          position={slotPositions[idx]}
-          status={pb.status}
-          soc={pb.soc}
-          powerOutage={powerOutage}
-          hiddenForInspect={inspectingPowerBank && idx === 0}
-        />
+        <group key={pb.id} ref={idx === 0 ? slot0WrapRef : undefined}>
+          <PowerBankModule
+            position={slotPositions[idx]}
+            status={pb.status}
+            soc={pb.soc}
+            powerOutage={powerOutage}
+            hiddenForInspect={inspectingPowerBank && idx === 0}
+          />
+        </group>
       ))}
 
       {/* Hero Close-Up Openable Power Bank Inspector */}

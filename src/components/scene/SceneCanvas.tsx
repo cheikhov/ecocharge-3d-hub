@@ -1,7 +1,7 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
-import { ContactShadows, Environment, Lightformer, OrbitControls, PerformanceMonitor } from '@react-three/drei';
+import { ContactShadows, Environment, Lightformer, OrbitControls, PerformanceMonitor, useProgress } from '@react-three/drei';
 import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib';
 import gsap from 'gsap';
@@ -9,6 +9,7 @@ import { CameraPresetId } from '../../i18n/translations';
 import { useStationStore } from '../../store/useStationStore';
 import { createOvercastUrbanHdriTexture } from '../../utils/textures';
 import { EcoChargeStation } from './EcoChargeStation';
+import { preloadAllRocketboxAvatars } from './RocketboxCommuter';
 import { computeSkyPalette, UrbanEnvironment } from './UrbanEnvironment';
 
 const CAMERA_PRESETS: Record<
@@ -20,8 +21,8 @@ const CAMERA_PRESETS: Record<
   solar: { pos: [2.2, 3.6, 5.1], target: [0, 2.35, -0.05] },
   kiosk: { pos: [0.05, 0.95, 3.25], target: [0, 0.72, 0.2] },
   kioskClose: { pos: [0.22, 1.4, 7.65], target: [0.18, 0.62, 0.1] },
-  bike: { pos: [-1.75, 1.12, 4.15], target: [-1.62, 0.15, 0.25] },
-  bikeClose: { pos: [-1.52, 0.55, 2.78], target: [-1.46, -0.18, 0.16] },
+  bike: { pos: [-0.25, 1.22, 4.05], target: [-1.46, 0.06, 0.28] },
+  bikeClose: { pos: [-0.42, 0.62, 2.48], target: [-1.42, -0.14, 0.08] },
   scooter: { pos: [1.7, 1.12, 4.15], target: [1.55, 0.15, 0.25] },
   scooterClose: { pos: [1.48, 0.52, 2.75], target: [1.4, -0.16, 0.18] },
   phone: { pos: [0.85, 0.75, 3.05], target: [0.36, 0.35, 0.62] },
@@ -73,7 +74,7 @@ const CameraRig: React.FC = () => {
       enableDamping
       dampingFactor={0.08}
       minDistance={1.5}
-      maxDistance={15.2}
+      maxDistance={12.4}
       maxPolarAngle={Math.PI / 2 - 0.03}
       target={[0.22, 1.02, -0.35]}
       onStart={() => {
@@ -85,9 +86,42 @@ const CameraRig: React.FC = () => {
 };
 
 export const SceneCanvas: React.FC = () => {
-  const { sunIntensity, powerOutage, setSelectedHotspot, qualityMode, setQualityMode } = useStationStore();
+  const { sunIntensity, powerOutage, setSelectedHotspot, qualityMode, setQualityMode, replayAllArrivals, lang } =
+    useStationStore();
   const sunRatio = sunIntensity / 100;
   const isEco = qualityMode === 'eco';
+
+  // Wait for ALL real GLB models + all 4 Rocketbox avatars before lifting the loading curtain (zero old-model flashes!)
+  const { active: gltfActive, progress: gltfProgress } = useProgress();
+  const [avatarsReady, setAvatarsReady] = useState(false);
+  const [curtainDismissed, setCurtainDismissed] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    preloadAllRocketboxAvatars().then(() => {
+      if (alive) setAvatarsReady(true);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (curtainDismissed) return;
+    if (avatarsReady && !gltfActive && gltfProgress >= 100) {
+      const id = window.setTimeout(() => {
+        setCurtainDismissed(true);
+        replayAllArrivals();
+      }, 180);
+      return () => window.clearTimeout(id);
+    }
+    // Safety fallback so curtain never sticks on slow/offline assets
+    const safety = window.setTimeout(() => {
+      setCurtainDismissed(true);
+      replayAllArrivals();
+    }, 5500);
+    return () => window.clearTimeout(safety);
+  }, [avatarsReady, gltfActive, gltfProgress, curtainDismissed, replayAllArrivals]);
 
   const overcastEnvTex = useMemo(() => createOvercastUrbanHdriTexture(), []);
   const skyPalette = useMemo(
@@ -223,6 +257,25 @@ export const SceneCanvas: React.FC = () => {
           </EffectComposer>
         )}
       </Canvas>
+
+      {/* Clean Initial GLB Preload Curtain — guarantees ONLY final high-detail GLB models & avatars appear */}
+      {!curtainDismissed && (
+        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#091118]/92 backdrop-blur-md transition-opacity duration-500">
+          <div className="flex items-center gap-2.5 px-5 py-2.5 rounded-full bg-white/5 border border-emerald-400/25 shadow-2xl">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+            <span className="text-sm font-semibold tracking-wide text-white">ECOCHARGE 3D</span>
+          </div>
+          <p className="mt-3 text-xs text-slate-300">
+            {lang === 'fr' ? 'Chargement des modèles 3D haute précision…' : 'Loading high-detail 3D models…'}
+          </p>
+          <div className="mt-3 w-48 h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div
+              className="h-full bg-emerald-400 transition-all duration-200"
+              style={{ width: `${Math.max(18, Math.min(100, Math.round(gltfProgress)))}%` }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 };
