@@ -6,8 +6,10 @@ import {
   Leaf,
   MapPin,
   Play,
+  Ruler,
   Square,
   TrendingUp,
+  Video,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -22,6 +24,10 @@ export const TopBar: React.FC = () => {
     setViewMode,
     showHotspots,
     setShowHotspots,
+    showDimensions,
+    setShowDimensions,
+    pitchMode,
+    setPitchMode,
     soundEnabled,
     setSoundEnabled,
     tourActive,
@@ -109,6 +115,34 @@ export const TopBar: React.FC = () => {
           >
             <MapPin className="w-3.5 h-3.5" />
             <span className="hidden lg:inline">{t.hotspotsOn}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !showDimensions;
+              setShowDimensions(next);
+              if (next) setActivePreset('dimensions');
+            }}
+            className={`px-3 py-1.5 rounded-full text-xs font-medium flex items-center gap-1.5 transition-all ${
+              showDimensions ? 'bg-emerald-500/25 text-emerald-200' : 'text-white/70 hover:text-white hover:bg-white/10'
+            }`}
+          >
+            <Ruler className="w-3.5 h-3.5" />
+            <span className="hidden lg:inline">{lang === 'fr' ? 'Cotes' : 'Dims'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setPitchMode(!pitchMode)}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1.5 transition-all ${
+              pitchMode
+                ? 'bg-emerald-400 text-slate-950'
+                : 'bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 border border-emerald-400/35'
+            }`}
+          >
+            <Video className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">{lang === 'fr' ? 'Mode Pitch' : 'Pitch Mode'}</span>
           </button>
 
           <button

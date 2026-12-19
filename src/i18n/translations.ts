@@ -2,15 +2,20 @@ export type Lang = 'fr' | 'en';
 
 export type CameraPresetId =
   | 'overview'
+  | 'dimensions'
   | 'solar'
   | 'kiosk'
+  | 'kioskClose'
   | 'bike'
+  | 'bikeClose'
   | 'scooter'
+  | 'scooterClose'
   | 'powerbank'
   | 'powerbankInspect'
   | 'phone'
   | 'laptop'
-  | 'electronics';
+  | 'electronics'
+  | 'circuitClose';
 
 export type HotspotId =
   | 'solar'
@@ -195,6 +200,11 @@ export const TEXT = {
       phone: 'Usage Téléphone',
       laptop: 'Usage Ordinateur',
       electronics: 'Interne',
+      dimensions: 'Dimensions',
+      scooterClose: 'Zoom Trottinette',
+      bikeClose: 'Zoom Vélo',
+      circuitClose: 'Zoom Circuit',
+      kioskClose: 'Zoom Borne',
     },
     tabs: {
       scenarios: 'Usages',
@@ -348,6 +358,11 @@ export const TEXT = {
       phone: 'Phone Use',
       laptop: 'Laptop Use',
       electronics: 'Internals',
+      dimensions: 'Dimensions',
+      scooterClose: 'Scooter Zoom',
+      bikeClose: 'Bike Zoom',
+      circuitClose: 'Circuit Zoom',
+      kioskClose: 'Kiosk Zoom',
     },
     tabs: {
       scenarios: 'Usage',

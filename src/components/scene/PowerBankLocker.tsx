@@ -6,6 +6,7 @@ import gsap from 'gsap';
 import { useStationStore } from '../../store/useStationStore';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createPowerBankHeaderTexture, createPcbTexture } from '../../utils/textures';
+import { BlenderModel } from './BlenderModel';
 
 const PowerBankModule: React.FC<{
   position: [number, number, number];
@@ -266,83 +267,16 @@ export const PowerBankLocker: React.FC = () => {
 
   return (
     <group position={[2.68, 0.31, -0.05]}>
-      {/* Main Beveled Black Anodized Brushed Metal Locker Housing */}
-      <RoundedBox
-        args={[0.96, 1.76, 0.34]}
-        radius={0.034}
-        smoothness={3}
-        position={[0, 0.88, -0.1]}
-        castShadow
-        receiveShadow
-      >
-        <meshStandardMaterial
-          color="#1e242d"
-          map={anodizedPbr.map}
-          normalMap={anodizedPbr.normalMap}
-          normalScale={NORMAL_SUBTLE}
-          roughnessMap={anodizedPbr.roughnessMap}
-          metalness={0.85}
-          roughness={0.28}
-          envMapIntensity={1.25}
-          transparent={isXray}
-          opacity={isXray ? 0.22 : 1}
-        />
-      </RoundedBox>
+      {/* Blender-modeled Beveled Power Bank Locker Housing, Interior, Shelf, Header & Hinges */}
+      <BlenderModel
+        url="/models/ecocharge_locker.glb"
+        position={[-2.68, -0.31, 0.05]}
+        includePrefixes={['Locker_Housing', 'Locker_LED_', 'Locker_Interior', 'Locker_Shelf', 'Locker_Header', 'Locker_Hinge_']}
+        isXray={isXray}
+        xrayOpacity={0.22}
+        powerOutage={powerOutage}
+      />
 
-      {/* Subtle Emerald Anodized Edge Accent LED Strips */}
-      <mesh position={[-0.465, 0.88, 0.072]}>
-        <boxGeometry args={[0.014, 1.66, 0.016]} />
-        <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={ledGlow} toneMapped={false} />
-      </mesh>
-      <mesh position={[0.465, 0.88, 0.072]}>
-        <boxGeometry args={[0.014, 1.66, 0.016]} />
-        <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={ledGlow} toneMapped={false} />
-      </mesh>
-
-      {/* Dark recessed illuminated interior */}
-      <mesh position={[0, 0.84, 0.01]}>
-        <boxGeometry args={[0.8, 1.08, 0.16]} />
-        <meshStandardMaterial color="#0d131c" roughness={0.55} metalness={0.35} />
-      </mesh>
-
-      {/* Interior LED Light Strip */}
-      {!powerOutage && (
-        <mesh position={[0, 1.35, 0.05]}>
-          <boxGeometry args={[0.72, 0.018, 0.025]} />
-          <meshStandardMaterial
-            color="#e0f2fe"
-            emissive="#bae6fd"
-            emissiveIntensity={shouldDoorBeOpen ? 2.1 : 1.25}
-            toneMapped={false}
-          />
-        </mesh>
-      )}
-
-      {/* Center Brushed Anodized Shelf Divider */}
-      <RoundedBox args={[0.8, 0.032, 0.2]} radius={0.008} smoothness={2} position={[0, 0.84, 0.04]}>
-        <meshStandardMaterial
-          color="#2c3543"
-          map={anodizedPbr.map}
-          normalMap={anodizedPbr.normalMap}
-          normalScale={NORMAL_SUBTLE}
-          roughnessMap={anodizedPbr.roughnessMap}
-          metalness={0.85}
-          roughness={0.28}
-        />
-      </RoundedBox>
-
-      {/* Top Dark Anodized Header Sign */}
-      <RoundedBox args={[0.84, 0.3, 0.04]} radius={0.016} smoothness={3} position={[0, 1.56, 0.08]}>
-        <meshStandardMaterial
-          color="#181d25"
-          map={anodizedPbr.map}
-          normalMap={anodizedPbr.normalMap}
-          normalScale={NORMAL_SUBTLE}
-          roughnessMap={anodizedPbr.roughnessMap}
-          metalness={0.85}
-          roughness={0.28}
-        />
-      </RoundedBox>
       <mesh position={[0, 1.56, 0.102]}>
         <planeGeometry args={[0.8, 0.27]} />
         <meshStandardMaterial

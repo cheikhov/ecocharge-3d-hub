@@ -16,15 +16,20 @@ const CAMERA_PRESETS: Record<
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
   overview: { pos: [0.55, 1.55, 8.65], target: [0.45, 0.65, 0] },
+  dimensions: { pos: [0.05, 2.05, 11.4], target: [0.05, 0.72, 0] },
   solar: { pos: [2.2, 3.6, 5.1], target: [0, 2.35, -0.05] },
   kiosk: { pos: [0.05, 0.95, 3.25], target: [0, 0.72, 0.2] },
+  kioskClose: { pos: [0.22, 1.4, 7.65], target: [0.18, 0.62, 0.1] },
   bike: { pos: [-1.75, 1.12, 4.15], target: [-1.62, 0.15, 0.25] },
+  bikeClose: { pos: [-1.52, 0.55, 2.78], target: [-1.46, -0.18, 0.16] },
   scooter: { pos: [1.7, 1.12, 4.15], target: [1.55, 0.15, 0.25] },
+  scooterClose: { pos: [1.48, 0.52, 2.75], target: [1.4, -0.16, 0.18] },
   phone: { pos: [0.85, 0.75, 3.05], target: [0.36, 0.35, 0.62] },
   laptop: { pos: [-1.15, 0.85, 3.2], target: [-0.46, 0.25, 0.68] },
   powerbank: { pos: [3.0, 0.95, 3.4], target: [2.68, 0.25, 0.0] },
   powerbankInspect: { pos: [2.88, 0.22, 2.58], target: [2.68, -0.1, 0.64] },
   electronics: { pos: [1.35, 0.95, 3.1], target: [0, 0.48, -0.05] },
+  circuitClose: { pos: [0.48, 0.95, 4.55], target: [0.0, 0.52, -0.05] },
 };
 
 const CameraRig: React.FC = () => {
@@ -45,13 +50,13 @@ const CameraRig: React.FC = () => {
     const startTarget = controls.target.clone();
     const endTarget = new THREE.Vector3(...preset.target);
     const dist = startPos.distanceTo(endPos);
-    const arcLift = Math.min(0.6, dist * 0.085);
+    const arcLift = Math.min(0.18, dist * 0.03);
     const proxy = { t: 0 };
 
     tweenRef.current = gsap.to(proxy, {
       t: 1,
-      duration: 1.05,
-      ease: 'power3.inOut',
+      duration: 1.25,
+      ease: 'power2.inOut',
       onUpdate: () => {
         cam.position.lerpVectors(startPos, endPos, proxy.t);
         cam.position.y += Math.sin(proxy.t * Math.PI) * arcLift;

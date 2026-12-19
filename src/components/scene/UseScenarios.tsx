@@ -5,6 +5,7 @@ import { useStationStore } from '../../store/useStationStore';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { EnergyConduitTube } from './CustomShaders';
 import { HumanCharacter } from './HumanCharacter';
+import { RocketboxCommuter } from './RocketboxCommuter';
 
 const OakChargingStool: React.FC<{ position: [number, number, number]; rotationY?: number }> = ({
   position,
@@ -80,57 +81,90 @@ export const UseScenarios: React.FC = () => {
 
   return (
     <group>
-      {/* 1. E-Bike Rider wearing matte cycling helmet tapping NFC beside Left Bay */}
+      {/* 1. E-Bike Rider (Rocketbox GLB) beside Left Bay */}
       {showBikeUser && (
-        <HumanCharacter
-          pose="bike-user"
-          position={[-2.08, 0.31, 0.62]}
-          rotationY={0.62}
-          jacketColor="#2f7059"
-          shirtColor="#f1f5f9"
-          pantsColor="#7f8fa2"
-          skinColor="#f8e0d1"
-          hairColor="#2b1e16"
-          hairStyle="helmet"
-          sneakerColor="#1e293b"
-          hasBackpack
+        <RocketboxCommuter
+          avatarId="Male_Adult_04"
+          clipName="idle_look_around"
+          position={[-2.14, 0.31, 0.56]}
+          rotationY={0.78}
+          timeOffset={0.4}
+          prop="none"
           chargingActive={bike.stage === 'charging' && !powerOutage}
+          fallback={
+            <HumanCharacter
+              pose="bike-user"
+              position={[-2.08, 0.31, 0.62]}
+              rotationY={0.62}
+              jacketColor="#2f7059"
+              shirtColor="#f1f5f9"
+              pantsColor="#7f8fa2"
+              skinColor="#f8e0d1"
+              hairColor="#2b1e16"
+              hairStyle="helmet"
+              sneakerColor="#1e293b"
+              hasBackpack
+              chargingActive={bike.stage === 'charging' && !powerOutage}
+            />
+          }
         />
       )}
 
-      {/* 2. E-Scooter Rider scanning QR Code beside Right Bay */}
+      {/* 2. E-Scooter Rider (Rocketbox GLB) beside Right Bay */}
       {showScooterUser && (
-        <HumanCharacter
-          pose="scooter-user"
-          position={[1.95, 0.31, 0.64]}
-          rotationY={-0.68}
-          jacketColor="#b85b30"
-          shirtColor="#f8fafc"
-          pantsColor="#8ca0b8"
-          skinColor="#dfa684"
-          hairColor="#191412"
-          hairStyle="short-parted"
-          sneakerColor="#475569"
-          hasBackpack
+        <RocketboxCommuter
+          avatarId="Female_Adult_14"
+          clipName="idle_breathe"
+          position={[2.02, 0.31, 0.62]}
+          rotationY={-0.78}
+          timeOffset={1.7}
+          prop="none"
           chargingActive={scooter.stage === 'charging' && !powerOutage}
+          fallback={
+            <HumanCharacter
+              pose="scooter-user"
+              position={[1.95, 0.31, 0.64]}
+              rotationY={-0.68}
+              jacketColor="#b85b30"
+              shirtColor="#f8fafc"
+              pantsColor="#8ca0b8"
+              skinColor="#dfa684"
+              hairColor="#191412"
+              hairStyle="short-parted"
+              sneakerColor="#475569"
+              hasBackpack
+              chargingActive={scooter.stage === 'charging' && !powerOutage}
+            />
+          }
         />
       )}
 
-      {/* 3. Smartphone User charging via USB-C PD from Central Kiosk */}
+      {/* 3. Smartphone User (Rocketbox GLB) charging via USB-C PD from Central Kiosk */}
       {showPhoneUser && (
         <group>
-          <HumanCharacter
-            pose="phone-user"
-            position={[0.56, 0.31, 0.96]}
-            rotationY={-2.42}
-            jacketColor="#354f6c"
-            shirtColor="#e2e8f0"
-            pantsColor="#9ba8b8"
-            skinColor="#a67255"
-            hairColor="#141110"
-            hairStyle="bob"
-            sneakerColor="#0f766e"
+          <RocketboxCommuter
+            avatarId="Female_Adult_06"
+            clipName="listen"
+            position={[0.56, 0.31, 0.94]}
+            rotationY={-2.55}
+            timeOffset={2.6}
+            prop="none"
             chargingActive={!powerOutage}
+            fallback={
+              <HumanCharacter
+                pose="phone-user"
+                position={[0.56, 0.31, 0.96]}
+                rotationY={-2.42}
+                jacketColor="#354f6c"
+                shirtColor="#e2e8f0"
+                pantsColor="#9ba8b8"
+                skinColor="#a67255"
+                hairColor="#141110"
+                hairStyle="bob"
+                sneakerColor="#0f766e"
+                chargingActive={!powerOutage}
+              />
+            }
           />
           <EnergyConduitTube
             geometry={usbCableGeo}
@@ -141,22 +175,33 @@ export const UseScenarios: React.FC = () => {
         </group>
       )}
 
-      {/* 4. Laptop User seated on Oak Charging Stool plugged into 220V AC Inverter */}
+      {/* 4. Laptop User (Rocketbox GLB) seated on Oak Charging Stool plugged into 220V AC Inverter */}
       {showLaptopUser && (
         <group>
           <OakChargingStool position={[-0.6, 0.31, 1.12]} rotationY={2.58} />
-          <HumanCharacter
-            pose="laptop-user"
+          <RocketboxCommuter
+            avatarId="Male_Adult_08"
+            clipName="sit_chair_idle"
             position={[-0.6, 0.31, 1.12]}
             rotationY={2.58}
-            jacketColor="#7b838e"
-            shirtColor="#ffffff"
-            pantsColor="#738091"
-            skinColor="#fae4d6"
-            hairColor="#3c281c"
-            hairStyle="tapered-waves"
-            sneakerColor="#334155"
+            timeOffset={1.1}
+            prop="laptop"
             chargingActive={!powerOutage}
+            fallback={
+              <HumanCharacter
+                pose="laptop-user"
+                position={[-0.6, 0.31, 1.12]}
+                rotationY={2.58}
+                jacketColor="#7b838e"
+                shirtColor="#ffffff"
+                pantsColor="#738091"
+                skinColor="#fae4d6"
+                hairColor="#3c281c"
+                hairStyle="tapered-waves"
+                sneakerColor="#334155"
+                chargingActive={!powerOutage}
+              />
+            }
           />
           <EnergyConduitTube
             geometry={acCableGeo}

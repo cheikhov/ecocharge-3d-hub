@@ -1,5 +1,5 @@
 import React from 'react';
-import { CameraPresetId, TEXT } from '../../i18n/translations';
+import { CameraPresetId, HotspotId, TEXT } from '../../i18n/translations';
 import { useStationStore } from '../../store/useStationStore';
 
 const PRESET_ORDER: CameraPresetId[] = [
@@ -36,10 +36,16 @@ export const CameraPresetBar: React.FC = () => {
                 if (preset === 'electronics') {
                   setViewMode('xray');
                   setSelectedHotspot('electronics');
-                } else if (preset === 'overview' || preset === 'phone' || preset === 'laptop') {
+                } else if (
+                  preset === 'solar' ||
+                  preset === 'kiosk' ||
+                  preset === 'bike' ||
+                  preset === 'scooter' ||
+                  preset === 'powerbank'
+                ) {
+                  setSelectedHotspot(preset as HotspotId);
+                } else {
                   setSelectedHotspot(null);
-                } else if (preset !== 'powerbankInspect') {
-                  setSelectedHotspot(preset);
                 }
               }}
               className={`px-3.5 py-1.5 rounded-full text-xs font-medium whitespace-nowrap transition-all duration-200 ${

@@ -8,6 +8,131 @@ export type VehicleStage = 'empty' | 'detected' | 'locked' | 'charging' | 'autho
 export type ScenarioId = 'none' | 'all' | 'bike' | 'scooter' | 'phone' | 'laptop';
 export type QualityMode = 'eco' | 'balanced' | 'high';
 
+export interface PitchStepSpec {
+  id: string;
+  preset: CameraPresetId;
+  viewMode: ViewMode;
+  showDimensions: boolean;
+  showEnergyFlow: boolean;
+  scenario: ScenarioId;
+  title: { fr: string; en: string };
+  badge: { fr: string; en: string };
+  bullets: { fr: string[]; en: string[] };
+}
+
+export const PITCH_STEPS: PitchStepSpec[] = [
+  {
+    id: 'dimensions',
+    preset: 'dimensions',
+    viewMode: 'normal',
+    showDimensions: true,
+    showEnergyFlow: true,
+    scenario: 'none',
+    title: { fr: 'Architecture & Dimensions', en: 'Architecture & Dimensions' },
+    badge: { fr: 'Étape 1 · Gabarit', en: 'Step 1 · Footprint' },
+    bullets: {
+      fr: [
+        'Emprise au sol compacte : 7,00 m × 2,80 m, hauteur totale 3,55 m (2,85 m sous toiture).',
+        'Toiture photovoltaïque de 6,40 m × 2,15 m intégrant 4 panneaux monocristallins (1,6 kWc).',
+        'Structure acier galvanisé anodisé noir, installation rapide sans génie civil lourd.',
+      ],
+      en: [
+        'Compact footprint: 7.00 m × 2.80 m, total height 3.55 m (2.85 m clear headroom).',
+        'Photovoltaic canopy 6.40 m × 2.15 m housing 4 monocrystalline panels (1.6 kWp).',
+        'Black anodized steel frame with modular plinth for rapid urban deployment.',
+      ],
+    },
+  },
+  {
+    id: 'scooter',
+    preset: 'scooterClose',
+    viewMode: 'normal',
+    showDimensions: false,
+    showEnergyFlow: true,
+    scenario: 'none',
+    title: { fr: 'Recharge & Verrouillage Trottinette', en: 'E-Scooter Docking & Charging' },
+    badge: { fr: 'Étape 2 · Trottinette', en: 'Step 2 · E-Scooter' },
+    bullets: {
+      fr: [
+        'Rail de guidage LED (1,56 m) avec capteur automatique de présence.',
+        'Mâchoires électromécaniques sur la potence à verrouillage Fail-Secure (reste bloqué si coupure).',
+        'Authentification NFC / QR Code et démarrage automatique de la recharge rapide DC.',
+      ],
+      en: [
+        'LED-guided 1.56 m docking channel with automatic wheel presence detection.',
+        'Motorized Fail-Secure stem clamping jaws that remain locked during any power loss.',
+        'Instant NFC / QR Code authentication triggering regulated DC fast charging.',
+      ],
+    },
+  },
+  {
+    id: 'bike',
+    preset: 'bikeClose',
+    viewMode: 'normal',
+    showDimensions: false,
+    showEnergyFlow: true,
+    scenario: 'none',
+    title: { fr: 'Baie Vélo Électrique Sécurisée', en: 'Secured E-Bike Bay' },
+    badge: { fr: 'Étape 3 · Vélo Électrique', en: 'Step 3 · E-Bike' },
+    bullets: {
+      fr: [
+        'Maintien sécurisé de la roue avant par mâchoires acier et alarme anti-arrachement.',
+        'Alimentation dédiée 36V/48V jusqu’à 250 W directement depuis le bus batterie interne.',
+        'Déverrouillage sécurisé uniquement par le badge NFC ou le QR Code du propriétaire.',
+      ],
+      en: [
+        'Steel front-wheel clamping jaws with vibration & anti-tamper alarm protection.',
+        'Dedicated 36V/48V charging line up to 250 W fed directly from the internal DC bus.',
+        'Secure release exclusively via the owner’s paired NFC badge or QR Code.',
+      ],
+    },
+  },
+  {
+    id: 'circuit',
+    preset: 'circuitClose',
+    viewMode: 'xray',
+    showDimensions: false,
+    showEnergyFlow: true,
+    scenario: 'none',
+    title: { fr: 'Toiture Solaire → Circuit Électrique', en: 'Solar Roof → Electrical Circuit' },
+    badge: { fr: 'Étape 4 · Architecture Énergie', en: 'Step 4 · Power Circuit' },
+    bullets: {
+      fr: [
+        '1. Les 4 panneaux supérieurs (1,6 kWc) alimentent le régulateur MPPT 48V/40A en tête de colonne.',
+        '2. L’énergie est stockée dans le pack LiFePO4 48V 100Ah (4,8 kWh) pour une autonomie 24h/24.',
+        '3. L’automate PLC + relais Fail-Secure pilotent l’onduleur 220V Pur Sinus et les convertisseurs DC-DC.',
+      ],
+      en: [
+        '1. Top 4 solar panels (1.6 kWp) feed the 48V/40A MPPT charge controller at the top of the column.',
+        '2. Energy is buffered in the 48V 100Ah LiFePO4 battery bank (4.8 kWh) for 24/7 autonomy.',
+        '3. PLC logic & Fail-Secure relays drive the 220V Pure Sine inverter and DC-DC bay outputs.',
+      ],
+    },
+  },
+  {
+    id: 'kiosk',
+    preset: 'kioskClose',
+    viewMode: 'normal',
+    showDimensions: false,
+    showEnergyFlow: true,
+    scenario: 'all',
+    title: { fr: 'Borne Tactile, Power Banks & Usages', en: 'Interactive Kiosk, Power Banks & Users' },
+    badge: { fr: 'Étape 5 · Expérience Usager', en: 'Step 5 · User Experience' },
+    bullets: {
+      fr: [
+        'Borne tactile centrale : prises USB-C PD, prise 220 V pour ordinateurs et lecture NFC/QR.',
+        'Casier intégré de 6 Power Banks nomades rechargées à l’énergie solaire.',
+        'Conçue pour les campus universitaires, gares et espaces publics durables.',
+      ],
+      en: [
+        'Central touchscreen kiosk: USB-C PD fast ports, 220V laptop outlet, and NFC/QR reader.',
+        'Integrated 6-slot portable solar Power Bank locker for on-the-go commuters.',
+        'Purpose-built for university campuses, transit hubs, and sustainable smart cities.',
+      ],
+    },
+  },
+];
+
 function detectDefaultQuality(): QualityMode {
   if (typeof window === 'undefined') return 'balanced';
   const cores = typeof navigator !== 'undefined' && navigator.hardwareConcurrency ? navigator.hardwareConcurrency : 8;
@@ -45,6 +170,14 @@ interface StationContextValue {
   setShowEnergyFlow: (val: boolean) => void;
   showHotspots: boolean;
   setShowHotspots: (val: boolean) => void;
+  showDimensions: boolean;
+  setShowDimensions: (val: boolean) => void;
+  pitchMode: boolean;
+  setPitchMode: (val: boolean) => void;
+  pitchStep: number;
+  setPitchStep: (step: number) => void;
+  nextPitchStep: () => void;
+  prevPitchStep: () => void;
   activePreset: CameraPresetId;
   setActivePreset: (preset: CameraPresetId) => void;
   selectedHotspot: HotspotId | null;
@@ -104,6 +237,9 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [sunIntensity, setSunIntensity] = useState<number>(82);
   const [showEnergyFlow, setShowEnergyFlow] = useState<boolean>(true);
   const [showHotspots, setShowHotspots] = useState<boolean>(false);
+  const [showDimensions, setShowDimensions] = useState<boolean>(false);
+  const [pitchMode, setPitchModeState] = useState<boolean>(false);
+  const [pitchStep, setPitchStepState] = useState<number>(0);
   const [activePreset, setActivePreset] = useState<CameraPresetId>('overview');
   const [selectedHotspot, setSelectedHotspot] = useState<HotspotId | null>(null);
   const [showBusinessModal, setShowBusinessModal] = useState<boolean>(false);
@@ -469,16 +605,15 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     [setVehicleStage, soundEnabled]
   );
 
-  // Guided Tour automatic choreography cycling through presets & hotspots
+  // Guided Tour calm choreography cycling through presets & hotspots
   useEffect(() => {
     if (!tourActive) return;
     const sequence: Array<{ preset: CameraPresetId; hotspot: HotspotId | null; mode: ViewMode }> = [
-      { preset: 'solar', hotspot: 'solar', mode: 'normal' },
-      { preset: 'kiosk', hotspot: 'kiosk', mode: 'normal' },
-      { preset: 'bike', hotspot: 'bike', mode: 'normal' },
-      { preset: 'scooter', hotspot: 'scooter', mode: 'normal' },
-      { preset: 'powerbank', hotspot: 'powerbank', mode: 'normal' },
-      { preset: 'electronics', hotspot: 'electronics', mode: 'exploded' },
+      { preset: 'dimensions', hotspot: null, mode: 'normal' },
+      { preset: 'scooterClose', hotspot: 'scooter', mode: 'normal' },
+      { preset: 'bikeClose', hotspot: 'bike', mode: 'normal' },
+      { preset: 'circuitClose', hotspot: 'electronics', mode: 'xray' },
+      { preset: 'kioskClose', hotspot: 'kiosk', mode: 'normal' },
       { preset: 'overview', hotspot: null, mode: 'normal' },
     ];
     let idx = 0;
@@ -486,6 +621,7 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setActivePreset(step.preset);
       setSelectedHotspot(step.hotspot);
       setViewMode(step.mode);
+      setShowDimensions(step.preset === 'dimensions');
     };
     applyStep(sequence[0]);
     const id = window.setInterval(() => {
@@ -494,9 +630,60 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
       if (idx === sequence.length - 1) {
         setTourActive(false);
       }
-    }, 4200);
+    }, 7500);
     return () => window.clearInterval(id);
   }, [setViewMode, tourActive]);
+
+  const applyPitchStep = useCallback(
+    (rawIdx: number) => {
+      const clamped = Math.max(0, Math.min(PITCH_STEPS.length - 1, rawIdx));
+      const spec = PITCH_STEPS[clamped];
+      setPitchStepState(clamped);
+      setSelectedHotspot(null);
+      setShowHotspots(false);
+      setActivePreset(spec.preset);
+      setViewMode(spec.viewMode);
+      setShowDimensions(spec.showDimensions);
+      setShowEnergyFlow(spec.showEnergyFlow);
+      setActiveScenarioState(spec.scenario);
+      if (spec.id === 'scooter') {
+        setScooter((prev) => ({ ...prev, isParked: true, clampClosed: true, stage: 'charging', powerWatts: 180 }));
+      } else if (spec.id === 'bike') {
+        setBike((prev) => ({ ...prev, isParked: true, clampClosed: true, stage: 'charging', powerWatts: 220 }));
+      } else if (spec.id === 'circuit') {
+        setSunIntensity(95);
+        setBike((prev) => ({ ...prev, isParked: true, clampClosed: true, stage: 'charging', powerWatts: 220 }));
+        setScooter((prev) => ({ ...prev, isParked: true, clampClosed: true, stage: 'charging', powerWatts: 180 }));
+      }
+      soundFx.detect(soundEnabled);
+    },
+    [setViewMode, soundEnabled]
+  );
+
+  const setPitchMode = useCallback(
+    (enabled: boolean) => {
+      setPitchModeState(enabled);
+      setTourActive(false);
+      if (enabled) {
+        setQualityMode('high');
+        applyPitchStep(0);
+      } else {
+        setShowDimensions(false);
+        setViewMode('normal');
+        setActiveScenarioState('all');
+        setActivePreset('overview');
+      }
+    },
+    [applyPitchStep, setViewMode]
+  );
+
+  const nextPitchStep = useCallback(() => {
+    applyPitchStep(pitchStep + 1);
+  }, [applyPitchStep, pitchStep]);
+
+  const prevPitchStep = useCallback(() => {
+    applyPitchStep(pitchStep - 1);
+  }, [applyPitchStep, pitchStep]);
 
   const powerSource: 'solar' | 'battery' | 'outage' = powerOutage
     ? 'outage'
@@ -517,6 +704,14 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setShowEnergyFlow,
     showHotspots,
     setShowHotspots,
+    showDimensions,
+    setShowDimensions,
+    pitchMode,
+    setPitchMode,
+    pitchStep,
+    setPitchStep: applyPitchStep,
+    nextPitchStep,
+    prevPitchStep,
     activePreset,
     setActivePreset,
     selectedHotspot,
