@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
-import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
+import { NORMAL_MED, NORMAL_SUBTLE, useAnodizedBrushedMetalPbr, useCachedImagePbrSet } from '../../utils/pbrMaps';
 
 interface ArchitecturalRampProps {
   /** Bay-local Z where the ramp meets the plinth front edge (stationZ = 1.70 -> bayLocalZ = 1.62) */
@@ -35,6 +35,14 @@ export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
     glowIntensity,
   }) => {
     const anodizedPbr = useAnodizedBrushedMetalPbr(1, 1);
+    const pedConcretePbr = useCachedImagePbrSet('/textures/concrete_plinth_albedo.jpg', {
+      strength: 2.0,
+      repeatX: 1,
+      repeatY: 2,
+      roughnessMin: 0.78,
+      roughnessMax: 0.96,
+      fallbackColor: '#7a8088',
+    });
 
     const { wedgeGeo, pedWedgeGeo, curbGeo, slopeAngle, slopeLen, midY, midZ } = useMemo(() => {
       // 2D cross-section in (zLocal, yLocal), extruded along X then centered at X = 0
@@ -144,18 +152,26 @@ export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
           />
         </mesh>
 
-        {/* Integrated Flush Brushed-Travertine Pedestrian Side-Walkway (Rider NEVER steps on air!) */}
+        {/* Integrated Flush Precast Architectural Concrete Pedestrian Side-Walkway (normal textured concrete!) */}
         {pedWedgeGeo && (
           <group position={[pedOffsetX, 0, 0]}>
             <mesh geometry={pedWedgeGeo} castShadow receiveShadow>
-              <meshStandardMaterial color="#b9b2a5" roughness={0.74} metalness={0.05} />
+              <meshStandardMaterial
+                color="#8c9198"
+                map={pedConcretePbr.map}
+                normalMap={pedConcretePbr.normalMap}
+                normalScale={NORMAL_MED}
+                roughnessMap={pedConcretePbr.roughnessMap}
+                roughness={0.86}
+                metalness={0.04}
+              />
             </mesh>
-            {/* Subtle anti-slip stone grip grooves along pedestrian side-lane */}
+            {/* Subtle matte dark rubber anti-slip grip strips along pedestrian ramp lane */}
             <group position={[0, midY + 0.008, midZ]} rotation={[slopeAngle, 0, 0]}>
               {cleatOffsets.map((cz, i) => (
-                <mesh key={i} position={[0, 0.006, cz]} receiveShadow>
-                  <boxGeometry args={[pedestrianWidth * 0.76, 0.005, 0.016]} />
-                  <meshStandardMaterial color="#8f887b" roughness={0.82} metalness={0.06} />
+                <mesh key={i} position={[0, 0.005, cz]} receiveShadow>
+                  <boxGeometry args={[pedestrianWidth * 0.76, 0.004, 0.015]} />
+                  <meshStandardMaterial color="#3c434d" roughness={0.75} metalness={0.12} />
                 </mesh>
               ))}
             </group>

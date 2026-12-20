@@ -50,8 +50,11 @@ const C_CHARGING = new THREE.Color('#22c55e');
 const C_ALARM = new THREE.Color('#ef4444');
 const C_OUTAGE = new THREE.Color('#f59e0b');
 
-export const ScooterBay: React.FC = () => {
+export const ScooterBay: React.FC = React.memo(() => {
   const { lang, scooter, scooterAnim, activeScenario, powerOutage, tamperAlarm } = useStationStore();
+  const scooterIsParked = scooter.isParked;
+  const scooterClampClosed = scooter.clampClosed;
+  const scooterStage = scooter.stage;
   const signTex = useMemo(() => createBaySignTexture('scooter', lang), [lang]);
   const anodizedPbr = useAnodizedBrushedMetalPbr(1, 1);
 
@@ -68,7 +71,7 @@ export const ScooterBay: React.FC = () => {
   const holsterRingMatRef = useRef<THREE.MeshStandardMaterial>(null);
 
   const settleTimer = useRef(1);
-  const animateSequence = (activeScenario === 'all' || activeScenario === 'scooter') && scooter.isParked;
+  const animateSequence = (activeScenario === 'all' || activeScenario === 'scooter') && scooterIsParked;
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -77,7 +80,7 @@ export const ScooterBay: React.FC = () => {
     const choreo = sampleScooterSequence(elapsed, scooterAnim.mode, animateSequence, powerOutage);
 
     // 1. Automated Stem/Wheel Clamp Jaws
-    const shouldClamp = animateSequence ? choreo.clampClosed : scooter.clampClosed;
+    const shouldClamp = animateSequence ? choreo.clampClosed : scooterClampClosed;
     const targetJawX = shouldClamp ? 0.068 : 0.195;
     if (leftJawRef.current) {
       leftJawRef.current.position.x = THREE.MathUtils.damp(leftJawRef.current.position.x, -targetJawX, 10, dt);
@@ -105,7 +108,7 @@ export const ScooterBay: React.FC = () => {
         scooterGroupRef.current.rotation.z = 0;
         scooterGroupRef.current.visible = choreo.scooterVisible;
       } else {
-        const targetZ = scooter.isParked ? 0.0 : 1.7;
+        const targetZ = scooterIsParked ? 0.0 : 1.7;
         const nextZ = THREE.MathUtils.damp(scooterGroupRef.current.position.z, targetZ, 6.2, dt);
         scooterGroupRef.current.position.set(0, 0.03, nextZ);
         scooterGroupRef.current.rotation.set(0, Math.PI, 0);
@@ -125,8 +128,8 @@ export const ScooterBay: React.FC = () => {
     }
 
     // 3. Articulated Inner-Left Wall E-Scooter Charging Cable & Plug Connector
-    const plugU = animateSequence ? choreo.plugProgress : scooter.stage === 'charging' ? 1 : 0;
-    const isChargingNow = animateSequence ? choreo.isCharging : scooter.stage === 'charging' && !powerOutage;
+    const plugU = animateSequence ? choreo.plugProgress : scooterStage === 'charging' ? 1 : 0;
+    const isChargingNow = animateSequence ? choreo.isCharging : scooterStage === 'charging' && !powerOutage;
 
     TMP_P0.set(-0.235, 0.68, -0.10);
     const arcLift = Math.sin(plugU * Math.PI) * 0.11;
@@ -184,7 +187,7 @@ export const ScooterBay: React.FC = () => {
     }
 
     // 5. Dynamic Bay LEDs & Shield
-    const liveStage = animateSequence ? choreo.bayStage : scooter.stage;
+    const liveStage = animateSequence ? choreo.bayStage : scooterStage;
     const activeColor = tamperAlarm
       ? C_ALARM
       : powerOutage && shouldClamp
@@ -385,15 +388,15 @@ export const ScooterBay: React.FC = () => {
       </group>
 
       {/* 3D Electric Kick-Scooter GLB ONLY (fallback={null} — never flashes old placeholder scooter!) */}
-      <group ref={scooterGroupRef} position={[0, 0.03, 0]} rotation={[0, Math.PI, 0]}>
+      <group ref={scooterGroupRef}>
         <ColabVehicleGlb
           url="/models/escooter.glb"
           chassisRef={chassisRef}
-          charging={scooter.stage === 'charging' && !powerOutage}
+          charging={scooterStage === 'charging' && !powerOutage}
           ledPosition={[0, 0.88, 0.34]}
           fallback={null}
         />
       </group>
     </group>
   );
-};
+});

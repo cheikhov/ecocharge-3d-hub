@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
 import { easing } from 'maath';
@@ -424,7 +424,7 @@ export interface RocketboxCommuterProps {
   ) => void;
 }
 
-export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
+export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
   avatarId,
   clipName,
   position,
@@ -503,9 +503,19 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       clipSet.clipFor('idle_breathe', avatar) ??
       clipSet.clipFor('idle', avatar);
     if (clip) {
-      const action = animator.play(clip, { loop: true, fade: 0.26 });
+      const action = animator.play(clip, { loop: true, fade: 0.28 });
       if (action) {
-        action.timeScale = 1.0;
+        // Ping-pong short idle_breathe clip so there is ZERO end-to-start loop snap every 2.7 seconds!
+        if (nextClip === 'idle_breathe') {
+          action.setLoop(THREE.LoopPingPong, Infinity);
+          action.timeScale = 0.72;
+        } else if (nextClip === 'sit_chair_idle') {
+          action.setLoop(THREE.LoopPingPong, Infinity);
+          action.timeScale = 0.65;
+        } else {
+          action.setLoop(THREE.LoopRepeat, Infinity);
+          action.timeScale = 1.0;
+        }
         activeActionRef.current = action;
       }
       currentClipRef.current = nextClip;
@@ -708,6 +718,19 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
     switchClip(clipName);
   }, [clipName, switchClip]);
 
+  // Apply initial position/rotation ONCE on mount (or when static without onFrameUpdate)
+  // so React re-renders NEVER snap an animated avatar back to its initial spawn point for 1 frame!
+  const initPosAppliedRef = useRef(false);
+  useLayoutEffect(() => {
+    const grp = groupRef.current;
+    if (!grp) return;
+    if (!onFrameUpdate || !initPosAppliedRef.current) {
+      grp.position.set(position[0], position[1], position[2]);
+      grp.rotation.set(0, rotationY, 0);
+      initPosAppliedRef.current = true;
+    }
+  }, [onFrameUpdate, position, rotationY, instance]);
+
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const grp = groupRef.current;
@@ -759,7 +782,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
 
         if (idleHoldTimeRef.current > 0.14) {
           applyClipNow('idle_breathe');
-          easing.damp(smoothTimeScaleRef, 'current', 1.0, 0.14, dt);
+          easing.damp(smoothTimeScaleRef, 'current', 0.72, 0.16, dt);
         } else {
           applyClipNow(wantClip);
           const refSpeed = wantClip === 'stroll' ? 1.05 : 1.24;
@@ -772,9 +795,10 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       } else {
         idleHoldTimeRef.current = 0;
         applyClipNow(wantClip);
-        easing.damp(smoothTimeScaleRef, 'current', 1.0, 0.14, dt);
+        const idleScale = wantClip === 'idle_breathe' ? 0.72 : wantClip === 'sit_chair_idle' ? 0.65 : 1.0;
+        easing.damp(smoothTimeScaleRef, 'current', idleScale, 0.16, dt);
         if (activeActionRef.current) {
-          activeActionRef.current.timeScale = 1.0;
+          activeActionRef.current.timeScale = smoothTimeScaleRef.current;
         }
       }
     }
@@ -926,10 +950,10 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   }
 
   return (
-    <group ref={groupRef} position={position} rotation={[0, rotationY, 0]} scale={scale}>
+    <group ref={groupRef} scale={scale}>
       <group position={innerPos}>
         <primitive object={instance.scene} />
       </group>
     </group>
   );
-};
+});

@@ -50,8 +50,11 @@ const C_CHARGING = new THREE.Color('#22c55e');
 const C_ALARM = new THREE.Color('#ef4444');
 const C_OUTAGE = new THREE.Color('#f59e0b');
 
-export const BikeBay: React.FC = () => {
+export const BikeBay: React.FC = React.memo(() => {
   const { lang, bike, bikeAnim, activeScenario, powerOutage, tamperAlarm } = useStationStore();
+  const bikeIsParked = bike.isParked;
+  const bikeClampClosed = bike.clampClosed;
+  const bikeStage = bike.stage;
   const signTex = useMemo(() => createBaySignTexture('bike', lang), [lang]);
   const anodizedPbr = useAnodizedBrushedMetalPbr(1, 1);
 
@@ -71,7 +74,7 @@ export const BikeBay: React.FC = () => {
   const holsterRingMatRef = useRef<THREE.MeshStandardMaterial>(null);
 
   const settleTimer = useRef(1);
-  const animateSequence = (activeScenario === 'all' || activeScenario === 'bike') && bike.isParked;
+  const animateSequence = (activeScenario === 'all' || activeScenario === 'bike') && bikeIsParked;
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -80,7 +83,7 @@ export const BikeBay: React.FC = () => {
     const choreo = sampleBikeSequence(elapsed, bikeAnim.mode, animateSequence, powerOutage);
 
     // 1. Electromechanical Front-Wheel Clamping Jaws
-    const shouldClamp = animateSequence ? choreo.clampClosed : bike.clampClosed;
+    const shouldClamp = animateSequence ? choreo.clampClosed : bikeClampClosed;
     const targetJawX = shouldClamp ? 0.082 : 0.235;
     if (leftJawRef.current) {
       leftJawRef.current.position.x = THREE.MathUtils.damp(leftJawRef.current.position.x, -targetJawX, 10, dt);
@@ -112,7 +115,7 @@ export const BikeBay: React.FC = () => {
         if (frontWheelRef.current) frontWheelRef.current.rotation.x = spinAngle;
         if (rearWheelRef.current) rearWheelRef.current.rotation.x = spinAngle;
       } else {
-        const targetZ = bike.isParked ? 0.0 : 1.75;
+        const targetZ = bikeIsParked ? 0.0 : 1.75;
         const nextZ = THREE.MathUtils.damp(bikeGroupRef.current.position.z, targetZ, 6.2, dt);
         bikeGroupRef.current.position.set(0, 0.03, nextZ);
         bikeGroupRef.current.rotation.set(0, 0, 0);
@@ -132,8 +135,8 @@ export const BikeBay: React.FC = () => {
     }
 
     // 3. Articulated Charging Cable & Plug Connector
-    const plugU = animateSequence ? choreo.plugProgress : bike.stage === 'charging' ? 1 : 0;
-    const isChargingNow = animateSequence ? choreo.isCharging : bike.stage === 'charging' && !powerOutage;
+    const plugU = animateSequence ? choreo.plugProgress : bikeStage === 'charging' ? 1 : 0;
+    const isChargingNow = animateSequence ? choreo.isCharging : bikeStage === 'charging' && !powerOutage;
 
     TMP_P0.set(0.305, 0.72, -0.14);
     const arcLift = Math.sin(plugU * Math.PI) * 0.14;
@@ -190,7 +193,7 @@ export const BikeBay: React.FC = () => {
     }
 
     // 5. Dynamic Bay LEDs, Holster Ring & E-Bike Battery LED Bar
-    const liveStage = animateSequence ? choreo.bayStage : bike.stage;
+    const liveStage = animateSequence ? choreo.bayStage : bikeStage;
     const activeColor = tamperAlarm
       ? C_ALARM
       : powerOutage && shouldClamp
@@ -397,7 +400,7 @@ export const BikeBay: React.FC = () => {
       </group>
 
       {/* CAD Blender Urban E-Bike ONLY (fallback={null} — never flashes old placeholder bike!) */}
-      <group ref={bikeGroupRef} position={[0, 0.03, 0]}>
+      <group ref={bikeGroupRef}>
         <ColabVehicleGlb
           url="/models/ebike.glb"
           chassisRef={chassisRef}
@@ -405,10 +408,10 @@ export const BikeBay: React.FC = () => {
           rearWheelRef={rearWheelRef}
           batteryLedMatRef={batteryLedMatRef}
           preservePbr
-          charging={bike.stage === 'charging' && !powerOutage}
+          charging={bikeStage === 'charging' && !powerOutage}
           fallback={null}
         />
       </group>
     </group>
   );
-};
+});

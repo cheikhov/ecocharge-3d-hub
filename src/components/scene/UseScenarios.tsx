@@ -176,7 +176,14 @@ const OakChargingStationSet: React.FC<{
   );
 };
 
-export const UseScenarios: React.FC = () => {
+const BIKE_SPAWN: [number, number, number] = [-10.8, -0.11, 3.84];
+const SCOOTER_SPAWN: [number, number, number] = [10.8, -0.11, 3.82];
+const PHONE_SPAWN: [number, number, number] = [10.6, -0.11, 3.58];
+const POWERBANK_SPAWN: [number, number, number] = [10.6, -0.11, 3.54];
+const LAPTOP_SPAWN: [number, number, number] = [-10.6, -0.11, 3.60];
+const OAK_DESK_POS: [number, number, number] = [-1.12, 0.31, 0.78];
+
+export const UseScenarios: React.FC = React.memo(() => {
   const {
     activeScenario,
     powerOutage,
@@ -189,6 +196,8 @@ export const UseScenarios: React.FC = () => {
     powerBankAnim,
     explodeAmount,
   } = useStationStore();
+  const bikeIsParked = bike.isParked;
+  const scooterIsParked = scooter.isParked;
 
   const rootRef = useRef<THREE.Group>(null);
   const showBikeUser = activeScenario === 'all' || activeScenario === 'bike';
@@ -219,7 +228,7 @@ export const UseScenarios: React.FC = () => {
   const animateBikeRider = useCallback(
     (group: THREE.Group, api: CommuterFrameAPI) => {
       const elapsed = Math.max(0, performance.now() / 1000 - bikeAnim.startedAt);
-      const frame = sampleBikeSequence(elapsed, bikeAnim.mode, bike.isParked, powerOutage);
+      const frame = sampleBikeSequence(elapsed, bikeAnim.mode, bikeIsParked, powerOutage);
       group.visible = frame.riderVisible;
 
       const [rx, rz] = resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
@@ -227,7 +236,7 @@ export const UseScenarios: React.FC = () => {
         radius: 0.24,
         ignoreIds: frame.ignoreBikeHitbox ? ['docked_bike'] : [],
         bikeDocked: frame.clampClosed,
-        scooterDocked: scooter.isParked,
+        scooterDocked: scooterIsParked,
       });
 
       LIVE_AGENT_POSITIONS.bike.x = rx;
@@ -246,21 +255,21 @@ export const UseScenarios: React.FC = () => {
         phoneGlowColor: frame.isCharging ? '#22c55e' : '#38bdf8',
       });
     },
-    [bikeAnim.mode, bikeAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
+    [bikeAnim.mode, bikeAnim.startedAt, bikeIsParked, scooterIsParked, powerOutage]
   );
 
   // 2. E-Scooter Rider 60fps driver — Hitbox-resolved + Handlebar IK + Card Payment + Plug-In + Real Phone!
   const animateScooterRider = useCallback(
     (group: THREE.Group, api: CommuterFrameAPI) => {
       const elapsed = Math.max(0, performance.now() / 1000 - scooterAnim.startedAt);
-      const frame = sampleScooterSequence(elapsed, scooterAnim.mode, scooter.isParked, powerOutage);
+      const frame = sampleScooterSequence(elapsed, scooterAnim.mode, scooterIsParked, powerOutage);
       group.visible = frame.riderVisible;
 
       const [rx, rz] = resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
         agentId: 'scooter',
         radius: 0.24,
         ignoreIds: frame.ignoreScooterHitbox ? ['docked_scooter'] : [],
-        bikeDocked: bike.isParked,
+        bikeDocked: bikeIsParked,
         scooterDocked: frame.clampClosed,
       });
 
@@ -279,7 +288,7 @@ export const UseScenarios: React.FC = () => {
         phoneGlowColor: frame.isCharging ? '#22c55e' : '#38bdf8',
       });
     },
-    [scooterAnim.mode, scooterAnim.startedAt, scooter.isParked, bike.isParked, powerOutage]
+    [scooterAnim.mode, scooterAnim.startedAt, scooterIsParked, bikeIsParked, powerOutage]
   );
 
   // 3. Laptop User 60fps driver — Hitbox-resolved + Carries OWN Laptop & Charger + Card Payment + 2-Stage Plug-In!
@@ -294,8 +303,8 @@ export const UseScenarios: React.FC = () => {
         : resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
             agentId: 'laptop',
             radius: 0.24,
-            bikeDocked: bike.isParked,
-            scooterDocked: scooter.isParked,
+            bikeDocked: bikeIsParked,
+            scooterDocked: scooterIsParked,
           });
 
       LIVE_AGENT_POSITIONS.laptop.x = rx;
@@ -309,7 +318,7 @@ export const UseScenarios: React.FC = () => {
       api.setArmIK(frame.armIK);
       api.setHandProps({ rightProp: frame.rightProp, leftProp: frame.leftProp });
     },
-    [laptopAnim.mode, laptopAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
+    [laptopAnim.mode, laptopAnim.startedAt, bikeIsParked, scooterIsParked, powerOutage]
   );
 
   // 4. Dedicated Phone USB User — ALWAYS stays on Kiosk USB side (never teleports to Power Bank!)
@@ -323,8 +332,8 @@ export const UseScenarios: React.FC = () => {
       const [rx, rz] = resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
         agentId: 'phone',
         radius: 0.24,
-        bikeDocked: bike.isParked,
-        scooterDocked: scooter.isParked,
+        bikeDocked: bikeIsParked,
+        scooterDocked: scooterIsParked,
       });
 
       LIVE_AGENT_POSITIONS.phone.x = rx;
@@ -342,7 +351,7 @@ export const UseScenarios: React.FC = () => {
         phoneGlowColor: frame.usbCharging ? '#22c55e' : '#38bdf8',
       });
     },
-    [phoneAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
+    [phoneAnim.startedAt, bikeIsParked, scooterIsParked, powerOutage]
   );
 
   // 5. Dedicated Power Bank Locker User — Independent avatar triggered from dedicated Power Bank menu/explainer!
@@ -361,8 +370,8 @@ export const UseScenarios: React.FC = () => {
       const [rx, rz] = resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
         agentId: 'powerbank',
         radius: 0.24,
-        bikeDocked: bike.isParked,
-        scooterDocked: scooter.isParked,
+        bikeDocked: bikeIsParked,
+        scooterDocked: scooterIsParked,
       });
 
       LIVE_AGENT_POSITIONS.powerbank.x = rx;
@@ -380,7 +389,7 @@ export const UseScenarios: React.FC = () => {
         phoneGlowColor: frame.powerBankCharging ? '#22c55e' : '#38bdf8',
       });
     },
-    [powerBankAnim.active, powerBankAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
+    [powerBankAnim.active, powerBankAnim.startedAt, bikeIsParked, scooterIsParked, powerOutage]
   );
 
   // Synchronized 60fps props, dynamic personal cords & live Payment Terminal aggregation!
@@ -391,10 +400,10 @@ export const UseScenarios: React.FC = () => {
 
     // Aggregate Payment Terminal & Locker Reader active/approved status across all 4 users
     const bf = showBikeUser
-      ? sampleBikeSequence(Math.max(0, nowSec - bikeAnim.startedAt), bikeAnim.mode, bike.isParked, powerOutage)
+      ? sampleBikeSequence(Math.max(0, nowSec - bikeAnim.startedAt), bikeAnim.mode, bikeIsParked, powerOutage)
       : null;
     const sf = showScooterUser
-      ? sampleScooterSequence(Math.max(0, nowSec - scooterAnim.startedAt), scooterAnim.mode, scooter.isParked, powerOutage)
+      ? sampleScooterSequence(Math.max(0, nowSec - scooterAnim.startedAt), scooterAnim.mode, scooterIsParked, powerOutage)
       : null;
     const lf = showLaptopUser
       ? sampleLaptopSequence(Math.max(0, nowSec - laptopAnim.startedAt), laptopAnim.mode, powerOutage)
@@ -543,7 +552,7 @@ export const UseScenarios: React.FC = () => {
         <RocketboxCommuter
           avatarId="Male_Adult_04"
           clipName="walk"
-          position={[-10.8, -0.11, 3.30]}
+          position={BIKE_SPAWN}
           rotationY={Math.PI * 0.5}
           timeOffset={0}
           onFrameUpdate={animateBikeRider}
@@ -556,7 +565,7 @@ export const UseScenarios: React.FC = () => {
         <RocketboxCommuter
           avatarId="Female_Adult_14"
           clipName="walk"
-          position={[10.8, -0.11, 3.24]}
+          position={SCOOTER_SPAWN}
           rotationY={-Math.PI * 0.5}
           timeOffset={0.5}
           onFrameUpdate={animateScooterRider}
@@ -570,7 +579,7 @@ export const UseScenarios: React.FC = () => {
           <RocketboxCommuter
             avatarId="Female_Adult_06"
             clipName="walk"
-            position={[10.6, -0.11, 3.58]}
+            position={PHONE_SPAWN}
             rotationY={-Math.PI * 0.5}
             timeOffset={0.2}
             onFrameUpdate={animatePhoneUser}
@@ -597,7 +606,7 @@ export const UseScenarios: React.FC = () => {
           <RocketboxCommuter
             avatarId="Male_Adult_04"
             clipName="walk"
-            position={[10.6, -0.11, 3.50]}
+            position={POWERBANK_SPAWN}
             rotationY={-Math.PI * 0.5}
             timeOffset={0.65}
             onFrameUpdate={animatePowerBankUser}
@@ -620,7 +629,7 @@ export const UseScenarios: React.FC = () => {
       {showLaptopUser && (
         <group>
           <OakChargingStationSet
-            position={[-1.12, 0.31, 0.78]}
+            position={OAK_DESK_POS}
             rotationY={2.75}
             laptopGroupRef={laptopDeskMeshRef}
             laptopScreenMatRef={laptopScreenMatRef}
@@ -629,7 +638,7 @@ export const UseScenarios: React.FC = () => {
           <RocketboxCommuter
             avatarId="Male_Adult_08"
             clipName="walk"
-            position={[-10.6, -0.11, 3.62]}
+            position={LAPTOP_SPAWN}
             rotationY={Math.PI * 0.5}
             timeOffset={0.1}
             onFrameUpdate={animateLaptopUser}
@@ -647,7 +656,6 @@ export const UseScenarios: React.FC = () => {
             args={[0.11, 0.036, 0.056]}
             radius={0.008}
             smoothness={2}
-            position={[-0.56, 0.335, 0.56]}
             visible={false}
             castShadow
           >
@@ -673,4 +681,4 @@ export const UseScenarios: React.FC = () => {
       )}
     </group>
   );
-};
+});

@@ -62,13 +62,15 @@ const ParticleTrack: React.FC<{ branch: FlowBranch }> = ({ branch }) => {
 };
 
 export const EnergyFlowParticles: React.FC = () => {
-  const { showEnergyFlow, sunIntensity, powerOutage, bike, scooter, powerBanks, explodeAmount } =
+  const { showEnergyFlow, viewMode, sunIntensity, powerOutage, bike, scooter, powerBanks, explodeAmount } =
     useStationStore();
+  const bikeStage = bike.stage;
+  const scooterStage = scooter.stage;
+  const anyPbRecharging = powerBanks.some((p) => p.status === 'recharging');
 
   const branches = useMemo<FlowBranch[]>(() => {
     const pvActive = !powerOutage && sunIntensity > 5;
     const busActive = !powerOutage;
-    const anyPbRecharging = powerBanks.some((p) => p.status === 'recharging');
     const yTop = 3.45 + explodeAmount * 0.72;
 
     return [
@@ -112,44 +114,50 @@ export const EnergyFlowParticles: React.FC = () => {
         id: 'bat-kiosk',
         curve: new THREE.CatmullRomCurve3([
           new THREE.Vector3(0, 0.75, -0.03),
-          new THREE.Vector3(-0.14, 1.25, 0.08),
-          new THREE.Vector3(0, 0.85, 0.25 + explodeAmount * 0.75),
+          new THREE.Vector3(-0.14, 1.25, 0.04),
+          new THREE.Vector3(0, 0.85, 0.14 + explodeAmount * 0.75),
         ]),
         color: '#38bdf8',
         count: 3,
         speed: 0.45,
         active: busActive,
       },
+      // Underground conduit inside concrete plinth (y = 0.08, well below y = 0.31 asphalt deck!) -> rises cleanly inside Bike Bay wall
       {
         id: 'bat-bike',
         curve: new THREE.CatmullRomCurve3([
-          new THREE.Vector3(-0.1, 0.65, 0),
-          new THREE.Vector3(-0.7, 0.36, 0.08),
-          new THREE.Vector3(-1.44, 0.38, 0.25),
+          new THREE.Vector3(-0.12, 0.48, -0.06),
+          new THREE.Vector3(-0.18, 0.08, -0.06),
+          new THREE.Vector3(-2.12, 0.08, -0.06),
+          new THREE.Vector3(-2.12, 0.56, -0.06),
         ]),
         color: '#4ade80',
         count: 4,
         speed: 0.65,
-        active: busActive && bike.stage === 'charging',
+        active: busActive && bikeStage === 'charging',
       },
+      // Underground conduit inside concrete plinth (y = 0.08) -> rises cleanly inside Scooter Bay wall
       {
         id: 'bat-scooter',
         curve: new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0.1, 0.65, 0),
-          new THREE.Vector3(0.7, 0.36, 0.08),
-          new THREE.Vector3(1.36, 0.38, 0.25),
+          new THREE.Vector3(0.12, 0.48, -0.06),
+          new THREE.Vector3(0.18, 0.08, -0.06),
+          new THREE.Vector3(2.14, 0.08, -0.06),
+          new THREE.Vector3(2.14, 0.54, -0.06),
         ]),
         color: '#4ade80',
         count: 4,
         speed: 0.65,
-        active: busActive && scooter.stage === 'charging',
+        active: busActive && scooterStage === 'charging',
       },
+      // Underground conduit inside concrete plinth (y = 0.08) -> rises cleanly inside Power Bank Locker base
       {
         id: 'bat-pb',
         curve: new THREE.CatmullRomCurve3([
-          new THREE.Vector3(0.15, 0.65, -0.04),
-          new THREE.Vector3(1.4, 0.34, -0.1),
-          new THREE.Vector3(2.68, 0.9, -0.05),
+          new THREE.Vector3(0.15, 0.48, -0.14),
+          new THREE.Vector3(0.24, 0.08, -0.14),
+          new THREE.Vector3(3.72, 0.08, -0.14),
+          new THREE.Vector3(3.72, 0.58, -0.14),
         ]),
         color: '#60a5fa',
         count: 3,
@@ -157,9 +165,10 @@ export const EnergyFlowParticles: React.FC = () => {
         active: busActive,
       },
     ];
-  }, [bike.stage, explodeAmount, powerBanks, powerOutage, scooter.stage, sunIntensity]);
+  }, [anyPbRecharging, bikeStage, explodeAmount, powerOutage, scooterStage, sunIntensity]);
 
-  if (!showEnergyFlow) return null;
+  // Keep underground electrical conduits hidden in normal view; only reveal in X-Ray or Exploded inspection modes!
+  if (!showEnergyFlow || (viewMode !== 'xray' && explodeAmount < 0.05)) return null;
 
   return (
     <group>
