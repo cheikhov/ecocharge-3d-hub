@@ -90,6 +90,19 @@ export const LIVE_AGENT_POSITIONS: Record<
   powerbank: { x: 10.6, z: 3.50, active: false },
 };
 
+// Shared 60fps Live 3D Hand Bone Coordinates (in Station Local Space) so every charging plug
+// physically locks inside the commuter's gripped hand during plug-in/unplug (ZERO telekinesis!)
+export const LIVE_HAND_POSITIONS = {
+  bikeRight: new THREE.Vector3(-2.115, 0.94, 0.06),
+  bikeRightValid: false,
+  scooterRight: new THREE.Vector3(2.145, 0.90, 0.10),
+  scooterRightValid: false,
+  laptopRight: new THREE.Vector3(-0.20, 0.80, 0.14),
+  laptopRightValid: false,
+  phoneLeft: new THREE.Vector3(0.20, 0.80, 0.14),
+  phoneLeftValid: false,
+};
+
 // Shared 60fps Payment Terminal & Locker Reader live feedback state
 export const LIVE_PAYMENT_STATE = {
   kioskActive: false,

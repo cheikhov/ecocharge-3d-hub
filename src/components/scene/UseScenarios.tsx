@@ -5,6 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
 import {
   LIVE_AGENT_POSITIONS,
+  LIVE_HAND_POSITIONS,
   LIVE_PAYMENT_STATE,
   resolveCommuterHitbox,
 } from '../../utils/collisionHitboxes';
@@ -209,6 +210,7 @@ export const UseScenarios: React.FC = React.memo(() => {
   const laptopDeskMeshRef = useRef<THREE.Group>(null);
   const laptopScreenMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const personalSchukoPlugRef = useRef<THREE.Group>(null);
+  const personalDcPlugRef = useRef<THREE.Group>(null);
   const personalBrickRef = useRef<THREE.Mesh>(null);
   const personalWallCordRef = useRef<THREE.InstancedMesh>(null);
   const personalDcCordRef = useRef<THREE.InstancedMesh>(null);
@@ -221,12 +223,16 @@ export const UseScenarios: React.FC = React.memo(() => {
   const phoneUsbPulsesRef = useRef<THREE.InstancedMesh>(null);
   const phonePbCordRef = useRef<THREE.InstancedMesh>(null);
   const phonePbPulsesRef = useRef<THREE.InstancedMesh>(null);
+  const bikeApiRef = useRef<CommuterFrameAPI | null>(null);
+  const scooterApiRef = useRef<CommuterFrameAPI | null>(null);
+  const laptopApiRef = useRef<CommuterFrameAPI | null>(null);
   const phoneApiRef = useRef<CommuterFrameAPI | null>(null);
   const pbApiRef = useRef<CommuterFrameAPI | null>(null);
 
-  // 1. Bike Rider 60fps driver — Hitbox-resolved + Handlebar IK + NFC Payment + Plug-In + Real Handheld Phone!
+  // 1. Bike Rider 60fps driver — Hitbox-resolved + Handlebar IK + NFC Payment + Hands-On Plug-In!
   const animateBikeRider = useCallback(
     (group: THREE.Group, api: CommuterFrameAPI) => {
+      bikeApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - bikeAnim.startedAt);
       const frame = sampleBikeSequence(elapsed, bikeAnim.mode, bikeIsParked, powerOutage);
       group.visible = frame.riderVisible;
@@ -258,9 +264,10 @@ export const UseScenarios: React.FC = React.memo(() => {
     [bikeAnim.mode, bikeAnim.startedAt, bikeIsParked, scooterIsParked, powerOutage]
   );
 
-  // 2. E-Scooter Rider 60fps driver — Hitbox-resolved + Handlebar IK + Card Payment + Plug-In + Real Phone!
+  // 2. E-Scooter Rider 60fps driver — Hitbox-resolved + Handlebar IK + Card Payment + Hands-On Plug-In!
   const animateScooterRider = useCallback(
     (group: THREE.Group, api: CommuterFrameAPI) => {
+      scooterApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - scooterAnim.startedAt);
       const frame = sampleScooterSequence(elapsed, scooterAnim.mode, scooterIsParked, powerOutage);
       group.visible = frame.riderVisible;
@@ -291,9 +298,10 @@ export const UseScenarios: React.FC = React.memo(() => {
     [scooterAnim.mode, scooterAnim.startedAt, scooterIsParked, bikeIsParked, powerOutage]
   );
 
-  // 3. Laptop User 60fps driver — Hitbox-resolved + Carries OWN Laptop & Charger + Card Payment + 2-Stage Plug-In!
+  // 3. Laptop User 60fps driver — Hitbox-resolved + Carries OWN Laptop & Charger + Cash Payment + Hands-On 2-Stage Plug-In!
   const animateLaptopUser = useCallback(
     (group: THREE.Group, api: CommuterFrameAPI) => {
+      laptopApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - laptopAnim.startedAt);
       const frame = sampleLaptopSequence(elapsed, laptopAnim.mode, powerOutage);
       group.visible = frame.userVisible;
@@ -442,15 +450,57 @@ export const UseScenarios: React.FC = React.memo(() => {
     LIVE_PAYMENT_STATE.lockerActive = Boolean(pbf?.payingAtLocker);
     LIVE_PAYMENT_STATE.lockerApproved = Boolean(pbf?.lockerPaymentApproved);
 
-    if (!showBikeUser) LIVE_AGENT_POSITIONS.bike.active = false;
-    if (!showScooterUser) LIVE_AGENT_POSITIONS.scooter.active = false;
-    if (!showLaptopUser) LIVE_AGENT_POSITIONS.laptop.active = false;
+    if (!showBikeUser) {
+      LIVE_AGENT_POSITIONS.bike.active = false;
+      LIVE_HAND_POSITIONS.bikeRightValid = false;
+    }
+    if (!showScooterUser) {
+      LIVE_AGENT_POSITIONS.scooter.active = false;
+      LIVE_HAND_POSITIONS.scooterRightValid = false;
+    }
+    if (!showLaptopUser) {
+      LIVE_AGENT_POSITIONS.laptop.active = false;
+      LIVE_HAND_POSITIONS.laptopRightValid = false;
+    }
     if (!showPhoneUser) {
       LIVE_AGENT_POSITIONS.phone.active = false;
       LIVE_AGENT_POSITIONS.powerbank.active = false;
+      LIVE_HAND_POSITIONS.phoneLeftValid = false;
     }
 
-    // --- A. Laptop User's Personal Charger (2-stage: Plug OWN charger into 220V -> Plug DC into Laptop) ---
+    // Publish live 3D hand bone positions (in Station Local Space) so EVERY plug stays physically held inside the user's hand!
+    if (rootRef.current) {
+      if (showBikeUser && bikeApiRef.current?.getRightHandWorld(HAND_R_W)) {
+        rootRef.current.worldToLocal(HAND_R_W);
+        LIVE_HAND_POSITIONS.bikeRight.copy(HAND_R_W);
+        LIVE_HAND_POSITIONS.bikeRightValid = true;
+      } else {
+        LIVE_HAND_POSITIONS.bikeRightValid = false;
+      }
+      if (showScooterUser && scooterApiRef.current?.getRightHandWorld(HAND_R_W)) {
+        rootRef.current.worldToLocal(HAND_R_W);
+        LIVE_HAND_POSITIONS.scooterRight.copy(HAND_R_W);
+        LIVE_HAND_POSITIONS.scooterRightValid = true;
+      } else {
+        LIVE_HAND_POSITIONS.scooterRightValid = false;
+      }
+      if (showLaptopUser && laptopApiRef.current?.getRightHandWorld(HAND_R_W)) {
+        rootRef.current.worldToLocal(HAND_R_W);
+        LIVE_HAND_POSITIONS.laptopRight.copy(HAND_R_W);
+        LIVE_HAND_POSITIONS.laptopRightValid = true;
+      } else {
+        LIVE_HAND_POSITIONS.laptopRightValid = false;
+      }
+      if (showPhoneUser && phoneApiRef.current?.getLeftHandWorld(HAND_L_W)) {
+        rootRef.current.worldToLocal(HAND_L_W);
+        LIVE_HAND_POSITIONS.phoneLeft.copy(HAND_L_W);
+        LIVE_HAND_POSITIONS.phoneLeftValid = true;
+      } else {
+        LIVE_HAND_POSITIONS.phoneLeftValid = false;
+      }
+    }
+
+    // --- A. Laptop User's Personal Charger — SCHUKO PLUG & DC JACK PHYSICALLY HELD IN HIS RIGHT HAND! ---
     if (lf) {
       if (laptopDeskMeshRef.current) {
         laptopDeskMeshRef.current.visible = lf.laptopOnDesk;
@@ -463,11 +513,20 @@ export const UseScenarios: React.FC = React.memo(() => {
       const wallVisible = lf.wallPlugProgress > 0.04;
       const dcVisible = lf.laptopPlugProgress > 0.04;
 
-      const plugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.26, kioskFrontZ + 0.02, lf.wallPlugProgress);
-      const plugY = THREE.MathUtils.lerp(0.92, 0.80, lf.wallPlugProgress);
+      let plugX = -0.20;
+      let plugY = THREE.MathUtils.lerp(0.90, 0.80, lf.wallPlugProgress);
+      let plugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.22, kioskFrontZ + 0.02, lf.wallPlugProgress);
+      if (lf.wallPlugProgress > 0.01 && lf.wallPlugProgress < 0.99 && LIVE_HAND_POSITIONS.laptopRightValid) {
+        const lock =
+          THREE.MathUtils.smoothstep(lf.wallPlugProgress, 0.01, 0.14) *
+          (1 - THREE.MathUtils.smoothstep(lf.wallPlugProgress, 0.88, 0.99));
+        plugX = THREE.MathUtils.lerp(plugX, LIVE_HAND_POSITIONS.laptopRight.x, lock);
+        plugY = THREE.MathUtils.lerp(plugY, LIVE_HAND_POSITIONS.laptopRight.y, lock);
+        plugZ = THREE.MathUtils.lerp(plugZ, LIVE_HAND_POSITIONS.laptopRight.z, lock);
+      }
       if (personalSchukoPlugRef.current) {
         personalSchukoPlugRef.current.visible = wallVisible;
-        personalSchukoPlugRef.current.position.set(-0.20, plugY, plugZ);
+        personalSchukoPlugRef.current.position.set(plugX, plugY, plugZ);
       }
 
       const brickY = THREE.MathUtils.lerp(0.84, 0.335, Math.min(1, lf.wallPlugProgress * 1.15));
@@ -477,7 +536,7 @@ export const UseScenarios: React.FC = React.memo(() => {
         personalBrickRef.current.position.set(-0.56, brickY, brickZ);
       }
 
-      P0.set(-0.20, plugY, plugZ);
+      P0.set(plugX, plugY, plugZ);
       P1.set(-0.32, plugY - 0.18, plugZ + 0.12);
       P2.set(-0.48, brickY + 0.12, brickZ - 0.08);
       P3.set(-0.56, brickY, brickZ);
@@ -486,24 +545,45 @@ export const UseScenarios: React.FC = React.memo(() => {
 
       P0.set(-0.56, brickY, brickZ);
       P1.set(-0.70, 0.48, 0.36);
-      const tipX = THREE.MathUtils.lerp(-0.70, -0.92, lf.laptopPlugProgress);
-      const tipY = THREE.MathUtils.lerp(0.92, 1.01, lf.laptopPlugProgress);
-      const tipZ = THREE.MathUtils.lerp(0.42, 0.39, lf.laptopPlugProgress);
+      let tipX = THREE.MathUtils.lerp(-0.70, -0.92, lf.laptopPlugProgress);
+      let tipY = THREE.MathUtils.lerp(0.96, 1.01, lf.laptopPlugProgress);
+      let tipZ = THREE.MathUtils.lerp(0.42, 0.39, lf.laptopPlugProgress);
+      if (lf.laptopPlugProgress > 0.01 && lf.laptopPlugProgress < 0.99 && LIVE_HAND_POSITIONS.laptopRightValid) {
+        const lock =
+          THREE.MathUtils.smoothstep(lf.laptopPlugProgress, 0.01, 0.14) *
+          (1 - THREE.MathUtils.smoothstep(lf.laptopPlugProgress, 0.88, 0.99));
+        tipX = THREE.MathUtils.lerp(tipX, LIVE_HAND_POSITIONS.laptopRight.x, lock);
+        tipY = THREE.MathUtils.lerp(tipY, LIVE_HAND_POSITIONS.laptopRight.y, lock);
+        tipZ = THREE.MathUtils.lerp(tipZ, LIVE_HAND_POSITIONS.laptopRight.z, lock);
+      }
+      if (personalDcPlugRef.current) {
+        personalDcPlugRef.current.visible = dcVisible;
+        personalDcPlugRef.current.position.set(tipX, tipY, tipZ);
+      }
       P2.set(-0.82, 0.80, 0.38);
       P3.set(tipX, tipY, tipZ);
       updateInstancedCord(personalDcCordRef.current, P0, P1, P2, P3, dcVisible);
       updateInstancedPulses(personalDcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);
     }
 
-    // --- B. Phone USB User's Cable (Kiosk Side) ---
+    // --- B. Phone USB User's Cable — USB PLUG PHYSICALLY HELD IN HER LEFT HAND WHILE INSERTING INTO KIOSK! ---
     if (pf && rootRef.current) {
       const usbVis = pf.usbPlugProgress > 0.04;
-      const uPlugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.25, kioskFrontZ + 0.02, pf.usbPlugProgress);
-      const uPlugY = THREE.MathUtils.lerp(0.94, 0.80, pf.usbPlugProgress);
+      let uPlugX = 0.20;
+      let uPlugY = THREE.MathUtils.lerp(0.90, 0.80, pf.usbPlugProgress);
+      let uPlugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.20, kioskFrontZ + 0.02, pf.usbPlugProgress);
+      if (pf.usbPlugProgress > 0.01 && pf.usbPlugProgress < 0.99 && LIVE_HAND_POSITIONS.phoneLeftValid) {
+        const lock =
+          THREE.MathUtils.smoothstep(pf.usbPlugProgress, 0.01, 0.14) *
+          (1 - THREE.MathUtils.smoothstep(pf.usbPlugProgress, 0.88, 0.99));
+        uPlugX = THREE.MathUtils.lerp(uPlugX, LIVE_HAND_POSITIONS.phoneLeft.x, lock);
+        uPlugY = THREE.MathUtils.lerp(uPlugY, LIVE_HAND_POSITIONS.phoneLeft.y, lock);
+        uPlugZ = THREE.MathUtils.lerp(uPlugZ, LIVE_HAND_POSITIONS.phoneLeft.z, lock);
+      }
 
       if (phoneUsbPlugRef.current) {
         phoneUsbPlugRef.current.visible = usbVis;
-        phoneUsbPlugRef.current.position.set(0.20, uPlugY, uPlugZ);
+        phoneUsbPlugRef.current.position.set(uPlugX, uPlugY, uPlugZ);
       }
 
       let hasRHand = false;
@@ -515,7 +595,7 @@ export const UseScenarios: React.FC = React.memo(() => {
         HAND_R_W.set(pf.userPos[0] - 0.1, pf.userPos[1] + 1.08, pf.userPos[2] - 0.22);
       }
 
-      P0.set(0.20, uPlugY, uPlugZ);
+      P0.set(uPlugX, uPlugY, uPlugZ);
       P1.set(0.24, 0.66, uPlugZ + 0.20);
       P2.set(HAND_R_W.x - 0.04, HAND_R_W.y - 0.18, HAND_R_W.z - 0.14);
       P3.copy(HAND_R_W);
@@ -649,6 +729,12 @@ export const UseScenarios: React.FC = React.memo(() => {
             <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
               <cylinderGeometry args={[0.022, 0.024, 0.055, 12]} />
               <meshStandardMaterial color="#151a22" roughness={0.42} metalness={0.35} />
+            </mesh>
+          </group>
+          <group ref={personalDcPlugRef} visible={false}>
+            <mesh rotation={[0, 0, Math.PI / 2]} castShadow>
+              <cylinderGeometry args={[0.010, 0.012, 0.044, 10]} />
+              <meshStandardMaterial color="#151a22" roughness={0.38} metalness={0.45} />
             </mesh>
           </group>
           <RoundedBox

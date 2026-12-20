@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
+import { LIVE_HAND_POSITIONS } from '../../utils/collisionHitboxes';
 import { sampleBikeSequence } from '../../utils/stationChoreographies';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
@@ -134,18 +135,29 @@ export const BikeBay: React.FC = React.memo(() => {
       }
     }
 
-    // 3. Articulated Charging Cable & Plug Connector
+    // 3. Articulated Charging Cable & Plug Connector — PHYSICALLY LOCKED INSIDE BIKE USER'S RIGHT HAND WHILE PLUGGING IN!
     const plugU = animateSequence ? choreo.plugProgress : bikeStage === 'charging' ? 1 : 0;
     const isChargingNow = animateSequence ? choreo.isCharging : bikeStage === 'charging' && !powerOutage;
 
     TMP_P0.set(0.305, 0.72, -0.14);
-    const arcLift = Math.sin(plugU * Math.PI) * 0.14;
-    const arcOutZ = Math.sin(plugU * Math.PI) * 0.10;
+    const arcLift = Math.sin(plugU * Math.PI) * 0.08;
+    const arcOutZ = Math.sin(plugU * Math.PI) * 0.08;
     TMP_P3.set(
       THREE.MathUtils.lerp(0.305, 0.055, plugU),
-      THREE.MathUtils.lerp(0.64, 0.60, plugU) + arcLift,
+      THREE.MathUtils.lerp(0.64, 0.66, plugU) + arcLift,
       THREE.MathUtils.lerp(-0.02, -0.15, plugU) + arcOutZ
     );
+    // Physically lock plug inside Bike Rider's real 3D right hand bone (ZERO telekinesis!)
+    if (animateSequence && plugU > 0.01 && plugU < 0.99 && LIVE_HAND_POSITIONS.bikeRightValid) {
+      const handLock =
+        THREE.MathUtils.smoothstep(plugU, 0.01, 0.14) * (1 - THREE.MathUtils.smoothstep(plugU, 0.88, 0.99));
+      TMP_NEXT.set(
+        LIVE_HAND_POSITIONS.bikeRight.x + 2.42,
+        LIVE_HAND_POSITIONS.bikeRight.y - 0.30,
+        LIVE_HAND_POSITIONS.bikeRight.z - 0.08
+      );
+      TMP_P3.lerp(TMP_NEXT, handLock);
+    }
     TMP_P1.set(0.31, 0.44, -0.10);
     TMP_P2.set(
       THREE.MathUtils.lerp(0.30, 0.18, plugU),

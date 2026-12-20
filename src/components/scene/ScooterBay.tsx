@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
+import { LIVE_HAND_POSITIONS } from '../../utils/collisionHitboxes';
 import { sampleScooterSequence } from '../../utils/stationChoreographies';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
@@ -127,19 +128,30 @@ export const ScooterBay: React.FC = React.memo(() => {
       }
     }
 
-    // 3. Articulated Inner-Left Wall E-Scooter Charging Cable & Plug Connector
+    // 3. Articulated Inner-Left Wall E-Scooter Charging Cable & Plug — PHYSICALLY LOCKED INSIDE SCOOTER USER'S RIGHT HAND!
     const plugU = animateSequence ? choreo.plugProgress : scooterStage === 'charging' ? 1 : 0;
     const isChargingNow = animateSequence ? choreo.isCharging : scooterStage === 'charging' && !powerOutage;
 
     TMP_P0.set(-0.235, 0.68, -0.10);
-    const arcLift = Math.sin(plugU * Math.PI) * 0.11;
-    const arcOutZ = Math.sin(plugU * Math.PI) * 0.08;
-    // Plugs directly into lower scooter stem charging port (bay-local y = 0.42 -> station y = 0.72)
+    const arcLift = Math.sin(plugU * Math.PI) * 0.08;
+    const arcOutZ = Math.sin(plugU * Math.PI) * 0.06;
+    // Plugs directly into mid-stem charging port (bay-local y = 0.56 -> station y = 0.86)
     TMP_P3.set(
       THREE.MathUtils.lerp(-0.235, -0.048, plugU),
-      THREE.MathUtils.lerp(0.60, 0.42, plugU) + arcLift,
+      THREE.MathUtils.lerp(0.60, 0.56, plugU) + arcLift,
       THREE.MathUtils.lerp(0.02, -0.14, plugU) + arcOutZ
     );
+    // Physically lock plug inside Scooter Rider's real 3D right hand bone (ZERO telekinesis!)
+    if (animateSequence && plugU > 0.01 && plugU < 0.99 && LIVE_HAND_POSITIONS.scooterRightValid) {
+      const handLock =
+        THREE.MathUtils.smoothstep(plugU, 0.01, 0.14) * (1 - THREE.MathUtils.smoothstep(plugU, 0.88, 0.99));
+      TMP_NEXT.set(
+        LIVE_HAND_POSITIONS.scooterRight.x - 2.38,
+        LIVE_HAND_POSITIONS.scooterRight.y - 0.30,
+        LIVE_HAND_POSITIONS.scooterRight.z - 0.08
+      );
+      TMP_P3.lerp(TMP_NEXT, handLock);
+    }
     TMP_P1.set(-0.24, 0.42, -0.06);
     TMP_P2.set(
       THREE.MathUtils.lerp(-0.22, -0.14, plugU),

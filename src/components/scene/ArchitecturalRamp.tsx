@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import * as THREE from 'three';
-import { NORMAL_MED, NORMAL_SUBTLE, useAnodizedBrushedMetalPbr, useCachedImagePbrSet } from '../../utils/pbrMaps';
+import { NORMAL_MED, useAsphaltRoadImagePbr, useCachedImagePbrSet } from '../../utils/pbrMaps';
 
 interface ArchitecturalRampProps {
   /** Bay-local Z where the ramp meets the plinth front edge (stationZ = 1.70 -> bayLocalZ = 1.62) */
@@ -34,14 +34,14 @@ export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
     statusColor,
     glowIntensity,
   }) => {
-    const anodizedPbr = useAnodizedBrushedMetalPbr(1, 1);
-    const pedConcretePbr = useCachedImagePbrSet('/textures/concrete_plinth_albedo.jpg', {
-      strength: 2.0,
+    const asphaltPbr = useAsphaltRoadImagePbr('/textures/asphalt_albedo.jpg');
+    const stoneRampPbr = useCachedImagePbrSet('/textures/travertine.jpg', {
+      strength: 1.2,
       repeatX: 1,
       repeatY: 2,
-      roughnessMin: 0.78,
-      roughnessMax: 0.96,
-      fallbackColor: '#7a8088',
+      roughnessMin: 0.88,
+      roughnessMax: 0.99,
+      fallbackColor: '#d9cbb5',
     });
 
     const { wedgeGeo, pedWedgeGeo, curbGeo, slopeAngle, slopeLen, midY, midZ } = useMemo(() => {
@@ -118,15 +118,6 @@ export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
       };
     }, [runLength, dropHeight, width, pedestrianSide, pedestrianWidth]);
 
-    const cleatOffsets = useMemo(() => {
-      const arr: number[] = [];
-      const count = 8;
-      for (let i = 0; i < count; i++) {
-        arr.push(((i + 0.5) / count - 0.5) * (slopeLen * 0.84));
-      }
-      return arr;
-    }, [slopeLen]);
-
     const halfW = width * 0.5;
     const pedOffsetX =
       pedestrianSide === 'left'
@@ -139,80 +130,64 @@ export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
 
     return (
       <group position={[0, 0, startZ]}>
-        {/* Solid Architectural Tapered Wedge Vehicle Track Body */}
+        {/* Solid Matte Dark Asphalt Wheel Ramp Body (zero shiny metal grate!) */}
         <mesh geometry={wedgeGeo} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#2b3340"
-            map={anodizedPbr.map}
-            normalMap={anodizedPbr.normalMap}
-            normalScale={NORMAL_SUBTLE}
-            roughnessMap={anodizedPbr.roughnessMap}
-            metalness={0.76}
-            roughness={0.34}
+            color="#35393f"
+            map={asphaltPbr.map}
+            normalMap={asphaltPbr.normalMap}
+            normalScale={NORMAL_MED}
+            roughnessMap={asphaltPbr.roughnessMap}
+            metalness={0.0}
+            roughness={0.92}
+            envMapIntensity={0.32}
           />
         </mesh>
 
-        {/* Integrated Flush Precast Architectural Concrete Pedestrian Side-Walkway (normal textured concrete!) */}
+        {/* Integrated Flush Warm Matte Sandstone/Travertine Pedestrian Side-Walkway (zero metal, zero cleats!) */}
         {pedWedgeGeo && (
           <group position={[pedOffsetX, 0, 0]}>
             <mesh geometry={pedWedgeGeo} castShadow receiveShadow>
               <meshStandardMaterial
-                color="#8c9198"
-                map={pedConcretePbr.map}
-                normalMap={pedConcretePbr.normalMap}
+                color="#dfd2bd"
+                map={stoneRampPbr.map}
+                normalMap={stoneRampPbr.normalMap}
                 normalScale={NORMAL_MED}
-                roughnessMap={pedConcretePbr.roughnessMap}
-                roughness={0.86}
-                metalness={0.04}
+                roughnessMap={stoneRampPbr.roughnessMap}
+                roughness={0.95}
+                metalness={0.0}
+                envMapIntensity={0.28}
               />
             </mesh>
-            {/* Subtle matte dark rubber anti-slip grip strips along pedestrian ramp lane */}
-            <group position={[0, midY + 0.008, midZ]} rotation={[slopeAngle, 0, 0]}>
-              {cleatOffsets.map((cz, i) => (
-                <mesh key={i} position={[0, 0.005, cz]} receiveShadow>
-                  <boxGeometry args={[pedestrianWidth * 0.76, 0.004, 0.015]} />
-                  <meshStandardMaterial color="#3c434d" roughness={0.75} metalness={0.12} />
-                </mesh>
-              ))}
-            </group>
           </group>
         )}
 
-        {/* Brushed Titanium Architectural Outer Side Curbs */}
+        {/* Warm Matte Stone Border Curbs (matching Algerian travertine courtyard — zero chrome!) */}
         {[leftCurbX, rightCurbX].map((cx, idx) => (
           <mesh key={idx} geometry={curbGeo} position={[cx, 0, 0]} castShadow receiveShadow>
             <meshStandardMaterial
-              color="#7b8798"
-              metalness={0.86}
-              roughness={0.26}
+              color="#cfc1ab"
+              map={stoneRampPbr.map}
+              roughness={0.94}
+              metalness={0.0}
+              envMapIntensity={0.28}
             />
           </mesh>
         ))}
 
-        {/* Inclined Top Surface Assembly (Non-slip track + traction cleats + flush LED guides) */}
+        {/* Clean Inclined Wheel Track with Subtle Recessed Guide Strips (no metal cleats!) */}
         <group position={[0, midY + 0.008, midZ]} rotation={[slopeAngle, 0, 0]}>
-          {/* Matte Anti-Slip Dark Rubber Wheel Track */}
-          <mesh position={[0, 0.004, 0]} receiveShadow>
-            <boxGeometry args={[width * 0.44, 0.008, slopeLen * 0.94]} />
-            <meshStandardMaterial color="#151a22" roughness={0.82} metalness={0.12} />
+          <mesh position={[0, 0.003, 0]} receiveShadow>
+            <boxGeometry args={[width * 0.44, 0.006, slopeLen * 0.94]} />
+            <meshStandardMaterial color="#262a30" roughness={0.92} metalness={0.0} envMapIntensity={0.25} />
           </mesh>
-
-          {/* Machined Brushed Stainless Anti-Slip Traction Cleats */}
-          {cleatOffsets.map((cz, i) => (
-            <mesh key={i} position={[0, 0.010, cz]} receiveShadow>
-              <boxGeometry args={[width * 0.68, 0.006, 0.018]} />
-              <meshStandardMaterial color="#94a3b8" metalness={0.88} roughness={0.28} />
-            </mesh>
-          ))}
-
-          {/* Flush Illuminated Status Guide Strips */}
           {[-width * 0.36, width * 0.36].map((lx, i) => (
-            <mesh key={i} position={[lx, 0.009, 0]}>
-              <boxGeometry args={[0.018, 0.007, slopeLen * 0.92]} />
+            <mesh key={i} position={[lx, 0.006, 0]}>
+              <boxGeometry args={[0.016, 0.005, slopeLen * 0.92]} />
               <meshStandardMaterial
                 color={statusColor}
                 emissive={statusColor}
-                emissiveIntensity={glowIntensity * 0.9}
+                emissiveIntensity={glowIntensity * 0.65}
                 toneMapped={false}
               />
             </mesh>

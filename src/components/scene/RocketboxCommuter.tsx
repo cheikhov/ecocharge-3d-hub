@@ -44,8 +44,10 @@ export interface ArmIKCommand {
   /** 0..1 blend weight for left & right arms */
   leftWeight?: number;
   rightWeight?: number;
-  /** Natural forward waist/spine lean (radians, e.g. 0.08 pushing bike up ramp, 0.28 plugging into socket) */
+  /** Natural forward waist/spine lean (radians, e.g. 0.08 pushing bike, 0.65 bending down to plug in) */
   torsoLean?: number;
+  /** Natural knee-bend squat angle (radians, 0..0.60) so hips drop & hands physically reach low sockets! */
+  crouch?: number;
 }
 
 export interface HandPropsCommand {
@@ -449,6 +451,8 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
   const smoothTimeScaleRef = useRef(1);
   const idleHoldTimeRef = useRef(0);
   const smoothLeanRef = useRef(0);
+  const smoothCrouchRef = useRef(0);
+  const innerGroupRef = useRef<THREE.Group>(null);
   const smoothYawRef = useRef(rotationY);
   const yawInitRef = useRef(false);
 
@@ -456,6 +460,12 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
     spine: THREE.Object3D | null;
     spine1: THREE.Object3D | null;
     head: THREE.Object3D | null;
+    lThigh: THREE.Object3D | null;
+    lCalf: THREE.Object3D | null;
+    lFoot: THREE.Object3D | null;
+    rThigh: THREE.Object3D | null;
+    rCalf: THREE.Object3D | null;
+    rFoot: THREE.Object3D | null;
     rUpper: THREE.Object3D | null;
     rFore: THREE.Object3D | null;
     rHand: THREE.Object3D | null;
@@ -468,6 +478,12 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
     spine: null,
     spine1: null,
     head: null,
+    lThigh: null,
+    lCalf: null,
+    lFoot: null,
+    rThigh: null,
+    rCalf: null,
+    rFoot: null,
     rUpper: null,
     rFore: null,
     rHand: null,
@@ -598,10 +614,16 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
           }
         });
 
-        // Bind exact Bip01 spine, head, arm & finger bones via normalized name matching
+        // Bind exact Bip01 spine, head, legs (for real crouch/stoop!), arm & finger bones via normalized name matching
         let spine: THREE.Object3D | null = null;
         let spine1: THREE.Object3D | null = null;
         let head: THREE.Object3D | null = null;
+        let lThigh: THREE.Object3D | null = null;
+        let lCalf: THREE.Object3D | null = null;
+        let lFoot: THREE.Object3D | null = null;
+        let rThigh: THREE.Object3D | null = null;
+        let rCalf: THREE.Object3D | null = null;
+        let rFoot: THREE.Object3D | null = null;
         let rUpper: THREE.Object3D | null = null;
         let rFore: THREE.Object3D | null = null;
         let rHand: THREE.Object3D | null = null;
@@ -621,6 +643,12 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
           if (norm === 'bip01spine') spine = obj;
           else if (norm === 'bip01spine1') spine1 = obj;
           else if (norm === 'bip01head') head = obj;
+          else if (norm === 'bip01lthigh') lThigh = obj;
+          else if (norm === 'bip01lcalf') lCalf = obj;
+          else if (norm === 'bip01lfoot') lFoot = obj;
+          else if (norm === 'bip01rthigh') rThigh = obj;
+          else if (norm === 'bip01rcalf') rCalf = obj;
+          else if (norm === 'bip01rfoot') rFoot = obj;
           else if (norm === 'bip01rupperarm') rUpper = obj;
           else if (norm === 'bip01rforearm') rFore = obj;
           else if (norm === 'bip01rhand') rHand = obj;
@@ -638,7 +666,25 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
           else if (norm === 'bip01lfinger01') regFinger(lFingers, obj, 'thumbMid');
           else if (norm === 'bip01lfinger02') regFinger(lFingers, obj, 'thumbTip');
         });
-        bonesRef.current = { spine, spine1, head, rUpper, rFore, rHand, lUpper, lFore, lHand, rFingers, lFingers };
+        bonesRef.current = {
+          spine,
+          spine1,
+          head,
+          lThigh,
+          lCalf,
+          lFoot,
+          rThigh,
+          rCalf,
+          rFoot,
+          rUpper,
+          rFore,
+          rHand,
+          lUpper,
+          lFore,
+          lHand,
+          rFingers,
+          lFingers,
+        };
 
         const propMeshes = buildHandPropMeshes();
         if (rHand) {
@@ -699,6 +745,12 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         spine: null,
         spine1: null,
         head: null,
+        lThigh: null,
+        lCalf: null,
+        lFoot: null,
+        rThigh: null,
+        rCalf: null,
+        rFoot: null,
         rUpper: null,
         rFore: null,
         rHand: null,
@@ -815,29 +867,50 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
       const cosY = Math.cos(yaw);
       const sinY = Math.sin(yaw);
 
-      // Compute natural forward spine bend around avatar's world-right axis (plug-in lean + uphill climbing lean!)
+      // Compute natural knee-bend crouch + forward waist/spine bend BEFORE 2-Bone Arm IK
+      // so hips drop cleanly with feet glued to the deck and hands physically reach every socket!
       const climbLean = smoothClimbVyRef.current > 0.03 ? THREE.MathUtils.clamp(smoothClimbVyRef.current * 0.28, 0, 0.11) : 0;
       const wantLean = Math.max(cmd.torsoLean ?? 0, climbLean);
-      easing.damp(smoothLeanRef, 'current', wantLean, 0.14, dt);
+      const wantCrouch = THREE.MathUtils.clamp(cmd.crouch ?? 0, 0, 0.62);
+      easing.damp(smoothLeanRef, 'current', wantLean, 0.12, dt);
+      easing.damp(smoothCrouchRef, 'current', wantCrouch, 0.12, dt);
+
+      V_FWD_W.set(sinY, 0, cosY).normalize();
+      V_RIGHT_W.set(cosY, 0, -sinY).normalize();
+      const applyWorldPitch = (bone: THREE.Object3D | null, rad: number) => {
+        if (!bone || !bone.parent || Math.abs(rad) < 0.002) return;
+        bone.parent.updateMatrixWorld(true);
+        bone.parent.getWorldQuaternion(Q_PARENT_W);
+        bone.getWorldQuaternion(Q_BONE_W);
+        Q_LEAN_W.setFromAxisAngle(V_RIGHT_W, rad);
+        Q_BONE_W.premultiply(Q_LEAN_W);
+        Q_TARGET_L.copy(Q_PARENT_W).invert().multiply(Q_BONE_W);
+        bone.quaternion.copy(Q_TARGET_L);
+      };
+
+      // 1. Exact knee-bend squat keeping both soles 100% planted on the ground!
+      const cTheta = smoothCrouchRef.current;
+      if (innerGroupRef.current) {
+        const isSitting = currentClipRef.current === 'sit_chair_idle';
+        const baseY = isSitting ? 0.01 : 0;
+        const baseZ = isSitting ? -0.09 : 0;
+        const hipDrop = cTheta > 0.005 ? 0.84 * (1 - Math.cos(cTheta)) : 0;
+        innerGroupRef.current.position.set(0, baseY - hipDrop, baseZ);
+      }
+      if (cTheta > 0.005) {
+        applyWorldPitch(bones.lThigh, -cTheta);
+        applyWorldPitch(bones.lCalf, 2 * cTheta);
+        applyWorldPitch(bones.lFoot, -cTheta);
+        applyWorldPitch(bones.rThigh, -cTheta);
+        applyWorldPitch(bones.rCalf, 2 * cTheta);
+        applyWorldPitch(bones.rFoot, -cTheta);
+      }
+
+      // 2. Natural forward waist/spine bend + downward head look toward socket!
       if (smoothLeanRef.current > 0.01 && bones.spine) {
-        V_FWD_W.set(sinY, 0, cosY).normalize();
-        // World-right axis of avatar facing V_FWD_W: right = up × fwd = (cosY, 0, -sinY)
-        // Rotating forward by +angle around (-right) leans torso forward toward +V_FWD_W!
-        V_RIGHT_W.set(cosY, 0, -sinY).normalize();
-        const applyWorldLean = (bone: THREE.Object3D | null, rad: number) => {
-          if (!bone || !bone.parent) return;
-          bone.parent.updateMatrixWorld(true);
-          bone.parent.getWorldQuaternion(Q_PARENT_W);
-          bone.getWorldQuaternion(Q_BONE_W);
-          Q_LEAN_W.setFromAxisAngle(V_RIGHT_W, rad);
-          Q_BONE_W.premultiply(Q_LEAN_W);
-          Q_TARGET_L.copy(Q_PARENT_W).invert().multiply(Q_BONE_W);
-          bone.quaternion.copy(Q_TARGET_L);
-        };
-        applyWorldLean(bones.spine, smoothLeanRef.current * 0.55);
-        applyWorldLean(bones.spine1, smoothLeanRef.current * 0.45);
-        // Gentle downward head glance so commuter watches what their hand is plugging in!
-        applyWorldLean(bones.head, smoothLeanRef.current * 0.35);
+        applyWorldPitch(bones.spine, smoothLeanRef.current * 0.55);
+        applyWorldPitch(bones.spine1, smoothLeanRef.current * 0.45);
+        applyWorldPitch(bones.head, smoothLeanRef.current * 0.30);
       }
 
       grp.updateMatrixWorld(true);
@@ -951,7 +1024,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
 
   return (
     <group ref={groupRef} scale={scale}>
-      <group position={innerPos}>
+      <group ref={innerGroupRef}>
         <primitive object={instance.scene} />
       </group>
     </group>

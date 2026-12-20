@@ -12,13 +12,14 @@ export const BasePlinth: React.FC = React.memo(() => {
   const { lang, sunIntensity, powerOutage } = useStationStore();
 
   const asphaltPbr = useAsphaltRoadImagePbr('/textures/asphalt_albedo.jpg');
-  const stepConcretePbr = useCachedImagePbrSet('/textures/concrete_plinth_albedo.jpg', {
-    strength: 2.2,
-    repeatX: 4,
+  // Warm natural matte Algerian travertine / limestone stone for stairs (zero metallic sheen!)
+  const stoneStepPbr = useCachedImagePbrSet('/textures/travertine.jpg', {
+    strength: 1.2,
+    repeatX: 3,
     repeatY: 1,
-    roughnessMin: 0.76,
-    roughnessMax: 0.95,
-    fallbackColor: '#8a8f96',
+    roughnessMin: 0.88,
+    roughnessMax: 0.99,
+    fallbackColor: '#d9cbb5',
   });
   const grassPbr = useCachedImagePbrSet('/textures/moss_grass_albedo.jpg', {
     strength: 2.8,
@@ -97,105 +98,104 @@ export const BasePlinth: React.FC = React.memo(() => {
         <meshStandardMaterial color="#fef3c7" emissive="#f59e0b" emissiveIntensity={lightGlow} toneMapped={false} />
       </mesh>
 
-      {/* Wide Low-Rise 3-Step Precast Architectural Concrete Staircase — Center Kiosk Promenade (normal weathered concrete + matte anti-slip nosing) */}
+      {/* Wide Low-Rise 3-Step Natural Matte Algerian Limestone/Sandstone Staircase — Center Kiosk Promenade (zero metal!) */}
       <group position={[0, 0, 0]}>
         {/* Step 3 (Upper, top y = 0.205, span z = 1.70..2.08) */}
-        <RoundedBox args={[3.22, 0.315, 0.40]} radius={0.012} smoothness={2} position={[0, 0.0475, 1.89]} castShadow receiveShadow>
+        <RoundedBox args={[3.22, 0.315, 0.40]} radius={0.016} smoothness={2} position={[0, 0.0475, 1.89]} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#9fa4aa"
-            map={stepConcretePbr.map}
-            normalMap={stepConcretePbr.normalMap}
+            color="#e2d5c0"
+            map={stoneStepPbr.map}
+            normalMap={stoneStepPbr.normalMap}
             normalScale={NORMAL_STRONG}
-            roughnessMap={stepConcretePbr.roughnessMap}
-            roughness={0.86}
-            metalness={0.04}
+            roughnessMap={stoneStepPbr.roughnessMap}
+            roughness={0.95}
+            metalness={0.0}
+            envMapIntensity={0.28}
           />
         </RoundedBox>
-        <mesh position={[0, 0.206, 2.078]} receiveShadow>
-          <boxGeometry args={[3.16, 0.008, 0.022]} />
-          <meshStandardMaterial color="#3c434d" roughness={0.62} metalness={0.28} />
+        {/* Subtle carved stone shadow groove under tread edge (matte stone, zero metal!) */}
+        <mesh position={[0, 0.165, 2.088]} receiveShadow>
+          <boxGeometry args={[3.18, 0.016, 0.008]} />
+          <meshStandardMaterial color="#b2a38d" roughness={0.96} metalness={0.0} envMapIntensity={0.2} />
         </mesh>
         {/* Step 2 (Mid, top y = 0.100, span z = 2.08..2.46) */}
-        <RoundedBox args={[3.28, 0.210, 0.40]} radius={0.012} smoothness={2} position={[0, -0.005, 2.27]} castShadow receiveShadow>
+        <RoundedBox args={[3.28, 0.210, 0.40]} radius={0.016} smoothness={2} position={[0, -0.005, 2.27]} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#989da3"
-            map={stepConcretePbr.map}
-            normalMap={stepConcretePbr.normalMap}
+            color="#ddd0ba"
+            map={stoneStepPbr.map}
+            normalMap={stoneStepPbr.normalMap}
             normalScale={NORMAL_STRONG}
-            roughnessMap={stepConcretePbr.roughnessMap}
-            roughness={0.88}
-            metalness={0.04}
+            roughnessMap={stoneStepPbr.roughnessMap}
+            roughness={0.96}
+            metalness={0.0}
+            envMapIntensity={0.28}
           />
         </RoundedBox>
-        <mesh position={[0, 0.101, 2.458]} receiveShadow>
-          <boxGeometry args={[3.22, 0.008, 0.022]} />
-          <meshStandardMaterial color="#3c434d" roughness={0.62} metalness={0.28} />
+        <mesh position={[0, 0.060, 2.468]} receiveShadow>
+          <boxGeometry args={[3.24, 0.016, 0.008]} />
+          <meshStandardMaterial color="#b2a38d" roughness={0.96} metalness={0.0} envMapIntensity={0.2} />
         </mesh>
         {/* Step 1 (Lower, top y = -0.005, span z = 2.46..2.84) */}
-        <RoundedBox args={[3.34, 0.105, 0.40]} radius={0.012} smoothness={2} position={[0, -0.0575, 2.65]} castShadow receiveShadow>
+        <RoundedBox args={[3.34, 0.105, 0.40]} radius={0.016} smoothness={2} position={[0, -0.0575, 2.65]} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#90959b"
-            map={stepConcretePbr.map}
-            normalMap={stepConcretePbr.normalMap}
+            color="#d8cbb4"
+            map={stoneStepPbr.map}
+            normalMap={stoneStepPbr.normalMap}
             normalScale={NORMAL_STRONG}
-            roughnessMap={stepConcretePbr.roughnessMap}
-            roughness={0.90}
-            metalness={0.04}
+            roughnessMap={stoneStepPbr.roughnessMap}
+            roughness={0.96}
+            metalness={0.0}
+            envMapIntensity={0.28}
           />
         </RoundedBox>
-        <mesh position={[0, -0.004, 2.838]} receiveShadow>
-          <boxGeometry args={[3.28, 0.008, 0.022]} />
-          <meshStandardMaterial color="#3c434d" roughness={0.62} metalness={0.28} />
-        </mesh>
       </group>
 
-      {/* Right Low-Rise 3-Step Precast Architectural Concrete Staircase — Power Bank Locker Entrance */}
+      {/* Right Low-Rise 3-Step Natural Matte Algerian Limestone/Sandstone Staircase — Power Bank Locker Entrance (zero metal!) */}
       <group position={[3.84, 0, 0]}>
-        <RoundedBox args={[0.84, 0.315, 0.40]} radius={0.012} smoothness={2} position={[0, 0.0475, 1.89]} castShadow receiveShadow>
+        <RoundedBox args={[0.84, 0.315, 0.40]} radius={0.016} smoothness={2} position={[0, 0.0475, 1.89]} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#9fa4aa"
-            map={stepConcretePbr.map}
-            normalMap={stepConcretePbr.normalMap}
+            color="#e2d5c0"
+            map={stoneStepPbr.map}
+            normalMap={stoneStepPbr.normalMap}
             normalScale={NORMAL_STRONG}
-            roughnessMap={stepConcretePbr.roughnessMap}
-            roughness={0.86}
-            metalness={0.04}
+            roughnessMap={stoneStepPbr.roughnessMap}
+            roughness={0.95}
+            metalness={0.0}
+            envMapIntensity={0.28}
           />
         </RoundedBox>
-        <mesh position={[0, 0.206, 2.078]} receiveShadow>
-          <boxGeometry args={[0.78, 0.008, 0.022]} />
-          <meshStandardMaterial color="#3c434d" roughness={0.62} metalness={0.28} />
+        <mesh position={[0, 0.165, 2.088]} receiveShadow>
+          <boxGeometry args={[0.80, 0.016, 0.008]} />
+          <meshStandardMaterial color="#b2a38d" roughness={0.96} metalness={0.0} envMapIntensity={0.2} />
         </mesh>
-        <RoundedBox args={[0.88, 0.210, 0.40]} radius={0.012} smoothness={2} position={[0, -0.005, 2.27]} castShadow receiveShadow>
+        <RoundedBox args={[0.88, 0.210, 0.40]} radius={0.016} smoothness={2} position={[0, -0.005, 2.27]} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#989da3"
-            map={stepConcretePbr.map}
-            normalMap={stepConcretePbr.normalMap}
+            color="#ddd0ba"
+            map={stoneStepPbr.map}
+            normalMap={stoneStepPbr.normalMap}
             normalScale={NORMAL_STRONG}
-            roughnessMap={stepConcretePbr.roughnessMap}
-            roughness={0.88}
-            metalness={0.04}
+            roughnessMap={stoneStepPbr.roughnessMap}
+            roughness={0.96}
+            metalness={0.0}
+            envMapIntensity={0.28}
           />
         </RoundedBox>
-        <mesh position={[0, 0.101, 2.458]} receiveShadow>
-          <boxGeometry args={[0.82, 0.008, 0.022]} />
-          <meshStandardMaterial color="#3c434d" roughness={0.62} metalness={0.28} />
+        <mesh position={[0, 0.060, 2.468]} receiveShadow>
+          <boxGeometry args={[0.84, 0.016, 0.008]} />
+          <meshStandardMaterial color="#b2a38d" roughness={0.96} metalness={0.0} envMapIntensity={0.2} />
         </mesh>
-        <RoundedBox args={[0.92, 0.105, 0.40]} radius={0.012} smoothness={2} position={[0, -0.0575, 2.65]} castShadow receiveShadow>
+        <RoundedBox args={[0.92, 0.105, 0.40]} radius={0.016} smoothness={2} position={[0, -0.0575, 2.65]} castShadow receiveShadow>
           <meshStandardMaterial
-            color="#90959b"
-            map={stepConcretePbr.map}
-            normalMap={stepConcretePbr.normalMap}
+            color="#d8cbb4"
+            map={stoneStepPbr.map}
+            normalMap={stoneStepPbr.normalMap}
             normalScale={NORMAL_STRONG}
-            roughnessMap={stepConcretePbr.roughnessMap}
-            roughness={0.90}
-            metalness={0.04}
+            roughnessMap={stoneStepPbr.roughnessMap}
+            roughness={0.96}
+            metalness={0.0}
+            envMapIntensity={0.28}
           />
         </RoundedBox>
-        <mesh position={[0, -0.004, 2.838]} receiveShadow>
-          <boxGeometry args={[0.86, 0.008, 0.022]} />
-          <meshStandardMaterial color="#3c434d" roughness={0.62} metalness={0.28} />
-        </mesh>
       </group>
     </group>
   );
