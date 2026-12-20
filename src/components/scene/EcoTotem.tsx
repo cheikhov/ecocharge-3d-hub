@@ -12,8 +12,8 @@ export const EcoTotem: React.FC = React.memo(() => {
       {/* Blender-modeled Eco Totem Housing, Planter Tray, Bezel & Neon Halo */}
       <BlenderModel url="/models/ecocharge_totem.glb" powerOutage={powerOutage} />
 
-      {/* Dynamic Bilingual Graphic Faceplate */}
-      <mesh position={[-2.92, 1.03, 0.494]}>
+      {/* Dynamic Bilingual Graphic Faceplate (proud of Totem_Faceplate at z=0.501 -> zero Z-fighting!) */}
+      <mesh position={[-2.92, 1.03, 0.506]}>
         <planeGeometry args={[0.61, 1.29]} />
         <meshStandardMaterial
           map={faceTex}
@@ -21,6 +21,8 @@ export const EcoTotem: React.FC = React.memo(() => {
           emissive="#ffffff"
           emissiveIntensity={powerOutage ? 0.06 : 0.78}
           roughness={0.25}
+          polygonOffset
+          polygonOffsetFactor={-2}
         />
       </mesh>
     </group>

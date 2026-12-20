@@ -15,7 +15,7 @@ export interface CircleHitbox {
   r: number;
 }
 
-export type CommuterAgentId = 'bike' | 'scooter' | 'laptop' | 'phone';
+export type CommuterAgentId = 'bike' | 'scooter' | 'laptop' | 'phone' | 'powerbank';
 
 /**
  * Physical 2D static obstacle hitboxes (in Station Local Space: <EcoChargeStation> at [0, -1.1, 0])
@@ -77,6 +77,7 @@ export const LIVE_AGENT_POSITIONS: Record<
   scooter: { x: 10.8, z: 3.24, active: false },
   laptop: { x: -10.6, z: 3.62, active: false },
   phone: { x: 10.6, z: 3.58, active: false },
+  powerbank: { x: 10.6, z: 3.50, active: false },
 };
 
 // Shared 60fps Payment Terminal & Locker Reader live feedback state
@@ -85,6 +86,7 @@ export const LIVE_PAYMENT_STATE = {
   kioskMethod: 'nfc' as 'card' | 'nfc',
   kioskApproved: false,
   kioskCardInsert: 0, // 0..1 depth of card inserted in Kiosk card reader slot
+  kioskSelectedService: 'none' as 'none' | 'phone' | 'laptop' | 'bike' | 'scooter' | 'powerbank',
   lockerActive: false,
   lockerApproved: false,
 };

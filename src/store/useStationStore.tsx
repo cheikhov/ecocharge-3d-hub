@@ -191,6 +191,10 @@ interface StationContextValue {
   setSelectedHotspot: (id: HotspotId | null) => void;
   showBusinessModal: boolean;
   setShowBusinessModal: (val: boolean) => void;
+  showKioskModal: boolean;
+  setShowKioskModal: (val: boolean) => void;
+  cinematicShot: number;
+  setCinematicShot: (shot: number) => void;
   soundEnabled: boolean;
   setSoundEnabled: (val: boolean) => void;
   tourActive: boolean;
@@ -229,10 +233,12 @@ interface StationContextValue {
   scooterAnim: AnimTrack<VehicleAnimMode>;
   laptopAnim: AnimTrack<VehicleAnimMode>;
   phoneAnim: AnimTrack<PhoneAnimMode>;
+  powerBankAnim: { active: boolean; runId: number; startedAt: number };
   triggerBikeAnim: (mode: VehicleAnimMode) => void;
   triggerScooterAnim: (mode: VehicleAnimMode) => void;
   triggerLaptopAnim: (mode: VehicleAnimMode) => void;
   triggerPhoneAnim: (mode: PhoneAnimMode) => void;
+  triggerPowerBankAnim: () => void;
   replayAllArrivals: () => void;
 }
 
@@ -259,6 +265,8 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [activePreset, setActivePreset] = useState<CameraPresetId>('overview');
   const [selectedHotspot, setSelectedHotspot] = useState<HotspotId | null>(null);
   const [showBusinessModal, setShowBusinessModal] = useState<boolean>(false);
+  const [showKioskModal, setShowKioskModal] = useState<boolean>(false);
+  const [cinematicShot, setCinematicShot] = useState<number>(0);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [tourActive, setTourActive] = useState<boolean>(false);
   const [activeScenario, setActiveScenarioState] = useState<ScenarioId>('all');
@@ -286,6 +294,11 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     mode: 'outlet',
     runId: 1,
     startedAt: initNow + 1.4,
+  });
+  const [powerBankAnim, setPowerBankAnim] = useState<{ active: boolean; runId: number; startedAt: number }>({
+    active: false,
+    runId: 0,
+    startedAt: initNow,
   });
 
   const triggerBikeAnim = useCallback((mode: VehicleAnimMode) => {
@@ -318,10 +331,17 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setLaptopAnim((prev) => ({ mode, runId: prev.runId + 1, startedAt: now }));
   }, []);
 
-  const triggerPhoneAnim = useCallback((mode: PhoneAnimMode) => {
+  const triggerPhoneAnim = useCallback((_mode: PhoneAnimMode) => {
     const now = performance.now() / 1000;
     setActiveScenarioState((prev) => (prev === 'none' || prev === 'bike' || prev === 'scooter' || prev === 'laptop' ? 'all' : prev));
-    setPhoneAnim((prev) => ({ mode, runId: prev.runId + 1, startedAt: now }));
+    // Dedicated USB Phone user ALWAYS stays at the Kiosk USB side (never teleports to Power Bank!)
+    setPhoneAnim((prev) => ({ mode: 'outlet', runId: prev.runId + 1, startedAt: now }));
+  }, []);
+
+  const triggerPowerBankAnim = useCallback(() => {
+    const now = performance.now() / 1000;
+    setActiveScenarioState('all');
+    setPowerBankAnim((prev) => ({ active: true, runId: prev.runId + 1, startedAt: now }));
   }, []);
 
   const replayAllArrivals = useCallback(() => {
@@ -805,6 +825,10 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setSelectedHotspot,
     showBusinessModal,
     setShowBusinessModal,
+    showKioskModal,
+    setShowKioskModal,
+    cinematicShot,
+    setCinematicShot,
     soundEnabled,
     setSoundEnabled,
     tourActive,
@@ -843,10 +867,12 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     scooterAnim,
     laptopAnim,
     phoneAnim,
+    powerBankAnim,
     triggerBikeAnim,
     triggerScooterAnim,
     triggerLaptopAnim,
     triggerPhoneAnim,
+    triggerPowerBankAnim,
     replayAllArrivals,
   };
 

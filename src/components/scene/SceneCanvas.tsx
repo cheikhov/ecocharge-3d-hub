@@ -33,12 +33,74 @@ const CAMERA_PRESETS: Record<
   circuitClose: { pos: [0.55, 1.05, 4.35], target: [0.0, 0.56, -0.22] },
 };
 
-const CameraRig: React.FC = () => {
-  const { activePreset, setTourActive } = useStationStore();
-  const controlsRef = useRef<OrbitControlsImpl>(null);
-  const tweenRef = useRef<gsap.core.Tween | null>(null);
+interface CameraKeyframe {
+  pos: [number, number, number];
+  target: [number, number, number];
+  duration: number;
+}
 
+/**
+ * Multi-shot cinematic camera director sequences for Story-Driven Pitch Mode!
+ * Each chapter smoothly sweeps, dives, pushes in, and orbits around the live 3D action.
+ */
+const CINEMATIC_CHAPTER_TRACKS: CameraKeyframe[][] = [
+  // Ch 0: Overview — Grand sweeping crane across the sunlit Algerian courtyard
+  [
+    { pos: [-4.6, 3.5, 12.1], target: [-0.2, 0.95, -0.25], duration: 1.8 },
+    { pos: [0.35, 2.25, 11.15], target: [0.05, 0.92, -0.25], duration: 6.5 },
+    { pos: [4.2, 2.55, 10.7], target: [0.25, 0.85, -0.20], duration: 7.5 },
+  ],
+  // Ch 1: Solar & X-Ray — Soar over 6 solar panels, then dive cleanly into the glowing 5-stage core
+  [
+    { pos: [3.6, 4.15, 5.2], target: [0.0, 2.25, -0.15], duration: 2.0 },
+    { pos: [1.05, 1.05, 3.85], target: [0.0, 0.54, -0.22], duration: 5.5 },
+    { pos: [-1.05, 0.95, 3.95], target: [0.0, 0.56, -0.22], duration: 7.5 },
+  ],
+  // Ch 2: Central Kiosk & Card/NFC Terminal — Dramatic push-in to glowing OLED & TPE reader
+  [
+    { pos: [1.65, 1.38, 5.1], target: [0.0, 0.72, -0.10], duration: 1.8 },
+    { pos: [0.12, 0.88, 2.52], target: [0.04, 0.42, -0.12], duration: 5.8 },
+    { pos: [-0.62, 0.72, 2.75], target: [-0.02, 0.35, -0.12], duration: 7.0 },
+  ],
+  // Ch 3: E-Bike Bay — Low-angle ramp tracking -> wheel lock close-up -> rider charging
+  [
+    { pos: [-4.3, 1.15, 5.35], target: [-2.42, 0.05, 0.85], duration: 1.8 },
+    { pos: [-1.35, 1.12, 3.85], target: [-2.42, 0.12, 0.25], duration: 6.0 },
+    { pos: [-0.88, 1.25, 4.25], target: [-2.18, 0.22, 0.28], duration: 8.0 },
+  ],
+  // Ch 4: E-Scooter Bay — Low-angle right ramp tracking -> stem clamp -> charging
+  [
+    { pos: [4.3, 1.15, 5.35], target: [2.38, 0.05, 0.85], duration: 1.8 },
+    { pos: [1.35, 1.12, 3.85], target: [2.38, 0.14, 0.25], duration: 6.0 },
+    { pos: [0.92, 1.24, 4.25], target: [2.15, 0.22, 0.28], duration: 8.0 },
+  ],
+  // Ch 5: Laptop Workspace 220V — Intimate glide past shaded oak desk & personal charger
+  [
+    { pos: [-2.25, 1.18, 4.35], target: [-0.85, 0.25, 0.65], duration: 1.8 },
+    { pos: [-0.68, 0.88, 3.15], target: [-0.72, 0.22, 0.52], duration: 6.2 },
+    { pos: [-1.72, 1.02, 3.55], target: [-0.95, 0.24, 0.75], duration: 7.5 },
+  ],
+  // Ch 6: Phone USB & Smart Power Bank Locker — Sweep from Kiosk USB across to the glass locker!
+  [
+    { pos: [1.35, 0.96, 3.55], target: [0.55, 0.28, 0.45], duration: 1.8 },
+    { pos: [3.85, 1.12, 3.75], target: [3.68, 0.28, -0.05], duration: 6.5 },
+    { pos: [3.15, 0.96, 3.25], target: [3.62, 0.30, 0.20], duration: 8.5 },
+  ],
+  // Ch 7: Business Model & Closing — Hero panoramic crane pull-back over the whole living square!
+  [
+    { pos: [0.25, 1.48, 6.4], target: [0.05, 0.78, -0.15], duration: 1.8 },
+    { pos: [-1.65, 3.15, 12.2], target: [0.05, 0.92, -0.25], duration: 11.0 },
+  ],
+];
+
+const CameraRig: React.FC = () => {
+  const { activePreset, setTourActive, pitchMode, cinematicShot } = useStationStore();
+  const controlsRef = useRef<OrbitControlsImpl>(null);
+  const tweenRef = useRef<gsap.core.Animation | null>(null);
+
+  // Standard single-preset smooth glide (used outside Pitch Mode or when clicking quick actions)
   useEffect(() => {
+    if (pitchMode) return;
     const controls = controlsRef.current;
     if (!controls) return;
     const preset = CAMERA_PRESETS[activePreset];
@@ -65,7 +127,53 @@ const CameraRig: React.FC = () => {
         controls.update();
       },
     });
-  }, [activePreset]);
+  }, [activePreset, pitchMode]);
+
+  // Multi-shot story-driven cinematic camera director during Pitch Mode!
+  useEffect(() => {
+    if (!pitchMode) return;
+    const controls = controlsRef.current;
+    if (!controls) return;
+    const track = CINEMATIC_CHAPTER_TRACKS[cinematicShot] ?? CINEMATIC_CHAPTER_TRACKS[0];
+    const cam = controls.object;
+
+    tweenRef.current?.kill();
+
+    const stateProxy = {
+      px: cam.position.x,
+      py: cam.position.y,
+      pz: cam.position.z,
+      tx: controls.target.x,
+      ty: controls.target.y,
+      tz: controls.target.z,
+    };
+
+    const tl = gsap.timeline({
+      onUpdate: () => {
+        cam.position.set(stateProxy.px, stateProxy.py, stateProxy.pz);
+        controls.target.set(stateProxy.tx, stateProxy.ty, stateProxy.tz);
+        controls.update();
+      },
+    });
+
+    track.forEach((kf, idx) => {
+      tl.to(stateProxy, {
+        px: kf.pos[0],
+        py: kf.pos[1],
+        pz: kf.pos[2],
+        tx: kf.target[0],
+        ty: kf.target[1],
+        tz: kf.target[2],
+        duration: kf.duration,
+        ease: idx === 0 ? 'power2.inOut' : 'sine.inOut',
+      });
+    });
+
+    tweenRef.current = tl;
+    return () => {
+      tl.kill();
+    };
+  }, [pitchMode, cinematicShot]);
 
   return (
     <OrbitControls

@@ -185,6 +185,7 @@ export const UseScenarios: React.FC = () => {
     scooterAnim,
     laptopAnim,
     phoneAnim,
+    powerBankAnim,
     explodeAmount,
   } = useStationStore();
 
@@ -211,6 +212,7 @@ export const UseScenarios: React.FC = () => {
   const phonePbCordRef = useRef<THREE.InstancedMesh>(null);
   const phonePbPulsesRef = useRef<THREE.InstancedMesh>(null);
   const phoneApiRef = useRef<CommuterFrameAPI | null>(null);
+  const pbApiRef = useRef<CommuterFrameAPI | null>(null);
 
   // 1. Bike Rider 60fps driver — Hitbox-resolved + Handlebar IK + NFC Payment + Plug-In + Real Handheld Phone!
   const animateBikeRider = useCallback(
@@ -305,12 +307,12 @@ export const UseScenarios: React.FC = () => {
     [laptopAnim.mode, laptopAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
   );
 
-  // 4. Phone User 60fps driver — Mode 1 (NFC Pay -> USB Outlet) & Mode 2 (Card Pay -> Borrow Power Bank -> Charge -> Return -> Leave!)
+  // 4. Dedicated Phone USB User — ALWAYS stays on Kiosk USB side (never teleports to Power Bank!)
   const animatePhoneUser = useCallback(
     (group: THREE.Group, api: CommuterFrameAPI) => {
       phoneApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - phoneAnim.startedAt);
-      const frame = samplePhoneSequence(elapsed, phoneAnim.mode, powerOutage);
+      const frame = samplePhoneSequence(elapsed, 'outlet', powerOutage);
       group.visible = frame.userVisible;
 
       const [rx, rz] = resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
@@ -331,10 +333,47 @@ export const UseScenarios: React.FC = () => {
       api.setHandProps({
         rightProp: frame.rightProp,
         leftProp: frame.leftProp,
-        phoneGlowColor: frame.usbCharging || frame.powerBankCharging ? '#22c55e' : '#38bdf8',
+        phoneGlowColor: frame.usbCharging ? '#22c55e' : '#38bdf8',
       });
     },
-    [phoneAnim.mode, phoneAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
+    [phoneAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
+  );
+
+  // 5. Dedicated Power Bank Locker User — Independent avatar triggered from dedicated Power Bank menu/explainer!
+  const animatePowerBankUser = useCallback(
+    (group: THREE.Group, api: CommuterFrameAPI) => {
+      pbApiRef.current = api;
+      if (!powerBankAnim.active) {
+        group.visible = false;
+        LIVE_AGENT_POSITIONS.powerbank.active = false;
+        return;
+      }
+      const elapsed = Math.max(0, performance.now() / 1000 - powerBankAnim.startedAt);
+      const frame = samplePhoneSequence(elapsed, 'powerbank', powerOutage);
+      group.visible = frame.userVisible;
+
+      const [rx, rz] = resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
+        agentId: 'powerbank',
+        radius: 0.24,
+        bikeDocked: bike.isParked,
+        scooterDocked: scooter.isParked,
+      });
+
+      LIVE_AGENT_POSITIONS.powerbank.x = rx;
+      LIVE_AGENT_POSITIONS.powerbank.z = rz;
+      LIVE_AGENT_POSITIONS.powerbank.active = frame.userVisible;
+
+      group.position.set(rx, frame.userPos[1], rz);
+      group.rotation.y = frame.userYaw;
+      api.switchClip(frame.userClip);
+      api.setArmIK(frame.armIK);
+      api.setHandProps({
+        rightProp: frame.rightProp,
+        leftProp: frame.leftProp,
+        phoneGlowColor: frame.powerBankCharging ? '#22c55e' : '#38bdf8',
+      });
+    },
+    [powerBankAnim.active, powerBankAnim.startedAt, bike.isParked, scooter.isParked, powerOutage]
   );
 
   // Synchronized 60fps props, dynamic personal cords & live Payment Terminal aggregation!
@@ -354,8 +393,12 @@ export const UseScenarios: React.FC = () => {
       ? sampleLaptopSequence(Math.max(0, nowSec - laptopAnim.startedAt), laptopAnim.mode, powerOutage)
       : null;
     const pf = showPhoneUser
-      ? samplePhoneSequence(Math.max(0, nowSec - phoneAnim.startedAt), phoneAnim.mode, powerOutage)
+      ? samplePhoneSequence(Math.max(0, nowSec - phoneAnim.startedAt), 'outlet', powerOutage)
       : null;
+    const pbf =
+      showPhoneUser && powerBankAnim.active
+        ? samplePhoneSequence(Math.max(0, nowSec - powerBankAnim.startedAt), 'powerbank', powerOutage)
+        : null;
 
     LIVE_PAYMENT_STATE.kioskActive = Boolean(
       bf?.payingAtKiosk || sf?.payingAtKiosk || lf?.payingAtKiosk || pf?.payingAtKiosk
@@ -367,13 +410,25 @@ export const UseScenarios: React.FC = () => {
       sf?.cardInsertDepth ?? 0,
       lf?.cardInsertDepth ?? 0
     );
-    LIVE_PAYMENT_STATE.lockerActive = Boolean(pf?.payingAtLocker);
-    LIVE_PAYMENT_STATE.lockerApproved = Boolean(pf?.lockerPaymentApproved);
+    LIVE_PAYMENT_STATE.kioskSelectedService = bf?.payingAtKiosk
+      ? 'bike'
+      : sf?.payingAtKiosk
+        ? 'scooter'
+        : lf?.payingAtKiosk
+          ? 'laptop'
+          : pf?.payingAtKiosk
+            ? 'phone'
+            : 'none';
+    LIVE_PAYMENT_STATE.lockerActive = Boolean(pbf?.payingAtLocker);
+    LIVE_PAYMENT_STATE.lockerApproved = Boolean(pbf?.lockerPaymentApproved);
 
     if (!showBikeUser) LIVE_AGENT_POSITIONS.bike.active = false;
     if (!showScooterUser) LIVE_AGENT_POSITIONS.scooter.active = false;
     if (!showLaptopUser) LIVE_AGENT_POSITIONS.laptop.active = false;
-    if (!showPhoneUser) LIVE_AGENT_POSITIONS.phone.active = false;
+    if (!showPhoneUser) {
+      LIVE_AGENT_POSITIONS.phone.active = false;
+      LIVE_AGENT_POSITIONS.powerbank.active = false;
+    }
 
     // --- A. Laptop User's Personal Charger (2-stage: Plug OWN charger into 220V -> Plug DC into Laptop) ---
     if (lf) {
@@ -420,9 +475,9 @@ export const UseScenarios: React.FC = () => {
       updateInstancedPulses(personalDcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);
     }
 
-    // --- B. Phone User's Personal USB Cable (Mode 1) & Live Hand-to-Hand Power Bank Cord (Mode 2) ---
+    // --- B. Phone USB User's Cable (Kiosk Side) ---
     if (pf && rootRef.current) {
-      const usbVis = phoneAnim.mode === 'outlet' && pf.usbPlugProgress > 0.04;
+      const usbVis = pf.usbPlugProgress > 0.04;
       const uPlugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.25, kioskFrontZ + 0.02, pf.usbPlugProgress);
       const uPlugY = THREE.MathUtils.lerp(0.94, 0.80, pf.usbPlugProgress);
 
@@ -431,7 +486,6 @@ export const UseScenarios: React.FC = () => {
         phoneUsbPlugRef.current.position.set(0.20, uPlugY, uPlugZ);
       }
 
-      // Connect USB cord directly to Phone User's real Bip01 R Hand bone position!
       let hasRHand = false;
       if (phoneApiRef.current && phoneApiRef.current.getRightHandWorld(HAND_R_W)) {
         rootRef.current.worldToLocal(HAND_R_W);
@@ -447,21 +501,25 @@ export const UseScenarios: React.FC = () => {
       P3.copy(HAND_R_W);
       updateInstancedCord(phoneUsbCordRef.current, P0, P1, P2, P3, usbVis);
       updateInstancedPulses(phoneUsbPulsesRef.current, P0, P1, P2, P3, pf.usbCharging, pulseT);
+    }
 
-      // Mode 2: Live glowing USB-C cable connecting Borrowed Power Bank (L Hand) -> Smartphone (R Hand)!
-      const pbCordVis = phoneAnim.mode === 'powerbank' && pf.powerBankCharging;
-      if (pbCordVis && phoneApiRef.current && phoneApiRef.current.getLeftHandWorld(HAND_L_W) && hasRHand) {
+    // --- C. Dedicated Power Bank User's Live Hand-to-Hand USB-C Cord ---
+    if (pbf && rootRef.current && pbf.powerBankCharging && pbApiRef.current) {
+      const okL = pbApiRef.current.getLeftHandWorld(HAND_L_W);
+      const okR = pbApiRef.current.getRightHandWorld(HAND_R_W);
+      if (okL && okR) {
         rootRef.current.worldToLocal(HAND_L_W);
+        rootRef.current.worldToLocal(HAND_R_W);
         P0.copy(HAND_L_W);
         P1.copy(HAND_L_W).lerp(HAND_R_W, 0.33).add(new THREE.Vector3(0, -0.09, 0.04));
         P2.copy(HAND_L_W).lerp(HAND_R_W, 0.67).add(new THREE.Vector3(0, -0.09, 0.04));
         P3.copy(HAND_R_W);
         updateInstancedCord(phonePbCordRef.current, P0, P1, P2, P3, true);
         updateInstancedPulses(phonePbPulsesRef.current, P0, P1, P2, P3, true, pulseT);
-      } else {
-        if (phonePbCordRef.current) phonePbCordRef.current.visible = false;
-        if (phonePbPulsesRef.current) phonePbPulsesRef.current.visible = false;
       }
+    } else {
+      if (phonePbCordRef.current) phonePbCordRef.current.visible = false;
+      if (phonePbPulsesRef.current) phonePbPulsesRef.current.visible = false;
     }
   });
 
@@ -524,7 +582,18 @@ export const UseScenarios: React.FC = () => {
             <meshStandardMaterial color="#38bdf8" emissive="#38bdf8" emissiveIntensity={2.6} toneMapped={false} />
           </instancedMesh>
 
-          {/* Mode 2: Live Hand-to-Hand USB-C Cable bridging Borrowed Power Bank (L Hand) -> Smartphone (R Hand) */}
+          {/* 3B. Dedicated Independent Power Bank Commuter (NEVER jumps from USB Phone User!) */}
+          <RocketboxCommuter
+            avatarId="Male_Adult_04"
+            clipName="walk"
+            position={[10.6, -0.11, 3.50]}
+            rotationY={-Math.PI * 0.5}
+            timeOffset={0.65}
+            onFrameUpdate={animatePowerBankUser}
+            fallback={null}
+          />
+
+          {/* Live Hand-to-Hand USB-C Cable bridging Borrowed Power Bank (L Hand) -> Smartphone (R Hand) */}
           <instancedMesh ref={phonePbCordRef} args={[undefined, undefined, CORD_SEGS]} visible={false}>
             <cylinderGeometry args={[0.0055, 0.0055, 1, 8]} />
             <meshStandardMaterial color="#e2e8f0" roughness={0.45} />

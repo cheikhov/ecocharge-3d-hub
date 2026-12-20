@@ -123,6 +123,7 @@ const CHAPTERS: ExplainerChapter[] = [
         'Validation instantanée débloquant prise ou verrou.',
         'Prises 220 V Schuko et USB rapide protégées IP65.',
       ],
+      actionLabel: 'Tester le Terminal TPE',
     },
     ar: {
       tag: '03 · الواجهة والدفع',
@@ -134,6 +135,7 @@ const CHAPTERS: ExplainerChapter[] = [
         'تفعيل فوري للمأخذ أو القفل بعد تأكيد الدفع.',
         'مأخذ 220 فولت ومنافذ USB مقاومة للعوامل الجوية.',
       ],
+      actionLabel: 'تجربة الدفع واختيار الجهاز',
     },
   },
   {
@@ -301,10 +303,12 @@ export const StationExplainer: React.FC = () => {
     setShowDimensions,
     setActiveScenario,
     setShowBusinessModal,
+    setShowKioskModal,
+    setCinematicShot,
     triggerBikeAnim,
     triggerScooterAnim,
     triggerLaptopAnim,
-    triggerPhoneAnim,
+    triggerPowerBankAnim,
   } = useStationStore();
 
   const [stepIdx, setStepIdx] = useState(0);
@@ -343,13 +347,37 @@ export const StationExplainer: React.FC = () => {
     setAudioProgress(0);
   }, []);
 
-  // Synchronize 3D camera & view mode whenever chapter changes
+  // Synchronize cinematic multi-shot camera director, view mode & live story actions per chapter!
   useEffect(() => {
     setActiveScenario('all');
+    setCinematicShot(stepIdx);
     setActivePreset(chapter.preset);
     setViewMode(chapter.viewMode);
     setShowDimensions(Boolean(chapter.showDimensions));
-  }, [chapter, setActivePreset, setActiveScenario, setShowDimensions, setViewMode]);
+
+    // Story-driven live scene choreography matching each narrated chapter
+    if (chapter.id === 'bike') {
+      triggerBikeAnim('arrive');
+    } else if (chapter.id === 'scooter') {
+      triggerScooterAnim('arrive');
+    } else if (chapter.id === 'laptop') {
+      triggerLaptopAnim('arrive');
+    } else if (chapter.id === 'phone') {
+      triggerPowerBankAnim();
+    }
+  }, [
+    stepIdx,
+    chapter,
+    setActivePreset,
+    setActiveScenario,
+    setCinematicShot,
+    setShowDimensions,
+    setViewMode,
+    triggerBikeAnim,
+    triggerLaptopAnim,
+    triggerPowerBankAnim,
+    triggerScooterAnim,
+  ]);
 
   // Play studio-quality neural narration MP3 (Gemini 3.8 Flash TTS Sulafat) for current language & chapter
   useEffect(() => {
@@ -411,18 +439,20 @@ export const StationExplainer: React.FC = () => {
   };
 
   const handleChapterAction = () => {
-    if (chapter.id === 'bike') {
+    if (chapter.id === 'kiosk') {
+      setShowKioskModal(true);
+    } else if (chapter.id === 'bike') {
       triggerBikeAnim('arrive');
-      setActivePreset('bike');
+      setCinematicShot(3);
     } else if (chapter.id === 'scooter') {
       triggerScooterAnim('arrive');
-      setActivePreset('scooter');
+      setCinematicShot(4);
     } else if (chapter.id === 'laptop') {
       triggerLaptopAnim('arrive');
-      setActivePreset('laptop');
+      setCinematicShot(5);
     } else if (chapter.id === 'phone') {
-      triggerPhoneAnim('powerbank');
-      setActivePreset('powerbank');
+      triggerPowerBankAnim();
+      setCinematicShot(6);
     } else if (chapter.id === 'business') {
       setShowBusinessModal(true);
     }

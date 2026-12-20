@@ -167,23 +167,27 @@ interface FingerBoneSet {
   tip: THREE.Object3D[];
   thumbMid: THREE.Object3D | null;
   thumbTip: THREE.Object3D | null;
+  restQuats: Map<THREE.Object3D, THREE.Quaternion>;
 }
 
 function curlHandFingers(fingers: FingerBoneSet, baseRad: number, midRad: number, tipRad: number, thumbRad: number) {
-  Q_CURL.setFromAxisAngle(Z_AXIS, baseRad);
-  for (const b of fingers.base) b.quaternion.multiply(Q_CURL);
-  Q_CURL.setFromAxisAngle(Z_AXIS, midRad);
-  for (const b of fingers.mid) b.quaternion.multiply(Q_CURL);
-  Q_CURL.setFromAxisAngle(Z_AXIS, tipRad);
-  for (const b of fingers.tip) b.quaternion.multiply(Q_CURL);
-  if (fingers.thumbMid) {
-    Q_CURL.setFromAxisAngle(Z_AXIS, thumbRad);
-    fingers.thumbMid.quaternion.multiply(Q_CURL);
-  }
-  if (fingers.thumbTip) {
-    Q_CURL.setFromAxisAngle(Z_AXIS, thumbRad * 0.75);
-    fingers.thumbTip.quaternion.multiply(Q_CURL);
-  }
+  const apply = (b: THREE.Object3D, rad: number) => {
+    const rest = fingers.restQuats.get(b);
+    if (!rest) return;
+    Q_CURL.setFromAxisAngle(Z_AXIS, rad);
+    b.quaternion.copy(rest).multiply(Q_CURL);
+  };
+  for (const b of fingers.base) apply(b, baseRad);
+  for (const b of fingers.mid) apply(b, midRad);
+  for (const b of fingers.tip) apply(b, tipRad);
+  if (fingers.thumbMid) apply(fingers.thumbMid, thumbRad);
+  if (fingers.thumbTip) apply(fingers.thumbTip, thumbRad * 0.75);
+}
+
+function resetHandFingers(fingers: FingerBoneSet) {
+  fingers.restQuats.forEach((rest, b) => {
+    b.quaternion.copy(rest);
+  });
 }
 
 /**
@@ -436,9 +440,14 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
     lUpper: null,
     lFore: null,
     lHand: null,
-    rFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null },
-    lFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null },
+    rFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null, restQuats: new Map() },
+    lFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null, restQuats: new Map() },
   });
+
+  const smoothLeftTargetRef = useRef(new THREE.Vector3());
+  const smoothRightTargetRef = useRef(new THREE.Vector3());
+  const smoothLeftInitRef = useRef(false);
+  const smoothRightInitRef = useRef(false);
 
   const handPropsMeshesRef = useRef<AttachedHandMeshes | null>(null);
   const activeHandPropsRef = useRef<{ rightProp: RightHandProp; leftProp: LeftHandProp }>({
@@ -551,8 +560,14 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
         let lUpper: THREE.Object3D | null = null;
         let lFore: THREE.Object3D | null = null;
         let lHand: THREE.Object3D | null = null;
-        const rFingers: FingerBoneSet = { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null };
-        const lFingers: FingerBoneSet = { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null };
+        const rFingers: FingerBoneSet = { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null, restQuats: new Map() };
+        const lFingers: FingerBoneSet = { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null, restQuats: new Map() };
+        const regFinger = (set: FingerBoneSet, obj: THREE.Object3D, bucket: 'base' | 'mid' | 'tip' | 'thumbMid' | 'thumbTip') => {
+          set.restQuats.set(obj, obj.quaternion.clone());
+          if (bucket === 'thumbMid') set.thumbMid = obj;
+          else if (bucket === 'thumbTip') set.thumbTip = obj;
+          else set[bucket].push(obj);
+        };
         localClone.scene.traverse((obj) => {
           const norm = obj.name.toLowerCase().replace(/[^a-z0-9]/g, '');
           if (norm === 'bip01rupperarm') rUpper = obj;
@@ -561,16 +576,16 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
           else if (norm === 'bip01lupperarm') lUpper = obj;
           else if (norm === 'bip01lforearm') lFore = obj;
           else if (norm === 'bip01lhand') lHand = obj;
-          else if (/^bip01rfinger[1-4]$/.test(norm)) rFingers.base.push(obj);
-          else if (/^bip01rfinger[1-4]1$/.test(norm)) rFingers.mid.push(obj);
-          else if (/^bip01rfinger[1-4]2$/.test(norm)) rFingers.tip.push(obj);
-          else if (norm === 'bip01rfinger01') rFingers.thumbMid = obj;
-          else if (norm === 'bip01rfinger02') rFingers.thumbTip = obj;
-          else if (/^bip01lfinger[1-4]$/.test(norm)) lFingers.base.push(obj);
-          else if (/^bip01lfinger[1-4]1$/.test(norm)) lFingers.mid.push(obj);
-          else if (/^bip01lfinger[1-4]2$/.test(norm)) lFingers.tip.push(obj);
-          else if (norm === 'bip01lfinger01') lFingers.thumbMid = obj;
-          else if (norm === 'bip01lfinger02') lFingers.thumbTip = obj;
+          else if (/^bip01rfinger[1-4]$/.test(norm)) regFinger(rFingers, obj, 'base');
+          else if (/^bip01rfinger[1-4]1$/.test(norm)) regFinger(rFingers, obj, 'mid');
+          else if (/^bip01rfinger[1-4]2$/.test(norm)) regFinger(rFingers, obj, 'tip');
+          else if (norm === 'bip01rfinger01') regFinger(rFingers, obj, 'thumbMid');
+          else if (norm === 'bip01rfinger02') regFinger(rFingers, obj, 'thumbTip');
+          else if (/^bip01lfinger[1-4]$/.test(norm)) regFinger(lFingers, obj, 'base');
+          else if (/^bip01lfinger[1-4]1$/.test(norm)) regFinger(lFingers, obj, 'mid');
+          else if (/^bip01lfinger[1-4]2$/.test(norm)) regFinger(lFingers, obj, 'tip');
+          else if (norm === 'bip01lfinger01') regFinger(lFingers, obj, 'thumbMid');
+          else if (norm === 'bip01lfinger02') regFinger(lFingers, obj, 'thumbTip');
         });
         bonesRef.current = { rUpper, rFore, rHand, lUpper, lFore, lHand, rFingers, lFingers };
 
@@ -635,8 +650,8 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
         lUpper: null,
         lFore: null,
         lHand: null,
-        rFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null },
-        lFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null },
+        rFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null, restQuats: new Map() },
+        lFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null, restQuats: new Map() },
       };
       initializedRef.current = false;
       localClone?.dispose();
@@ -735,9 +750,17 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
           V_T.set(cmd.leftTargetLocal[0], cmd.leftTargetLocal[1], cmd.leftTargetLocal[2]);
           grp.localToWorld(V_T);
         }
-        // Left elbow pole: slightly left (+X local), down (-Y), back (-Z local)
-        V_POLE.set(cosY * 0.55 - sinY * 0.35, -0.78, -sinY * 0.55 - cosY * 0.35);
-        solveTwoBoneArmIK(bones.lUpper, bones.lFore, bones.lHand, V_T, V_POLE, leftWRef.current);
+        if (!smoothLeftInitRef.current || smoothLeftTargetRef.current.distanceTo(V_T) > 1.2) {
+          smoothLeftTargetRef.current.copy(V_T);
+          smoothLeftInitRef.current = true;
+        } else {
+          smoothLeftTargetRef.current.lerp(V_T, 1 - Math.exp(-16 * dt));
+        }
+        // Left elbow pole: firmly left (+X local), down (-Y), slightly back (-Z local) -> never flips!
+        V_POLE.set(cosY * 0.65 - sinY * 0.30, -0.78, -sinY * 0.65 - cosY * 0.30);
+        solveTwoBoneArmIK(bones.lUpper, bones.lFore, bones.lHand, smoothLeftTargetRef.current, V_POLE, leftWRef.current);
+      } else {
+        smoothLeftInitRef.current = false;
       }
 
       if (rightWRef.current > 0.02 && bones.rUpper && bones.rFore && bones.rHand) {
@@ -748,31 +771,36 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
           V_T.set(cmd.rightTargetLocal[0], cmd.rightTargetLocal[1], cmd.rightTargetLocal[2]);
           grp.localToWorld(V_T);
         }
-        // Right elbow pole: slightly right (-X local), down (-Y), back (-Z local)
-        V_POLE.set(-cosY * 0.55 - sinY * 0.35, -0.78, sinY * 0.55 - cosY * 0.35);
-        solveTwoBoneArmIK(bones.rUpper, bones.rFore, bones.rHand, V_T, V_POLE, rightWRef.current);
+        if (!smoothRightInitRef.current || smoothRightTargetRef.current.distanceTo(V_T) > 1.2) {
+          smoothRightTargetRef.current.copy(V_T);
+          smoothRightInitRef.current = true;
+        } else {
+          smoothRightTargetRef.current.lerp(V_T, 1 - Math.exp(-16 * dt));
+        }
+        // Right elbow pole: firmly right (-X local), down (-Y), slightly back (-Z local) -> never flips!
+        V_POLE.set(-cosY * 0.65 - sinY * 0.30, -0.78, sinY * 0.65 - cosY * 0.30);
+        solveTwoBoneArmIK(bones.rUpper, bones.rFore, bones.rHand, smoothRightTargetRef.current, V_POLE, rightWRef.current);
+      } else {
+        smoothRightInitRef.current = false;
       }
 
-      // Orient hand wrist & curl fingers anatomically so smartphones, cards, power banks & handlebars are held realistically!
+      // Orient hand wrist & curl fingers cleanly from restQuats (zero cumulative frame-over-frame spasms!)
       const { rightProp, leftProp } = activeHandPropsRef.current;
 
       if (bones.rHand) {
         if (rightProp === 'phone' && rightWRef.current > 0.15) {
           bones.rHand.getWorldPosition(V_HAND_W);
           if (cmd.rightTargetStation) {
-            // Tapping NFC terminal: phone stands upright (+Z up), back (-Y) faces forward toward terminal!
             V_DES.set(-sinY, 0.25, -cosY).normalize();
             orientHandBoneWorld(bones.rHand, V_DES, V_UP_W, rightWRef.current);
           } else {
-            // Reading smartphone naturally: cupped palm & glowing screen (+Y) face straight toward commuter's eyes!
             V_EYES_W.set(0, 1.56, 0.04);
             grp.localToWorld(V_EYES_W);
             V_DES.subVectors(V_EYES_W, V_HAND_W).normalize();
             orientHandBoneWorld(bones.rHand, V_DES, V_UP_W, rightWRef.current);
           }
-          curlHandFingers(bones.rFingers, 0.30, 0.85, 0.65, 0.38);
+          curlHandFingers(bones.rFingers, 0.28, 0.80, 0.62, 0.36);
         } else if (rightProp === 'card' && rightWRef.current > 0.15) {
-          // Holding bank card cleanly flat toward reader slot
           V_DES.set(0, 1, 0);
           V_CUR.set(-cosY, 0, sinY);
           orientHandBoneWorld(bones.rHand, V_DES, V_CUR, rightWRef.current * 0.85);
@@ -780,26 +808,27 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
         } else if (rightProp === 'charger') {
           curlHandFingers(bones.rFingers, 0.45, 0.82, 0.62, 0.42);
         } else if (rightWRef.current > 0.45 && cmd.rightTargetStation) {
-          // Gripping bicycle/scooter handlebar or plug connector firmly
-          curlHandFingers(bones.rFingers, 0.68, 1.02, 0.82, 0.55);
+          curlHandFingers(bones.rFingers, 0.65, 0.96, 0.78, 0.52);
+        } else {
+          resetHandFingers(bones.rFingers);
         }
       }
 
       if (bones.lHand) {
         if (leftProp === 'powerbank' && leftWRef.current > 0.15) {
-          // Cradling Power Bank cleanly in cupped left palm (+Y facing up toward commuter's eyes, -Z up)
           bones.lHand.getWorldPosition(V_HAND_W);
           V_EYES_W.set(0, 1.56, 0.06);
           grp.localToWorld(V_EYES_W);
           V_DES.subVectors(V_EYES_W, V_HAND_W).normalize();
-          V_CUR.set(0, -1, 0); // On L hand, -Z is thumb/top!
+          V_CUR.set(0, -1, 0);
           orientHandBoneWorld(bones.lHand, V_DES, V_CUR, leftWRef.current);
           curlHandFingers(bones.lFingers, 0.34, 0.78, 0.58, 0.36);
         } else if (leftProp === 'laptop') {
           curlHandFingers(bones.lFingers, 0.42, 0.75, 0.55, 0.32);
         } else if (leftWRef.current > 0.45 && cmd.leftTargetStation) {
-          // Gripping bicycle/scooter handlebar firmly
-          curlHandFingers(bones.lFingers, 0.68, 1.02, 0.82, 0.55);
+          curlHandFingers(bones.lFingers, 0.65, 0.96, 0.78, 0.52);
+        } else {
+          resetHandFingers(bones.lFingers);
         }
       }
     }

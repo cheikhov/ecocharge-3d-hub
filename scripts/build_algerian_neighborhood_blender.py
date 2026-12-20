@@ -780,49 +780,60 @@ def add_curved_leaf_card(bm, uv_layer, center_three, size, yaw, pitch, roll, ben
 
 
 def add_leaf_sprig_star(bm, uv_layer, center_three, size, rng):
+    """Fine 4-card crossed botanical leaf cluster with soft outward dome curvature."""
     base_yaw = rng.uniform(0, math.pi)
     for k in range(3):
-        yaw = base_yaw + k * (math.pi / 3.0) + rng.uniform(-0.22, 0.22)
-        pitch = rng.uniform(-0.48, 0.48)
-        roll = rng.uniform(-0.35, 0.35)
-        add_curved_leaf_card(bm, uv_layer, center_three, size * rng.uniform(0.86, 1.16), yaw, pitch, roll, bend=0.17)
+        yaw = base_yaw + k * (math.pi / 3.0) + rng.uniform(-0.26, 0.26)
+        pitch = rng.uniform(-0.52, 0.52)
+        roll = rng.uniform(-0.38, 0.38)
+        add_curved_leaf_card(bm, uv_layer, center_three, size * rng.uniform(0.84, 1.12), yaw, pitch, roll, bend=0.20)
     add_curved_leaf_card(
         bm,
         uv_layer,
-        (center_three[0], center_three[1] + size * 0.14, center_three[2]),
-        size * 0.94,
+        (center_three[0], center_three[1] + size * 0.12, center_three[2]),
+        size * 0.90,
         rng.uniform(0, 6.28),
-        math.pi * 0.42 + rng.uniform(-0.2, 0.2),
+        math.pi * 0.40 + rng.uniform(-0.22, 0.22),
         rng.uniform(-0.3, 0.3),
-        bend=0.18,
+        bend=0.20,
     )
 
 
 def build_citrus_courtyard_tree(bm_bark, bm_leaves, uv_leaves, base_three, seed, scale=1.0):
+    """Refined Mediterranean bitter-orange courtyard tree with graceful curved trunk and lush fine layered canopy."""
     rng = random.Random(seed)
     bx, by, bz = base_three
-    trunk_h = 1.98 * scale
-    lean_x = rng.uniform(-0.14, 0.14) * scale
-    lean_z = rng.uniform(-0.14, 0.14) * scale
+    trunk_h = 1.92 * scale
+    lean_x = rng.uniform(-0.12, 0.12) * scale
+    lean_z = rng.uniform(-0.12, 0.12) * scale
 
-    # Flared root collar -> smooth 4-segment curving trunk
+    # Graceful flared root collar -> smooth 5-segment curving trunk
     p0 = (bx, by, bz)
-    p05 = (bx + lean_x * 0.12, by + trunk_h * 0.14, bz + lean_z * 0.12)
-    p1 = (bx + lean_x * 0.40, by + trunk_h * 0.42, bz + lean_z * 0.40)
-    p2 = (bx + lean_x * 0.78, by + trunk_h * 0.74, bz + lean_z * 0.78)
+    p05 = (bx + lean_x * 0.10, by + trunk_h * 0.15, bz + lean_z * 0.10)
+    p1 = (bx + lean_x * 0.35, by + trunk_h * 0.42, bz + lean_z * 0.35)
+    p2 = (bx + lean_x * 0.72, by + trunk_h * 0.74, bz + lean_z * 0.72)
     p3 = (bx + lean_x, by + trunk_h, bz + lean_z)
-    add_organic_branch(bm_bark, p0, p05, 0.24 * scale, 0.17 * scale, segs=12)
-    add_organic_branch(bm_bark, p05, p1, 0.17 * scale, 0.145 * scale, segs=12)
-    add_organic_branch(bm_bark, p1, p2, 0.145 * scale, 0.12 * scale, segs=10)
-    add_organic_branch(bm_bark, p2, p3, 0.12 * scale, 0.10 * scale, segs=10)
+    add_organic_branch(bm_bark, p0, p05, 0.20 * scale, 0.145 * scale, segs=14)
+    add_organic_branch(bm_bark, p05, p1, 0.145 * scale, 0.122 * scale, segs=12)
+    add_organic_branch(bm_bark, p1, p2, 0.122 * scale, 0.102 * scale, segs=12)
+    add_organic_branch(bm_bark, p2, p3, 0.102 * scale, 0.084 * scale, segs=10)
 
-    add_leaf_sprig_star(bm_leaves, uv_leaves, (p3[0], p3[1] + 0.85 * scale, p3[2]), 1.38 * scale, rng)
+    # Inner lush canopy core clusters (eliminates bare coarse sticks in middle of tree!)
+    for c_off in [
+        (0.0, 0.56, 0.0),
+        (0.32, 0.72, 0.24),
+        (-0.32, 0.70, -0.22),
+        (0.24, 0.76, -0.28),
+        (-0.26, 0.74, 0.28),
+    ]:
+        pt = (p3[0] + c_off[0] * scale, p3[1] + c_off[1] * scale, p3[2] + c_off[2] * scale)
+        add_leaf_sprig_star(bm_leaves, uv_leaves, pt, rng.uniform(0.74, 0.90) * scale, rng)
 
-    n_limbs = 6
+    n_limbs = 7
     for i in range(n_limbs):
-        ang = (2.0 * math.pi * i / n_limbs) + rng.uniform(-0.22, 0.22)
-        spread = rng.uniform(0.95, 1.32) * scale
-        rise = rng.uniform(0.75, 1.28) * scale
+        ang = (2.0 * math.pi * i / n_limbs) + rng.uniform(-0.18, 0.18)
+        spread = rng.uniform(0.88, 1.24) * scale
+        rise = rng.uniform(0.68, 1.18) * scale
         b_mid = (
             p3[0] + math.cos(ang) * spread * 0.52,
             p3[1] + rise * 0.54,
@@ -833,23 +844,42 @@ def build_citrus_courtyard_tree(bm_bark, bm_leaves, uv_leaves, base_three, seed,
             p3[1] + rise,
             p3[2] + math.sin(ang) * spread,
         )
-        add_organic_branch(bm_bark, p3, b_mid, 0.078 * scale, 0.052 * scale, segs=8)
-        add_organic_branch(bm_bark, b_mid, b_end, 0.052 * scale, 0.030 * scale, segs=7)
+        add_organic_branch(bm_bark, p3, b_mid, 0.064 * scale, 0.042 * scale, segs=9)
+        add_organic_branch(bm_bark, b_mid, b_end, 0.042 * scale, 0.022 * scale, segs=7)
+
+        # Mid-branch fine foliage fill
+        add_leaf_sprig_star(
+            bm_leaves,
+            uv_leaves,
+            (b_mid[0], b_mid[1] + 0.18 * scale, b_mid[2]),
+            rng.uniform(0.72, 0.88) * scale,
+            rng,
+        )
 
         for sub in (-1, 1):
-            sang = ang + sub * rng.uniform(0.38, 0.62)
+            sang = ang + sub * rng.uniform(0.36, 0.58)
             s_end = (
-                b_mid[0] + math.cos(sang) * 0.78 * scale,
-                b_mid[1] + rng.uniform(0.42, 0.90) * scale,
-                b_mid[2] + math.sin(sang) * 0.78 * scale,
+                b_mid[0] + math.cos(sang) * 0.68 * scale,
+                b_mid[1] + rng.uniform(0.36, 0.82) * scale,
+                b_mid[2] + math.sin(sang) * 0.68 * scale,
             )
-            add_organic_branch(bm_bark, b_mid, s_end, 0.038 * scale, 0.020 * scale, segs=6)
-            add_leaf_sprig_star(bm_leaves, uv_leaves, s_end, rng.uniform(1.02, 1.28) * scale, rng)
+            add_organic_branch(bm_bark, b_mid, s_end, 0.030 * scale, 0.015 * scale, segs=6)
+            add_leaf_sprig_star(bm_leaves, uv_leaves, s_end, rng.uniform(0.68, 0.86) * scale, rng)
 
-        add_leaf_sprig_star(bm_leaves, uv_leaves, b_end, rng.uniform(1.10, 1.38) * scale, rng)
+        add_leaf_sprig_star(bm_leaves, uv_leaves, b_end, rng.uniform(0.74, 0.92) * scale, rng)
 
-    add_leaf_sprig_star(bm_leaves, uv_leaves, (p3[0], p3[1] + 1.58 * scale, p3[2]), 1.38 * scale, rng)
-    add_leaf_sprig_star(bm_leaves, uv_leaves, (p3[0] + 0.34 * scale, p3[1] + 1.34 * scale, p3[2] - 0.25 * scale), 1.18 * scale, rng)
+    # Full soft upper dome crown (7 fine overlapping clusters instead of 2 giant coarse blobs)
+    for top_off in [
+        (0.0, 1.48, 0.0),
+        (0.42, 1.26, 0.16),
+        (-0.42, 1.28, -0.14),
+        (0.16, 1.24, 0.44),
+        (-0.18, 1.26, -0.42),
+        (0.28, 1.38, -0.26),
+        (-0.28, 1.36, 0.28),
+    ]:
+        pt = (p3[0] + top_off[0] * scale, p3[1] + top_off[1] * scale, p3[2] + top_off[2] * scale)
+        add_leaf_sprig_star(bm_leaves, uv_leaves, pt, rng.uniform(0.72, 0.92) * scale, rng)
 
 
 def build_algerian_date_palm(bm_bark, bm_palm, uv_palm, base_three, height, curve_vec, seed):

@@ -20,6 +20,7 @@ export const CentralKiosk: React.FC = () => {
     tamperAlarm,
     explodeAmount,
     viewMode,
+    setShowKioskModal,
   } = useStationStore();
 
   const frontDoorRef = useRef<THREE.Group>(null);
@@ -191,8 +192,14 @@ export const CentralKiosk: React.FC = () => {
           tamperAlarm={tamperAlarm}
         />
 
-        {/* Interactive OLED Screen Mesh (selective Bloom glow via emissiveIntensity > 1.1) */}
-        <mesh position={[0, 2.02, 0.318]}>
+        {/* Interactive OLED Screen Mesh (clickable -> opens Kiosk Payment & Device Selector!) */}
+        <mesh
+          position={[0, 2.02, 0.322]}
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowKioskModal(true);
+          }}
+        >
           <planeGeometry args={[0.73, 1.44]} />
           <meshPhysicalMaterial
             map={screenTexture}
@@ -205,16 +212,24 @@ export const CentralKiosk: React.FC = () => {
             toneMapped={false}
             transparent={isXray}
             opacity={isXray ? 0.22 : 1}
+            polygonOffset
+            polygonOffsetFactor={-2}
           />
         </mesh>
 
         {/* Animated GLSL Concentric NFC Contactless Wave Shader */}
         {!isXray && (
-          <NfcRadarRing position={[0.165, 1.66, 0.322]} activeBoost={nfcActive} powerOutage={powerOutage} />
+          <NfcRadarRing position={[0.165, 1.66, 0.326]} activeBoost={nfcActive} powerOutage={powerOutage} />
         )}
 
-        {/* Dedicated Credit Card (CIB / Edahabia / Visa) & Contactless NFC Payment Terminal (TPE) */}
-        <group position={[0, 1.18, 0.315]}>
+        {/* Dedicated Credit Card (CIB / Edahabia / Visa) & Contactless NFC Payment Terminal (TPE) — Clickable! */}
+        <group
+          position={[0, 1.18, 0.315]}
+          onClick={(e) => {
+            e.stopPropagation();
+            setShowKioskModal(true);
+          }}
+        >
           <RoundedBox args={[0.56, 0.145, 0.042]} radius={0.012} smoothness={2} castShadow>
             <meshStandardMaterial color="#181f29" metalness={0.82} roughness={0.26} />
           </RoundedBox>

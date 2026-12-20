@@ -31,14 +31,14 @@ export const BasePlinth: React.FC = React.memo(() => {
       {/* Blender-modeled Architectural Precast Concrete Plinth, Sub-Frame Tray, Corner Bumpers & Planter Frames */}
       <BlenderModel url="/models/ecocharge_plinth.glb" powerOutage={powerOutage} />
 
-      {/* Front Architectural ECOCHARGE Fascia Plate (9.20m spacious plinth) */}
-      <mesh position={[0, 0.135, 1.734]}>
+      {/* Front Architectural ECOCHARGE Fascia Plate (9.20m spacious plinth, zero Z-fighting) */}
+      <mesh position={[0, 0.135, 1.738]}>
         <planeGeometry args={[8.65, 0.255]} />
-        <meshStandardMaterial map={frontTex} roughness={0.42} metalness={0.04} />
+        <meshStandardMaterial map={frontTex} roughness={0.42} metalness={0.04} polygonOffset polygonOffsetFactor={-2} />
       </mesh>
 
-      {/* Realistic Dark Rolled Asphalt Mobility Bay Roadbed */}
-      <mesh position={[0, 0.294, 0.04]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      {/* Realistic Dark Rolled Asphalt Mobility Bay Roadbed (cleanly proud of plinth slab, zero Z-fighting) */}
+      <mesh position={[0, 0.304, 0.04]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[7.22, 3.04]} />
         <meshStandardMaterial
           map={asphaltPbr.map}
@@ -47,11 +47,13 @@ export const BasePlinth: React.FC = React.memo(() => {
           roughnessMap={asphaltPbr.roughnessMap}
           roughness={0.88}
           metalness={0.06}
+          polygonOffset
+          polygonOffsetFactor={-1}
         />
       </mesh>
 
       {/* Left Architectural Moss/Grass Planter Bed */}
-      <RoundedBox args={[0.92, 0.045, 3.00]} radius={0.014} smoothness={2} position={[-4.04, 0.3, 0.06]} receiveShadow>
+      <RoundedBox args={[0.92, 0.045, 3.00]} radius={0.014} smoothness={2} position={[-4.04, 0.306, 0.06]} receiveShadow>
         <meshStandardMaterial
           map={grassPbr.map}
           normalMap={grassPbr.normalMap}
@@ -66,7 +68,7 @@ export const BasePlinth: React.FC = React.memo(() => {
       </mesh>
 
       {/* Right Architectural Moss/Grass Planter Bed + Minimalist Architectural Planter Vessel */}
-      <RoundedBox args={[0.92, 0.045, 3.00]} radius={0.014} smoothness={2} position={[4.04, 0.3, 0.06]} receiveShadow>
+      <RoundedBox args={[0.92, 0.045, 3.00]} radius={0.014} smoothness={2} position={[4.04, 0.306, 0.06]} receiveShadow>
         <meshStandardMaterial
           map={grassPbr.map}
           normalMap={grassPbr.normalMap}

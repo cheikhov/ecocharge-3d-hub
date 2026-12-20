@@ -73,6 +73,7 @@ export const SimulationDrawer: React.FC = () => {
     triggerScooterAnim,
     triggerLaptopAnim,
     triggerPhoneAnim,
+    triggerPowerBankAnim,
     replayAllArrivals,
   } = useStationStore();
 
@@ -309,42 +310,26 @@ export const SimulationDrawer: React.FC = () => {
                 </div>
               </div>
 
-              {/* Phone User — 2 Animations (USB Outlet vs Power Bank Borrow/Charge/Return) */}
+              {/* Dedicated Phone USB User (stays on Kiosk USB side — never jumps to Power Bank!) */}
               <div className="space-y-1">
                 <div className="text-[10px] text-white/60 flex items-center gap-1.5">
                   <Smartphone className="w-3 h-3 text-sky-400" />
-                  <span>{lang === 'fr' ? 'Téléphone (2 scénarios)' : 'Phone User (2 Modes)'}</span>
+                  <span>{lang === 'fr' ? 'Téléphone · Prise USB Borne' : 'Phone · Kiosk USB Port'}</span>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerPhoneAnim('outlet');
-                      setActivePreset('phone');
-                    }}
-                    className={`py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
-                      phoneAnim.mode === 'outlet'
-                        ? 'bg-sky-400 text-slate-950 font-semibold'
-                        : 'bg-white/8 text-white/80 hover:bg-white/15'
-                    }`}
-                  >
-                    {lang === 'fr' ? 'Prise USB Borne' : 'Plug USB Outlet'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      triggerPhoneAnim('powerbank');
-                      setActivePreset('powerbank');
-                    }}
-                    className={`py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
-                      phoneAnim.mode === 'powerbank'
-                        ? 'bg-emerald-400 text-slate-950 font-semibold'
-                        : 'bg-white/8 text-white/80 hover:bg-white/15'
-                    }`}
-                  >
-                    {lang === 'fr' ? 'Power Bank (Aller/Retour)' : 'Borrow & Return PB'}
-                  </button>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    triggerPhoneAnim('outlet');
+                    setActivePreset('phone');
+                  }}
+                  className={`w-full py-1.5 px-2 rounded-xl text-[10.5px] font-medium transition-all ${
+                    phoneAnim.mode === 'outlet'
+                      ? 'bg-sky-400 text-slate-950 font-semibold'
+                      : 'bg-white/8 text-white/80 hover:bg-white/15'
+                  }`}
+                >
+                  {lang === 'fr' ? 'Rejouer Paiement NFC & Charge USB' : 'Replay NFC Pay & USB Charge'}
+                </button>
               </div>
 
               {/* Laptop User — Plug Own Charger 220V -> Laptop */}
@@ -698,8 +683,22 @@ export const SimulationDrawer: React.FC = () => {
               </span>
             </div>
 
-            {/* Open Locker Door + Inspect / Open Power Bank Casing */}
+            {/* Dedicated Power Bank Locker Animation + Door + Inspector */}
             <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  triggerPowerBankAnim();
+                  setActivePreset('powerbank');
+                }}
+                className="w-full py-2.5 px-3 rounded-full bg-emerald-400 hover:bg-emerald-300 text-slate-950 text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md"
+              >
+                <Play className="w-3.5 h-3.5 fill-current" />
+                {lang === 'fr'
+                  ? 'Animation : Carte → Emprunter → Charger → Rendre'
+                  : 'Animate: Card → Borrow → Charge → Return'}
+              </button>
+
               <button
                 type="button"
                 onClick={toggleLockerDoor}

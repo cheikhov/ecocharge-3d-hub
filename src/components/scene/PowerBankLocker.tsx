@@ -224,7 +224,7 @@ export const PowerBankLocker: React.FC = () => {
     toggleLockerDoor,
     inspectingPowerBank,
     powerBankExploded,
-    phoneAnim,
+    powerBankAnim,
     activeScenario,
   } = useStationStore();
 
@@ -251,23 +251,22 @@ export const PowerBankLocker: React.FC = () => {
 
   const shouldDoorBeOpen = lockerDoorOpen || inspectingPowerBank || pulseOpen;
 
-  // Synchronize hinged glass locker door & Slot #1 visibility smoothly at 60fps with Phone User Power Bank choreography!
+  // Synchronize hinged glass locker door (swings WIDE -144° completely clear of Slot #1!) with dedicated Power Bank user!
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
-    const showPhone = activeScenario === 'all' || activeScenario === 'phone';
-    const isPbChoreo = showPhone && phoneAnim.mode === 'powerbank';
+    const showPb = activeScenario === 'all' || activeScenario === 'phone';
     let choreoDoor = false;
     let slot0Borrowed = false;
-    if (isPbChoreo) {
-      const elapsed = Math.max(0, performance.now() / 1000 - phoneAnim.startedAt);
+    if (showPb && powerBankAnim.active) {
+      const elapsed = Math.max(0, performance.now() / 1000 - powerBankAnim.startedAt);
       const pFrame = samplePhoneSequence(elapsed, 'powerbank', powerOutage);
       choreoDoor = pFrame.lockerDoorOpen;
       slot0Borrowed = pFrame.slot0Borrowed;
     }
 
     if (doorPivotRef.current) {
-      const targetRot = shouldDoorBeOpen || choreoDoor ? -Math.PI * 0.62 : 0;
-      doorPivotRef.current.rotation.y = THREE.MathUtils.damp(doorPivotRef.current.rotation.y, targetRot, 7.5, dt);
+      const targetRot = shouldDoorBeOpen || choreoDoor ? -Math.PI * 0.80 : 0;
+      doorPivotRef.current.rotation.y = THREE.MathUtils.damp(doorPivotRef.current.rotation.y, targetRot, 11.0, dt);
     }
     if (slot0WrapRef.current) {
       slot0WrapRef.current.visible = !slot0Borrowed;
@@ -304,7 +303,7 @@ export const PowerBankLocker: React.FC = () => {
         powerOutage={powerOutage}
       />
 
-      <mesh position={[0, 1.56, 0.102]}>
+      <mesh position={[0, 1.56, 0.108]}>
         <planeGeometry args={[0.8, 0.27]} />
         <meshStandardMaterial
           map={headerTex}
@@ -312,6 +311,8 @@ export const PowerBankLocker: React.FC = () => {
           emissive="#ffffff"
           emissiveIntensity={powerOutage ? 0.08 : 0.85}
           roughness={0.25}
+          polygonOffset
+          polygonOffsetFactor={-2}
         />
       </mesh>
 

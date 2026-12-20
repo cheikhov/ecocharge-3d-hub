@@ -4,6 +4,7 @@ import { SceneCanvas } from './components/scene/SceneCanvas';
 import { TopBar } from './components/hud/TopBar';
 import { SimulationDrawer } from './components/hud/SimulationDrawer';
 import { BusinessModelModal } from './components/hud/BusinessModelModal';
+import { KioskPaymentModal } from './components/hud/KioskPaymentModal';
 import { StationExplainer } from './components/hud/StationExplainer';
 
 const AppShell: React.FC = () => {
@@ -24,6 +25,7 @@ const AppShell: React.FC = () => {
       </section>
 
       <BusinessModelModal />
+      <KioskPaymentModal />
     </main>
   );
 };

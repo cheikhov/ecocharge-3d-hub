@@ -234,7 +234,7 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
       </mesh>
 
       {/* Ornamental Glazed Algerian Zellige Mosaic Border Ribbon Framing the 9.2m ECOCHARGE Hub */}
-      <group position={[0, -1.206, 0]}>
+      <group position={[0, -1.201, 0]}>
         <mesh position={[0, 0, 2.24]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
           <planeGeometry args={[10.7, 0.34]} />
           <meshStandardMaterial
@@ -243,6 +243,8 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
             normalScale={NORMAL_MED}
             roughness={0.26}
             metalness={0.06}
+            polygonOffset
+            polygonOffsetFactor={-2}
           />
         </mesh>
         <mesh position={[0, 0, -2.24]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -253,6 +255,8 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
             normalScale={NORMAL_MED}
             roughness={0.26}
             metalness={0.06}
+            polygonOffset
+            polygonOffsetFactor={-2}
           />
         </mesh>
         <mesh position={[-5.18, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -263,6 +267,8 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
             normalScale={NORMAL_MED}
             roughness={0.26}
             metalness={0.06}
+            polygonOffset
+            polygonOffsetFactor={-2}
           />
         </mesh>
         <mesh position={[5.18, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
@@ -273,17 +279,19 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
             normalScale={NORMAL_MED}
             roughness={0.26}
             metalness={0.06}
+            polygonOffset
+            polygonOffsetFactor={-2}
           />
         </mesh>
       </group>
 
       {/* Warm Beveled Algerian Travertine Stone Curb Separating Plaza, Cycle Lane & Street */}
-      <RoundedBox args={[36, 0.065, 0.22]} radius={0.015} smoothness={2} position={[0, -1.19, 4.02]} receiveShadow castShadow>
+      <RoundedBox args={[36, 0.065, 0.22]} radius={0.015} smoothness={2} position={[0, -1.186, 4.02]} receiveShadow castShadow>
         <meshStandardMaterial color="#c9b89f" roughness={0.68} metalness={0.03} />
       </RoundedBox>
 
       {/* Dark Rolled Asphalt Residential Neighborhood Street */}
-      <mesh position={[0, -1.205, 6.08]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, -1.20, 6.08]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[38, 3.9]} />
         <meshStandardMaterial
           map={outerAsphaltPbr.map}
@@ -292,13 +300,15 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
           roughnessMap={outerAsphaltPbr.roughnessMap}
           roughness={0.86}
           metalness={0.05}
+          polygonOffset
+          polygonOffsetFactor={-1}
         />
       </mesh>
 
       {/* Dedicated Emerald Eco-Mobility Cycle Lane Running Along Front of Placette */}
-      <mesh position={[0, -1.204, 3.28]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, -1.196, 3.28]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[28, 1.32]} />
-        <meshStandardMaterial map={cycleTex} roughness={0.80} metalness={0.05} />
+        <meshStandardMaterial map={cycleTex} roughness={0.80} metalness={0.05} polygonOffset polygonOffsetFactor={-3} />
       </mesh>
 
       {/* Instanced Anodized Cycle-Lane Safety Bollards (2 draw calls) */}

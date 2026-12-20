@@ -405,8 +405,8 @@ export function sampleBikeSequence(
       };
     }
 
-    // PHASE 8 (t >= 23.2s): STOPS HERE! Bike charging + user holds his REAL glowing phone!
-    const stepBack = smoothstep(23.2, 24.1, t);
+    // PHASE 8 (t >= 23.2s): STOPS HERE! Calm 1-handed phone hold (zero torso clipping / zero spasm!)
+    const stepBack = smoothstep(23.2, 24.2, t);
     return {
       bikePos: [-2.42, 0.33, 0.08],
       bikeYaw: 0,
@@ -416,12 +416,16 @@ export function sampleBikeSequence(
       bayStage: 'charging',
       plugProgress: 1,
       isCharging: !powerOutage,
-      riderPos: [-1.74, 0.31, THREE.MathUtils.lerp(0.34, 0.46, stepBack)],
-      riderYaw: lerpAngle(-1.72, -1.85, stepBack),
+      riderPos: [
+        THREE.MathUtils.lerp(-1.74, -1.68, stepBack),
+        0.31,
+        THREE.MathUtils.lerp(0.34, 0.54, stepBack),
+      ],
+      riderYaw: lerpAngle(-1.72, -1.96, stepBack),
       riderClip: 'idle_breathe',
       riderVisible: true,
       wheelTravel: 11.63,
-      armIK: { rightTargetLocal: [-0.06, 1.20, 0.34], leftTargetLocal: [0.10, 1.12, 0.28], rightWeight: 0.94, leftWeight: 0.55 },
+      armIK: { rightTargetLocal: [-0.14, 1.19, 0.35], rightWeight: 0.92 },
       rightProp: 'phone',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -430,7 +434,7 @@ export function sampleBikeSequence(
     };
   }
 
-  // ==================== BIKE LEAVE ANIMATION ====================
+  // ==================== BIKE LEAVE ANIMATION (Natural Forward Handlebar Grip + Smooth U-Turn!) ====================
   if (t < 2.0) {
     const unplugU = 1.0 - smoothstep(0.4, 1.7, t);
     const arcLift = Math.sin(unplugU * Math.PI) * 0.14;
@@ -448,7 +452,7 @@ export function sampleBikeSequence(
       bayStage: unplugU > 0.5 ? 'charging' : 'locked',
       plugProgress: unplugU,
       isCharging: false,
-      riderPos: [-1.74, 0.31, THREE.MathUtils.lerp(0.46, 0.34, smoothstep(0.0, 0.4, t))],
+      riderPos: [THREE.MathUtils.lerp(-1.68, -1.74, smoothstep(0.0, 0.4, t)), 0.31, THREE.MathUtils.lerp(0.54, 0.34, smoothstep(0.0, 0.4, t))],
       riderYaw: -1.72,
       riderClip: 'idle_breathe',
       riderVisible: true,
@@ -477,7 +481,7 @@ export function sampleBikeSequence(
       plugProgress: 0,
       isCharging: false,
       riderPos: [TMP_A.x, TMP_A.y, TMP_A.z],
-      riderYaw: u > 0.85 ? lerpAngle(tanYaw, 0.0, (u - 0.85) / 0.15) : tanYaw,
+      riderYaw: u > 0.80 ? lerpAngle(tanYaw, 1.75, (u - 0.80) / 0.20) : tanYaw,
       riderClip: 'walk',
       riderVisible: true,
       wheelTravel: 11.63,
@@ -489,15 +493,17 @@ export function sampleBikeSequence(
       ignoreBikeHitbox: false,
     };
   }
-  if (t < 8.6) {
-    const u = cruiseEase(5.6, 8.6, t, 0.16);
+  // Phase 3 (5.6 -> 8.8s): Roll bike gently backward down solid wedge ramp — rider faces handlebars (yaw=1.75) so hands stay NATURALLY IN FRONT!
+  if (t < 8.8) {
+    const u = cruiseEase(5.6, 8.8, t, 0.16);
     const bikeZ = THREE.MathUtils.lerp(0.08, 2.86, u);
     const fY = getApproachFloorY(bikeZ - 0.54);
     const rY = getApproachFloorY(bikeZ + 0.54);
     const bikeY = (fY + rY) * 0.5 + 0.02;
     const pitch = Math.atan2(fY - rY, 1.08);
     const bikePos: [number, number, number] = [-2.42, bikeY, bikeZ];
-    const riderZ = THREE.MathUtils.lerp(0.24, 2.94, u);
+    // Rider stands right beside handlebars (z = bikeZ - 0.14) facing the handlebars (+1.75 rad) so arms NEVER twist backward!
+    const riderZ = bikeZ - 0.14;
     const leftGrip = transformHandleGrip(bikePos, 0, pitch, [-0.27, 1.00, -0.27]);
     const rightGrip = transformHandleGrip(bikePos, 0, pitch, [0.16, 1.00, -0.29]);
     return {
@@ -510,11 +516,11 @@ export function sampleBikeSequence(
       plugProgress: 0,
       isCharging: false,
       riderPos: [-2.96, getApproachFloorY(riderZ), riderZ],
-      riderYaw: 0.0,
+      riderYaw: 1.75,
       riderClip: 'walk',
       riderVisible: true,
       wheelTravel: 11.63 - u * 2.78,
-      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.9, rightWeight: 0.9 },
+      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.90, rightWeight: 0.90 },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -522,20 +528,22 @@ export function sampleBikeSequence(
       ignoreBikeHitbox: true,
     };
   }
-  if (t < 15.4) {
-    const u = cruiseEase(8.6, 15.4, t);
-    const revU = 1.0 - u;
-    BIKE_ALLEY_ENTRY_CURVE.getPointAt(revU, TMP_A);
-    BIKE_ALLEY_ENTRY_CURVE.getTangentAt(revU, TMP_T);
-    TMP_T.negate();
-    const bikeYaw = Math.atan2(-TMP_T.x, -TMP_T.z);
-    const bikePos: [number, number, number] = [TMP_A.x, -0.09, TMP_A.z];
-    const riderYaw = Math.atan2(TMP_T.x, TMP_T.z);
-    const leftX = TMP_T.z;
-    const leftZ = -TMP_T.x;
-    const lenL = Math.hypot(leftX, leftZ) || 1;
-    const riderX = TMP_A.x + (leftX / lenL) * 0.48 - TMP_T.x * 0.08;
-    const riderZ = TMP_A.z + (leftZ / lenL) * 0.48 - TMP_T.z * 0.08;
+  // Phase 3.5 (8.8 -> 10.6s): Smooth 90-deg turning arc onto the cycle lane facing West (-X) with zero instant flip!
+  if (t < 10.6) {
+    const u = smoothstep(8.8, 10.6, t);
+    const bikeX = THREE.MathUtils.lerp(-2.42, -2.68, u);
+    const bikeZ = THREE.MathUtils.lerp(2.86, 3.30, u);
+    const bikeYaw = THREE.MathUtils.lerp(0, Math.PI * 0.5, u);
+    const bikePos: [number, number, number] = [bikeX, -0.09, bikeZ];
+    // Forward direction of ebike.glb is (-sin(yaw), -cos(yaw))
+    const fwdX = -Math.sin(bikeYaw);
+    const fwdZ = -Math.cos(bikeYaw);
+    // Rider orbits smoothly to the left side of the bike & slightly behind handlebars
+    const leftX = fwdZ;
+    const leftZ = -fwdX;
+    const riderX = bikeX + leftX * 0.50 - fwdX * 0.08;
+    const riderZ = bikeZ + leftZ * 0.50 - fwdZ * 0.08;
+    const riderYaw = lerpAngle(1.75, -Math.PI * 0.5, u);
     const leftGrip = transformHandleGrip(bikePos, bikeYaw, 0, [-0.27, 1.00, -0.27]);
     const rightGrip = transformHandleGrip(bikePos, bikeYaw, 0, [0.16, 1.00, -0.29]);
     return {
@@ -551,8 +559,40 @@ export function sampleBikeSequence(
       riderYaw,
       riderClip: 'walk',
       riderVisible: true,
-      wheelTravel: 8.85 + u * 8.85,
-      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.9, rightWeight: 0.9 },
+      wheelTravel: 8.85 + u * 0.65,
+      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.90, rightWeight: 0.90 },
+      rightProp: 'none',
+      leftProp: 'none',
+      payingAtKiosk: false,
+      paymentApproved: false,
+      ignoreBikeHitbox: true,
+    };
+  }
+  // Phase 4 (10.6 -> 16.8s): Smooth natural walk straight down the cycle lane into the hidden West Alley!
+  if (t < 16.8) {
+    const u = cruiseEase(10.6, 16.8, t);
+    const bikeX = THREE.MathUtils.lerp(-2.68, -10.8, u);
+    const bikePos: [number, number, number] = [bikeX, -0.09, 3.30];
+    const bikeYaw = Math.PI * 0.5; // Front points -X!
+    const riderX = bikeX + 0.08;
+    const riderZ = 3.30 + 0.50;
+    const leftGrip = transformHandleGrip(bikePos, bikeYaw, 0, [-0.27, 1.00, -0.27]);
+    const rightGrip = transformHandleGrip(bikePos, bikeYaw, 0, [0.16, 1.00, -0.29]);
+    return {
+      bikePos,
+      bikeYaw,
+      bikePitch: 0,
+      bikeVisible: true,
+      clampClosed: false,
+      bayStage: 'empty',
+      plugProgress: 0,
+      isCharging: false,
+      riderPos: [riderX, -0.11, riderZ],
+      riderYaw: -Math.PI * 0.5,
+      riderClip: 'walk',
+      riderVisible: true,
+      wheelTravel: 9.50 + u * 8.12,
+      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.90, rightWeight: 0.90 },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -905,8 +945,8 @@ export function sampleScooterSequence(
       };
     }
 
-    // PHASE 8 (t >= 23.2s): STOPS HERE CHARGING! Holds her glowing phone calmly checking charge!
-    const stepBack = smoothstep(23.2, 24.1, t);
+    // PHASE 8 (t >= 23.2s): STOPS HERE CHARGING! Calm 1-handed natural palm phone hold!
+    const stepBack = smoothstep(23.2, 24.2, t);
     return {
       scooterPos: [2.38, 0.33, 0.08],
       scooterYaw: Math.PI,
@@ -916,11 +956,15 @@ export function sampleScooterSequence(
       bayStage: 'charging',
       plugProgress: 1,
       isCharging: !powerOutage,
-      riderPos: [1.76, 0.31, THREE.MathUtils.lerp(0.30, 0.46, stepBack)],
-      riderYaw: lerpAngle(1.65, 1.85, stepBack),
+      riderPos: [
+        THREE.MathUtils.lerp(1.76, 1.70, stepBack),
+        0.31,
+        THREE.MathUtils.lerp(0.30, 0.54, stepBack),
+      ],
+      riderYaw: lerpAngle(1.65, 1.94, stepBack),
       riderClip: 'idle_breathe',
       riderVisible: true,
-      armIK: { rightTargetLocal: [-0.06, 1.18, 0.34], rightWeight: 0.94 },
+      armIK: { rightTargetLocal: [-0.14, 1.18, 0.35], rightWeight: 0.92 },
       rightProp: 'phone',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -930,7 +974,7 @@ export function sampleScooterSequence(
     };
   }
 
-  // ==================== SCOOTER LEAVE ANIMATION ====================
+  // ==================== SCOOTER LEAVE ANIMATION (Natural Forward Handlebar Grip + Smooth U-Turn!) ====================
   if (t < 2.0) {
     const unplugU = 1.0 - smoothstep(0.4, 1.7, t);
     const plugStation: [number, number, number] = [
@@ -947,7 +991,7 @@ export function sampleScooterSequence(
       bayStage: unplugU > 0.5 ? 'charging' : 'locked',
       plugProgress: unplugU,
       isCharging: false,
-      riderPos: [1.76, 0.31, THREE.MathUtils.lerp(0.46, 0.30, smoothstep(0.0, 0.4, t))],
+      riderPos: [THREE.MathUtils.lerp(1.70, 1.76, smoothstep(0.0, 0.4, t)), 0.31, THREE.MathUtils.lerp(0.54, 0.30, smoothstep(0.0, 0.4, t))],
       riderYaw: 1.65,
       riderClip: 'idle_breathe',
       riderVisible: true,
@@ -976,7 +1020,7 @@ export function sampleScooterSequence(
       plugProgress: 0,
       isCharging: false,
       riderPos: [TMP_A.x, TMP_A.y, TMP_A.z],
-      riderYaw: u > 0.85 ? lerpAngle(tanYaw, 0.0, (u - 0.85) / 0.15) : tanYaw,
+      riderYaw: u > 0.80 ? lerpAngle(tanYaw, -1.78, (u - 0.80) / 0.20) : tanYaw,
       riderClip: 'walk',
       riderVisible: true,
       armIK: {},
@@ -988,15 +1032,16 @@ export function sampleScooterSequence(
       ignoreScooterHitbox: false,
     };
   }
-  if (t < 8.4) {
-    const u = cruiseEase(5.4, 8.4, t, 0.16);
+  // Phase 3 (5.4 -> 8.6s): Roll scooter gently backward down solid wedge ramp — rider faces handlebars (-1.78 rad) so hands stay NATURALLY IN FRONT!
+  if (t < 8.6) {
+    const u = cruiseEase(5.4, 8.6, t, 0.16);
     const scZ = THREE.MathUtils.lerp(0.08, 2.86, u);
     const fY = getApproachFloorY(scZ - 0.38);
     const rY = getApproachFloorY(scZ + 0.38);
     const scY = (fY + rY) * 0.5 + 0.02;
     const pitch = Math.atan2(fY - rY, 0.76);
     const scPos: [number, number, number] = [2.38, scY, scZ];
-    const riderZ = THREE.MathUtils.lerp(0.24, 2.92, u);
+    const riderZ = scZ - 0.14;
     const leftGrip = transformHandleGrip(scPos, Math.PI, -pitch, [-0.18, 1.02, 0.28]);
     const rightGrip = transformHandleGrip(scPos, Math.PI, -pitch, [0.20, 1.02, 0.28]);
     return {
@@ -1009,10 +1054,10 @@ export function sampleScooterSequence(
       plugProgress: 0,
       isCharging: false,
       riderPos: [2.90, getApproachFloorY(riderZ), riderZ],
-      riderYaw: 0.0,
+      riderYaw: -1.78,
       riderClip: 'walk',
       riderVisible: true,
-      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.9, rightWeight: 0.9 },
+      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.90, rightWeight: 0.90 },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -1021,19 +1066,21 @@ export function sampleScooterSequence(
       ignoreScooterHitbox: true,
     };
   }
-  if (t < 15.2) {
-    const u = cruiseEase(8.4, 15.2, t);
-    const revU = 1.0 - u;
-    SCOOTER_ALLEY_ENTRY_CURVE.getPointAt(revU, TMP_A);
-    SCOOTER_ALLEY_ENTRY_CURVE.getTangentAt(revU, TMP_T);
-    TMP_T.negate();
-    const scYaw = Math.atan2(TMP_T.x, TMP_T.z);
-    const scPos: [number, number, number] = [TMP_A.x, -0.09, TMP_A.z];
-    const rightX = -TMP_T.z;
-    const rightZ = TMP_T.x;
-    const lenR = Math.hypot(rightX, rightZ) || 1;
-    const riderX = TMP_A.x + (rightX / lenR) * 0.46 - TMP_T.x * 0.08;
-    const riderZ = TMP_A.z + (rightZ / lenR) * 0.46 - TMP_T.z * 0.08;
+  // Phase 3.5 (8.6 -> 10.4s): Smooth 90-deg turning arc onto cycle lane facing East (+X) with zero instant flip!
+  if (t < 10.4) {
+    const u = smoothstep(8.6, 10.4, t);
+    const scX = THREE.MathUtils.lerp(2.38, 2.66, u);
+    const scZ = THREE.MathUtils.lerp(2.86, 3.24, u);
+    const scYaw = THREE.MathUtils.lerp(Math.PI, Math.PI * 0.5, u);
+    const scPos: [number, number, number] = [scX, -0.09, scZ];
+    // Forward direction of escooter.glb stem is (+sin(yaw), +cos(yaw))
+    const fwdX = Math.sin(scYaw);
+    const fwdZ = Math.cos(scYaw);
+    const rightX = -fwdZ;
+    const rightZ = fwdX;
+    const riderX = scX + rightX * 0.48 - fwdX * 0.08;
+    const riderZ = scZ + rightZ * 0.48 - fwdZ * 0.08;
+    const riderYaw = lerpAngle(-1.78, Math.PI * 0.5, u);
     const leftGrip = transformHandleGrip(scPos, scYaw, 0, [-0.18, 1.02, 0.28]);
     const rightGrip = transformHandleGrip(scPos, scYaw, 0, [0.20, 1.02, 0.28]);
     return {
@@ -1046,10 +1093,42 @@ export function sampleScooterSequence(
       plugProgress: 0,
       isCharging: false,
       riderPos: [riderX, -0.11, riderZ],
-      riderYaw: Math.atan2(TMP_T.x, TMP_T.z),
+      riderYaw,
       riderClip: 'walk',
       riderVisible: true,
-      armIK: { leftTargetStation: rightGrip, rightTargetStation: leftGrip, leftWeight: 0.9, rightWeight: 0.9 },
+      armIK: { leftTargetStation: rightGrip, rightTargetStation: leftGrip, leftWeight: 0.90, rightWeight: 0.90 },
+      rightProp: 'none',
+      leftProp: 'none',
+      payingAtKiosk: false,
+      paymentApproved: false,
+      cardInsertDepth: 0,
+      ignoreScooterHitbox: true,
+    };
+  }
+  // Phase 4 (10.4 -> 16.6s): Smooth natural walk straight down cycle lane into hidden East Alley!
+  if (t < 16.6) {
+    const u = cruiseEase(10.4, 16.6, t);
+    const scX = THREE.MathUtils.lerp(2.66, 10.8, u);
+    const scPos: [number, number, number] = [scX, -0.09, 3.24];
+    const scYaw = Math.PI * 0.5; // Front points +X!
+    const riderX = scX - 0.08;
+    const riderZ = 3.24 + 0.48;
+    const leftGrip = transformHandleGrip(scPos, scYaw, 0, [-0.18, 1.02, 0.28]);
+    const rightGrip = transformHandleGrip(scPos, scYaw, 0, [0.20, 1.02, 0.28]);
+    return {
+      scooterPos: scPos,
+      scooterYaw: scYaw,
+      scooterPitch: 0,
+      scooterVisible: true,
+      clampClosed: false,
+      bayStage: 'empty',
+      plugProgress: 0,
+      isCharging: false,
+      riderPos: [riderX, -0.11, riderZ],
+      riderYaw: Math.PI * 0.5,
+      riderClip: 'walk',
+      riderVisible: true,
+      armIK: { leftTargetStation: rightGrip, rightTargetStation: leftGrip, leftWeight: 0.90, rightWeight: 0.90 },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -1419,10 +1498,10 @@ const PHONE_OUTLET_CURVE = new THREE.CatmullRomCurve3([
 const PHONE_LOCKER_CURVE = new THREE.CatmullRomCurve3([
   new THREE.Vector3(10.6, -0.11, 3.50),
   new THREE.Vector3(7.0, -0.11, 3.46),
-  new THREE.Vector3(4.2, -0.11, 3.04),
-  new THREE.Vector3(3.66, -0.11, 2.58),
-  new THREE.Vector3(3.62, 0.31, 1.38),
-  new THREE.Vector3(3.62, 0.31, 0.62),
+  new THREE.Vector3(4.3, -0.11, 3.04),
+  new THREE.Vector3(3.86, -0.11, 2.58),
+  new THREE.Vector3(3.82, 0.31, 1.38),
+  new THREE.Vector3(3.82, 0.31, 0.68),
 ]);
 
 export interface PhoneSequenceFrame {
@@ -1537,13 +1616,13 @@ export function samplePhoneSequence(
       };
     }
 
-    // STOPS HERE CHARGING! Steps comfortably to [+0.78, 0.31, 0.96] well clear of Kiosk, Laptop & Scooter!
+    // STOPS HERE CHARGING! Calm 1-handed natural palm phone hold (zero torso clipping / zero spasm!)
     const stepBack = cruiseEase(12.8, 13.9, t);
     return {
       userPos: [
         THREE.MathUtils.lerp(0.30, 0.78, stepBack),
         0.31,
-        THREE.MathUtils.lerp(0.58, 0.96, stepBack),
+        THREE.MathUtils.lerp(0.58, 0.94, stepBack),
       ],
       userYaw: lerpAngle(-2.92, -2.42, stepBack),
       userClip: stepBack < 0.88 ? 'walk' : 'idle_breathe',
@@ -1554,7 +1633,7 @@ export function samplePhoneSequence(
       slot0Borrowed: false,
       holdingPowerBank: false,
       powerBankCharging: false,
-      armIK: { rightTargetLocal: [-0.06, 1.18, 0.34], leftTargetLocal: [0.10, 1.11, 0.28], rightWeight: 0.94, leftWeight: 0.55 },
+      armIK: { rightTargetLocal: [-0.14, 1.18, 0.35], rightWeight: 0.92 },
       rightProp: 'phone',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -1564,7 +1643,7 @@ export function samplePhoneSequence(
     };
   }
 
-  // ---------- MODE 2: Walk In -> Pay by Card at Locker -> Take Power Bank -> Charge -> Return -> Leave! ----------
+  // ---------- DEDICATED POWER BANK LOCKER SEQUENCE (DOOR OPENS WIDE BEFORE ARM REACHES IN — ZERO GLASS PHASING!) ----------
   if (t < 6.6) {
     const u = cruiseEase(0.0, 6.6, t);
     PHONE_LOCKER_CURVE.getPointAt(u, TMP_A);
@@ -1590,18 +1669,18 @@ export function samplePhoneSequence(
     };
   }
 
-  // 6.6 -> 8.6s: PAY BY TAPPING CREDIT CARD ON POWER BANK LOCKER READER ([3.98, 1.63, -0.06])!
+  // 6.6 -> 8.6s: PAY BY TAPPING CREDIT CARD ON POWER BANK LOCKER READER ([3.98, 1.60, -0.05])!
   if (t < 8.6) {
     const tapU = smoothstep(6.8, 7.6, t) * (1.0 - smoothstep(8.1, 8.55, t));
     const approved = t >= 7.75;
     return {
-      userPos: [3.62, 0.31, 0.62],
+      userPos: [3.82, 0.31, 0.68],
       userYaw: Math.PI,
       userClip: 'idle_breathe',
       userVisible: true,
       usbPlugProgress: 0,
       usbCharging: false,
-      lockerDoorOpen: approved,
+      lockerDoorOpen: approved, // Glass door begins swinging WIDE OPEN (-144 deg) to the far left!
       slot0Borrowed: false,
       holdingPowerBank: false,
       powerBankCharging: false,
@@ -1615,13 +1694,13 @@ export function samplePhoneSequence(
     };
   }
 
-  // 8.6 -> 10.8s: Locker glass door open -> LEFT HAND reaches directly into Slot #1 ([3.48, 1.38, -0.10]) & grabs Power Bank #1!
-  if (t < 10.8) {
-    const doorOpen = t <= 10.45;
-    const taken = t >= 9.65;
-    const reachW = smoothstep(8.6, 9.4, t) * (1.0 - smoothstep(9.8, 10.6, t));
+  // 8.6 -> 11.8s: WAIT until glass door is 100% swung wide open (t >= 9.0s) -> Reach cleanly into Slot #1 -> Retract BEFORE door closes!
+  if (t < 11.8) {
+    const doorOpen = t <= 11.25; // Door stays wide open until arm is 100% retracted!
+    const taken = t >= 10.10;
+    const reachW = smoothstep(9.05, 9.85, t) * (1.0 - smoothstep(10.25, 10.95, t));
     return {
-      userPos: [3.62, 0.31, 0.62],
+      userPos: [3.82, 0.31, 0.68],
       userYaw: Math.PI,
       userClip: 'idle_breathe',
       userVisible: true,
@@ -1631,7 +1710,7 @@ export function samplePhoneSequence(
       slot0Borrowed: taken,
       holdingPowerBank: taken,
       powerBankCharging: false,
-      armIK: { leftTargetStation: [3.48, 1.38, -0.08], leftWeight: reachW * 0.95 },
+      armIK: { leftTargetStation: [3.48, 1.38, -0.08], leftWeight: reachW * 0.94 },
       rightProp: taken ? 'phone' : 'none',
       leftProp: taken ? 'powerbank' : 'none',
       payingAtKiosk: false,
@@ -1641,14 +1720,14 @@ export function samplePhoneSequence(
     };
   }
 
-  // 10.8 -> 12.2s: Step out to sunlit courtyard edge holding Power Bank (L hand) + Phone (R hand)!
-  if (t < 12.2) {
-    const u = cruiseEase(10.8, 12.2, t);
+  // 11.8 -> 13.2s: Step out cleanly to sunlit courtyard edge holding Power Bank (L hand) + Phone (R hand)!
+  if (t < 13.2) {
+    const u = cruiseEase(11.8, 13.2, t);
     return {
       userPos: [
-        THREE.MathUtils.lerp(3.62, 3.36, u),
+        THREE.MathUtils.lerp(3.82, 3.44, u),
         0.31,
-        THREE.MathUtils.lerp(0.62, 1.24, u),
+        THREE.MathUtils.lerp(0.68, 1.24, u),
       ],
       userYaw: lerpAngle(Math.PI, -0.35, u),
       userClip: u > 0.85 ? 'idle_breathe' : 'walk',
@@ -1659,7 +1738,7 @@ export function samplePhoneSequence(
       slot0Borrowed: true,
       holdingPowerBank: true,
       powerBankCharging: u > 0.6,
-      armIK: { leftTargetLocal: [0.14, 1.12, 0.32], rightTargetLocal: [-0.10, 1.16, 0.34], leftWeight: 0.9, rightWeight: 0.92 },
+      armIK: { leftTargetLocal: [0.16, 1.14, 0.33], rightTargetLocal: [-0.14, 1.18, 0.35], leftWeight: 0.9, rightWeight: 0.92 },
       rightProp: 'phone',
       leftProp: 'powerbank',
       payingAtKiosk: false,
@@ -1669,10 +1748,10 @@ export function samplePhoneSequence(
     };
   }
 
-  // 12.2 -> 17.6s: CHARGING HER SMARTPHONE USING THE BORROWED POWER BANK!
-  if (t < 17.6) {
+  // 13.2 -> 18.6s: CHARGING HER SMARTPHONE USING THE BORROWED POWER BANK!
+  if (t < 18.6) {
     return {
-      userPos: [3.36, 0.31, 1.24],
+      userPos: [3.44, 0.31, 1.24],
       userYaw: -0.35,
       userClip: 'idle_breathe',
       userVisible: true,
@@ -1682,7 +1761,7 @@ export function samplePhoneSequence(
       slot0Borrowed: true,
       holdingPowerBank: true,
       powerBankCharging: !powerOutage,
-      armIK: { leftTargetLocal: [0.13, 1.12, 0.32], rightTargetLocal: [-0.09, 1.16, 0.34], leftWeight: 0.92, rightWeight: 0.92 },
+      armIK: { leftTargetLocal: [0.16, 1.14, 0.33], rightTargetLocal: [-0.14, 1.18, 0.35], leftWeight: 0.92, rightWeight: 0.92 },
       rightProp: 'phone',
       leftProp: 'powerbank',
       payingAtKiosk: false,
@@ -1692,14 +1771,14 @@ export function samplePhoneSequence(
     };
   }
 
-  // 17.6 -> 19.0s: Done charging! Walk back to Power Bank Locker to return it!
-  if (t < 19.0) {
-    const u = cruiseEase(17.6, 19.0, t);
+  // 18.6 -> 20.0s: Done charging! Walk cleanly back to [3.82, 0.31, 0.68] to return Power Bank #1!
+  if (t < 20.0) {
+    const u = cruiseEase(18.6, 20.0, t);
     return {
       userPos: [
-        THREE.MathUtils.lerp(3.36, 3.62, u),
+        THREE.MathUtils.lerp(3.44, 3.82, u),
         0.31,
-        THREE.MathUtils.lerp(1.24, 0.62, u),
+        THREE.MathUtils.lerp(1.24, 0.68, u),
       ],
       userYaw: lerpAngle(-0.35, Math.PI, u),
       userClip: u > 0.88 ? 'idle_breathe' : 'walk',
@@ -1710,7 +1789,7 @@ export function samplePhoneSequence(
       slot0Borrowed: true,
       holdingPowerBank: true,
       powerBankCharging: false,
-      armIK: { leftTargetLocal: [0.14, 1.08, 0.28], leftWeight: 0.85 },
+      armIK: { leftTargetLocal: [0.15, 1.08, 0.28], leftWeight: 0.85 },
       rightProp: 'none',
       leftProp: 'powerbank',
       payingAtKiosk: false,
@@ -1720,13 +1799,13 @@ export function samplePhoneSequence(
     };
   }
 
-  // 19.0 -> 21.6s: Locker door opens -> LEFT HAND inserts Power Bank #1 back into Slot #1 -> door closes!
-  if (t < 21.6) {
-    const doorOpen = t >= 19.2 && t <= 21.2;
-    const returned = t >= 20.35;
-    const reachW = smoothstep(19.2, 20.0, t) * (1.0 - smoothstep(20.5, 21.2, t));
+  // 20.0 -> 23.4s: Open door WIDE FIRST (t=20.0..20.85s) -> Reach in cleanly -> Retract BEFORE door closes (t=22.9s)!
+  if (t < 23.4) {
+    const doorOpen = t >= 20.05 && t <= 22.85;
+    const returned = t >= 21.65;
+    const reachW = smoothstep(20.85, 21.45, t) * (1.0 - smoothstep(21.85, 22.55, t));
     return {
-      userPos: [3.62, 0.31, 0.62],
+      userPos: [3.82, 0.31, 0.68],
       userYaw: Math.PI,
       userClip: 'idle_breathe',
       userVisible: true,
@@ -1736,7 +1815,7 @@ export function samplePhoneSequence(
       slot0Borrowed: !returned,
       holdingPowerBank: !returned,
       powerBankCharging: false,
-      armIK: { leftTargetStation: [3.48, 1.38, -0.08], leftWeight: reachW * 0.95 },
+      armIK: { leftTargetStation: [3.48, 1.38, -0.08], leftWeight: reachW * 0.94 },
       rightProp: 'none',
       leftProp: returned ? 'none' : 'powerbank',
       payingAtKiosk: false,
@@ -1746,9 +1825,9 @@ export function samplePhoneSequence(
     };
   }
 
-  // 21.6 -> 28.2s: Walks naturally back into the hidden East Side Alley!
-  if (t < 28.2) {
-    const u = cruiseEase(21.6, 28.2, t);
+  // 23.4 -> 30.0s: Walks naturally back into the hidden East Side Alley!
+  if (t < 30.0) {
+    const u = cruiseEase(23.4, 30.0, t);
     const revU = 1.0 - u;
     PHONE_LOCKER_CURVE.getPointAt(revU, TMP_A);
     PHONE_LOCKER_CURVE.getTangentAt(revU, TMP_T);

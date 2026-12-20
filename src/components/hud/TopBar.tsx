@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Cpu, Eye, Layers, Leaf, Sparkles } from 'lucide-react';
+import { BookOpen, Cpu, CreditCard, Eye, Layers, Leaf, Sparkles } from 'lucide-react';
 import { TEXT } from '../../i18n/translations';
 import { useStationStore, ViewMode } from '../../store/useStationStore';
 
@@ -12,6 +12,7 @@ export const TopBar: React.FC = () => {
     pitchMode,
     setPitchMode,
     setShowBusinessModal,
+    setShowKioskModal,
     solarWatts,
     batterySoc,
     powerOutage,
@@ -82,8 +83,20 @@ export const TopBar: React.FC = () => {
         })}
       </div>
 
-      {/* Right Clean Action Pills: Pitch (FR / العربية), Dossier, Lang */}
+      {/* Right Clean Action Pills: Pay & Charge, Pitch (FR / العربية), Dossier, Lang */}
       <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+        <button
+          type="button"
+          onClick={() => {
+            setActivePreset('kiosk');
+            setShowKioskModal(true);
+          }}
+          className="apple-glass rounded-full px-3 py-2 text-xs font-semibold text-sky-200 hover:text-white hover:bg-sky-500/20 border border-sky-400/30 flex items-center gap-1.5 whitespace-nowrap transition-all"
+        >
+          <CreditCard className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+          <span className="hidden md:inline">{lang === 'fr' ? 'Payer & Charger' : 'Pay & Charge'}</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setPitchMode(!pitchMode)}

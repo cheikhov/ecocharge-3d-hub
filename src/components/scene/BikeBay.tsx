@@ -8,6 +8,7 @@ import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
 import { ColabVehicleGlb } from './ColabVehicleGlb';
 import { HologramShield } from './CustomShaders';
+import { ArchitecturalRamp } from './ArchitecturalRamp';
 
 const CABLE_SEGMENTS = 18;
 const PULSE_BEADS = 5;
@@ -267,23 +268,15 @@ export const BikeBay: React.FC = () => {
         </mesh>
       </group>
 
-      {/* Gentle Low-Angle 1.24m Architectural Roll-In Bicycle Ramp (z = 1.70 -> 2.86 in station space) */}
-      <group position={[0, -0.205, 2.20]} rotation={[0.352, 0, 0]}>
-        <RoundedBox args={[0.64, 0.045, 1.24]} radius={0.01} smoothness={2} receiveShadow castShadow>
-          <meshStandardMaterial color="#3c4654" metalness={0.78} roughness={0.34} />
-        </RoundedBox>
-        <mesh position={[0, 0.025, 0]}>
-          <boxGeometry args={[0.20, 0.008, 1.20]} />
-          <meshStandardMaterial color="#181e26" metalness={0.6} roughness={0.45} />
-        </mesh>
-        {/* Brushed stainless low-profile side curb guides */}
-        {[-0.295, 0.295].map((rx, i) => (
-          <mesh key={i} position={[rx, 0.032, 0]} castShadow>
-            <boxGeometry args={[0.028, 0.024, 1.20]} />
-            <meshStandardMaterial color="#64748b" metalness={0.85} roughness={0.28} />
-          </mesh>
-        ))}
-      </group>
+      {/* Solid Architectural Tapered Wedge Roll-In Ramp (zero gap underneath!) */}
+      <ArchitecturalRamp
+        startZ={1.60}
+        runLength={1.18}
+        dropHeight={0.41}
+        width={0.72}
+        statusColor={staticStatusColor}
+        glowIntensity={glowIntensity}
+      />
 
       {/* Floor Anodized Brushed Wheel Channel */}
       <RoundedBox args={[0.42, 0.04, 1.62]} radius={0.012} smoothness={3} position={[0, 0.02, -0.02]} receiveShadow>
