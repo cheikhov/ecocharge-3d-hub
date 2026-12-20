@@ -31,6 +31,7 @@ const CAMERA_PRESETS: Record<
   powerbankInspect: { pos: [3.85, 0.28, 2.68], target: [3.68, -0.08, 0.52] },
   electronics: { pos: [1.35, 0.95, 3.05], target: [0, 0.48, -0.22] },
   circuitClose: { pos: [0.55, 1.05, 4.35], target: [0.0, 0.56, -0.22] },
+  ecomedia: { pos: [4.22, 0.72, 3.72], target: [4.82, 0.28, 0.52] },
 };
 
 interface CameraKeyframe {
@@ -86,21 +87,28 @@ const CINEMATIC_CHAPTER_TRACKS: CameraKeyframe[][] = [
     { pos: [3.85, 1.12, 3.75], target: [3.68, 0.28, -0.05], duration: 6.5 },
     { pos: [3.15, 0.96, 3.25], target: [3.62, 0.30, 0.20], duration: 8.5 },
   ],
-  // Ch 7: Business Model & Closing — Hero panoramic crane pull-back over the whole living square!
+  // Ch 7: EcoMedia™ 75" Smart DOOH Totem — Dramatic architectural push-in & glide around the right solar ad wing!
   [
-    { pos: [0.25, 1.48, 6.4], target: [0.05, 0.78, -0.15], duration: 1.8 },
-    { pos: [-1.65, 3.15, 12.2], target: [0.05, 0.92, -0.25], duration: 11.0 },
+    { pos: [5.45, 1.15, 4.85], target: [4.75, 0.36, 0.52], duration: 1.8 },
+    { pos: [4.22, 0.68, 3.35], target: [4.82, 0.28, 0.54], duration: 7.5 },
+    { pos: [3.45, 0.95, 4.15], target: [4.62, 0.34, 0.48], duration: 8.5 },
+  ],
+  // Ch 8: Business Model & Grand Finale — Panoramic crane pull-back over the entire thriving Algerian square!
+  [
+    { pos: [1.15, 1.55, 6.8], target: [0.25, 0.78, -0.10], duration: 1.8 },
+    { pos: [-1.45, 3.15, 12.1], target: [0.15, 0.92, -0.20], duration: 11.5 },
   ],
 ];
 
 const CameraRig: React.FC = () => {
-  const { activePreset, presetTick, setTourActive, pitchMode, cinematicShot } = useStationStore();
+  const { activePreset, presetTick, setTourActive, pitchMode, cinematicMode, cinematicShot } = useStationStore();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const tweenRef = useRef<gsap.core.Animation | null>(null);
+  const isDirected = pitchMode || cinematicMode;
 
   // Pure GSAP camera + OrbitControls.target smooth transition between preset viewpoints (zero raw useFrame camera motion)
   useEffect(() => {
-    if (pitchMode) return;
+    if (isDirected) return;
     const controls = controlsRef.current;
     if (!controls) return;
     const preset = CAMERA_PRESETS[activePreset];
@@ -140,11 +148,11 @@ const CameraRig: React.FC = () => {
     return () => {
       tl.kill();
     };
-  }, [activePreset, presetTick, pitchMode]);
+  }, [activePreset, presetTick, isDirected]);
 
-  // Multi-shot story-driven cinematic camera director during Pitch Mode!
+  // Multi-shot story-driven cinematic camera director during Pitch Mode & Cinematic MP4 Mode!
   useEffect(() => {
-    if (!pitchMode) return;
+    if (!isDirected) return;
     const controls = controlsRef.current;
     if (!controls) return;
     const track = CINEMATIC_CHAPTER_TRACKS[cinematicShot] ?? CINEMATIC_CHAPTER_TRACKS[0];
@@ -186,7 +194,7 @@ const CameraRig: React.FC = () => {
     return () => {
       tl.kill();
     };
-  }, [pitchMode, cinematicShot]);
+  }, [isDirected, cinematicShot]);
 
   return (
       <OrbitControls
@@ -272,6 +280,7 @@ export const SceneCanvas: React.FC = () => {
         camera={{ position: [0.35, 2.22, 11.45], fov: 40, near: 0.1, far: 95 }}
         gl={{
           antialias: !isEco,
+          preserveDrawingBuffer: true,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
           toneMappingExposure: 0.96,

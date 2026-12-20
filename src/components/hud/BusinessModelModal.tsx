@@ -24,6 +24,8 @@ export const BusinessModelModal: React.FC = () => {
     lang,
     showBusinessModal,
     setShowBusinessModal,
+    setShowAdModal,
+    setActivePreset,
     solarWatts,
     batterySoc,
     bike,
@@ -122,10 +124,10 @@ export const BusinessModelModal: React.FC = () => {
       icon: BatteryCharging,
     },
     {
-      title: isFr ? '5. Publicité sur écran central' : '5. Central Screen Advertising',
+      title: isFr ? '5. Régie EcoMedia™ DOOH 75" (Cloud 4G + SSD)' : '5. EcoMedia™ 75" DOOH Ad Totem (Cloud 4G + SSD)',
       principle: isFr
-        ? 'Vente d’espaces d’affichage aux commerces, marques ou partenaires locaux.'
-        : 'Display space sold to local businesses, brands, and partners.',
+        ? 'Totem QLED solaire 75" sur aile droite : CMS Cloud → Push 4G LTE → Cache SSD 32 Go (~150 000 DA/mois).'
+        : 'Right-wing 75" solar QLED totem: Cloud CMS → 4G LTE Push → 32 GB SSD offline cache (~150,000 DZD/mo).',
       val: adSlots,
       setVal: setAdSlots,
       max: 10,
@@ -355,13 +357,27 @@ export const BusinessModelModal: React.FC = () => {
         {/* TAB 2: 6 REVENUE STREAMS & 7 KPIs (PDF Sec. 5) */}
         {tab === 'business' && (
           <div className="space-y-4">
-            <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3.5 flex items-start gap-2.5 text-xs text-amber-100/90">
-              <Info className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
-              <span>
-                {isFr
-                  ? 'Note méthodologique (PDF Sec. 5) : ces 6 sources décrivent le périmètre économique mixte proposé (accès gratuit limité + services payants). Les montants simulés restent indicatifs en l’absence d’étude de marché et de test pilote.'
-                  : 'Academic note (PDF Sec. 5): these 6 sources define the proposed mixed model (limited free charge + paid tiers). Simulated amounts remain illustrative pending local market study & pilot trial.'}
-              </span>
+            <div className="rounded-2xl bg-amber-500/10 border border-amber-400/35 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs text-amber-100/90">
+              <div className="flex items-start gap-2.5 flex-1 min-w-[240px]">
+                <Info className="w-4 h-4 text-amber-300 shrink-0 mt-0.5" />
+                <span>
+                  {isFr
+                    ? 'Note méthodologique (PDF Sec. 5) : ces 6 sources décrivent le périmètre économique mixte proposé, enrichi par la régie solaire EcoMedia™ DOOH 75" (hébergement Cloud 4G + SSD 32 Go).'
+                    : 'Academic note (PDF Sec. 5): these 6 sources define the mixed model, amplified by the EcoMedia™ 75" solar DOOH totem (Cloud 4G + 32 GB SSD hosting).'}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowBusinessModal(false);
+                  setActivePreset('ecomedia');
+                  setShowAdModal(true);
+                }}
+                className="px-3 py-1.5 rounded-full bg-amber-400 text-slate-950 font-semibold text-[11px] hover:bg-amber-300 transition-all flex items-center gap-1.5 shrink-0"
+              >
+                <MonitorPlay className="w-3.5 h-3.5" />
+                {isFr ? 'Ouvrir Studio EcoMedia™' : 'Open EcoMedia™ Studio'}
+              </button>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">

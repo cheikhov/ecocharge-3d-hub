@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Cpu, CreditCard, Eye, Layers, Leaf, Sparkles } from 'lucide-react';
+import { BookOpen, Cpu, CreditCard, Eye, Film, Layers, Leaf, MonitorPlay, Sparkles } from 'lucide-react';
 import { TEXT } from '../../i18n/translations';
 import { useStationStore, ViewMode } from '../../store/useStationStore';
 
@@ -11,14 +11,19 @@ export const TopBar: React.FC = () => {
     setViewMode,
     pitchMode,
     setPitchMode,
+    cinematicMode,
+    setCinematicMode,
     setShowBusinessModal,
     setShowKioskModal,
+    setShowAdModal,
     solarWatts,
     batterySoc,
     powerOutage,
     tamperAlarm,
     setActivePreset,
   } = useStationStore();
+
+  if (cinematicMode) return null;
 
   const t = TEXT[lang];
 
@@ -83,8 +88,8 @@ export const TopBar: React.FC = () => {
         })}
       </div>
 
-      {/* Right Clean Action Pills: Pay & Charge, Pitch (FR / العربية), Dossier, Lang */}
-      <div className="pointer-events-auto flex items-center gap-2 shrink-0">
+      {/* Right Clean Action Pills: Pay & Charge, EcoMedia Ads, Pitch, Cinema MP4, Dossier, Lang */}
+      <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
         <button
           type="button"
           onClick={() => {
@@ -94,13 +99,25 @@ export const TopBar: React.FC = () => {
           className="apple-glass rounded-full px-3 py-2 text-xs font-semibold text-sky-200 hover:text-white hover:bg-sky-500/20 border border-sky-400/30 flex items-center gap-1.5 whitespace-nowrap transition-all"
         >
           <CreditCard className="w-3.5 h-3.5 text-sky-300 shrink-0" />
-          <span className="hidden md:inline">{lang === 'fr' ? 'Payer & Charger' : 'Pay & Charge'}</span>
+          <span className="hidden xl:inline">{lang === 'fr' ? 'Payer & Charger' : 'Pay & Charge'}</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActivePreset('ecomedia');
+            setShowAdModal(true);
+          }}
+          className="apple-glass rounded-full px-3 py-2 text-xs font-semibold text-amber-200 hover:text-white hover:bg-amber-500/20 border border-amber-400/35 flex items-center gap-1.5 whitespace-nowrap transition-all"
+        >
+          <MonitorPlay className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+          <span className="hidden md:inline">{lang === 'fr' ? 'Pubs · EcoMedia' : 'Ads · EcoMedia'}</span>
         </button>
 
         <button
           type="button"
           onClick={() => setPitchMode(!pitchMode)}
-          className={`rounded-full px-3.5 py-2 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all shadow-lg ${
+          className={`rounded-full px-3 py-2 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all shadow-lg ${
             pitchMode
               ? 'bg-emerald-400 text-slate-950'
               : 'apple-glass bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-200 border border-emerald-400/35'
@@ -109,7 +126,7 @@ export const TopBar: React.FC = () => {
           <Sparkles className="w-3.5 h-3.5 shrink-0" />
           <span>Pitch</span>
           <span
-            className={`hidden md:inline text-[10px] px-1.5 py-0.5 rounded-full font-medium whitespace-nowrap ${
+            className={`hidden lg:inline text-[10px] px-1.5 py-0.5 rounded-full font-medium whitespace-nowrap ${
               pitchMode ? 'bg-slate-950/15 text-slate-950' : 'bg-white/10 text-emerald-100'
             }`}
           >
@@ -119,11 +136,23 @@ export const TopBar: React.FC = () => {
 
         <button
           type="button"
+          onClick={() => {
+            setPitchMode(false);
+            setCinematicMode(true);
+          }}
+          className="apple-glass rounded-full px-3 py-2 text-xs font-semibold bg-rose-500/18 hover:bg-rose-500/30 text-rose-100 border border-rose-400/40 flex items-center gap-1.5 whitespace-nowrap transition-all shadow-lg"
+        >
+          <Film className="w-3.5 h-3.5 text-rose-300 shrink-0" />
+          <span>{lang === 'fr' ? 'Cinéma · MP4' : 'Cinema · MP4'}</span>
+        </button>
+
+        <button
+          type="button"
           onClick={() => setShowBusinessModal(true)}
           className="apple-glass rounded-full px-3 py-2 text-xs font-medium text-white/80 hover:text-white hover:bg-white/15 flex items-center gap-1.5 whitespace-nowrap transition-all"
         >
           <BookOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-          <span className="hidden sm:inline">{t.roiBtn}</span>
+          <span className="hidden lg:inline">{t.roiBtn}</span>
         </button>
 
         <div className="apple-glass rounded-full p-1 flex items-center">

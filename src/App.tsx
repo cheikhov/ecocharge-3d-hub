@@ -5,11 +5,13 @@ import { TopBar } from './components/hud/TopBar';
 import { SimulationDrawer } from './components/hud/SimulationDrawer';
 import { BusinessModelModal } from './components/hud/BusinessModelModal';
 import { KioskPaymentModal } from './components/hud/KioskPaymentModal';
+import { EcoMediaModal } from './components/hud/EcoMediaModal';
 import { StationExplainer } from './components/hud/StationExplainer';
+import { CinematicModeOverlay } from './components/hud/CinematicModeOverlay';
 import { ViewpointSwitcher } from './components/hud/ViewpointSwitcher';
 
 const AppShell: React.FC = () => {
-  const { qualityMode, pitchMode } = useStationStore();
+  const { qualityMode, pitchMode, cinematicMode } = useStationStore();
 
   return (
     <main
@@ -21,13 +23,15 @@ const AppShell: React.FC = () => {
       <section className="relative flex-1 h-full min-w-0">
         <SceneCanvas />
         <TopBar />
-        {!pitchMode && <SimulationDrawer />}
-        {!pitchMode && <ViewpointSwitcher />}
-        {pitchMode && <StationExplainer />}
+        {!pitchMode && !cinematicMode && <SimulationDrawer />}
+        {!pitchMode && !cinematicMode && <ViewpointSwitcher />}
+        {pitchMode && !cinematicMode && <StationExplainer />}
+        {cinematicMode && <CinematicModeOverlay />}
       </section>
 
       <BusinessModelModal />
       <KioskPaymentModal />
+      <EcoMediaModal />
     </main>
   );
 };

@@ -164,6 +164,97 @@ export interface PowerBankSlot {
   rentedAt: number | null;
 }
 
+export interface AdCampaign {
+  id: string;
+  sponsor: string;
+  categoryFr: string;
+  categoryEn: string;
+  headlineFr: string;
+  headlineEn: string;
+  sublineFr: string;
+  sublineEn: string;
+  ctaFr: string;
+  ctaEn: string;
+  badgeText: string;
+  monthlyDzd: number;
+  bgTop: string;
+  bgBottom: string;
+  accent: string;
+  /** Optional user-uploaded poster image data URL — renders full-bleed on the 3D EcoMedia™ 75" screen! */
+  imageDataUrl?: string;
+}
+
+export const INITIAL_AD_CAMPAIGNS: AdCampaign[] = [
+  {
+    id: 'mobilis-5g',
+    sponsor: 'MOBILIS 5G GREEN',
+    categoryFr: 'Télécoms & Ville Intelligente',
+    categoryEn: 'Telecom & Smart City',
+    headlineFr: 'La 5G Propulsée par le Soleil',
+    headlineEn: '5G Powered by Algerian Sunshine',
+    sublineFr: 'Forfaits Étudiants & Campus Connectés · Wi-Fi Gratuit autour des stations ECOCHARGE',
+    sublineEn: 'Student & Smart-Campus Plans · Free Wi-Fi zone around ECOCHARGE solar hubs',
+    ctaFr: 'Scannez · 10 Go Offerts',
+    ctaEn: 'Scan · 10 GB Bonus',
+    badgeText: 'PARTENAIRE OFFICIEL · 5G',
+    monthlyDzd: 45000,
+    bgTop: '#062c21',
+    bgBottom: '#04131a',
+    accent: '#22c55e',
+  },
+  {
+    id: 'yassir-eco',
+    sponsor: 'YASSIR EXPRESS ÉCO',
+    categoryFr: 'Mobilité & Livraison Verte',
+    categoryEn: 'Green Delivery & Mobility',
+    headlineFr: 'Livraison 100 % Électrique',
+    headlineEn: '100% Electric Neighborhood Delivery',
+    sublineFr: 'Rechargez votre vélo ou trottinette sur ECOCHARGE · -30 % pour les livreurs partenaires',
+    sublineEn: 'Charge your e-bike or scooter at ECOCHARGE · 30% off for partner couriers',
+    ctaFr: 'Code : ECOSOLAIRE',
+    ctaEn: 'Code: ECOSOLAR',
+    badgeText: 'FLOTTE ZÉRO ÉMISSION',
+    monthlyDzd: 38000,
+    bgTop: '#2e1045',
+    bgBottom: '#120822',
+    accent: '#c084fc',
+  },
+  {
+    id: 'ifri-nature',
+    sponsor: 'IFRI · HYDRATATION PURE',
+    categoryFr: 'Boissons & Éco-Recyclage',
+    categoryEn: 'Beverages & Eco-Recycling',
+    headlineFr: 'Fraîcheur des Sommets d’Algérie',
+    headlineEn: 'Pure Freshness from Algerian Peaks',
+    sublineFr: 'Bouteilles 100 % rPET recyclées · Déposez vos flacons dans la borne de tri à droite',
+    sublineEn: '100% recycled rPET bottles · Drop empties in the smart sorting bin beside you',
+    ctaFr: '+15 min Charge Offerte',
+    ctaEn: '+15 min Free Charge',
+    badgeText: '100 % RECYCLABLE',
+    monthlyDzd: 32000,
+    bgTop: '#082a45',
+    bgBottom: '#041322',
+    accent: '#38bdf8',
+  },
+  {
+    id: 'badr-green',
+    sponsor: 'FINANCE VERTE CAMPUS',
+    categoryFr: 'Banque & Mobilité Étudiante',
+    categoryEn: 'Banking & Student E-Mobility',
+    headlineFr: 'Votre Vélo Électrique à 0 %',
+    headlineEn: '0% Student E-Bike Micro-Loan',
+    sublineFr: 'Payez vos recharges par Carte CIB, Edahabia, NFC ou Espèces directement sur la borne',
+    sublineEn: 'Pay for charging with CIB, Edahabia, NFC, or Cash DZD right at the kiosk',
+    ctaFr: 'Simuler en 2 min',
+    ctaEn: 'Apply in 2 min',
+    badgeText: 'ÉCO-MOBILITÉ ALGÉRIE',
+    monthlyDzd: 35000,
+    bgTop: '#2d2106',
+    bgBottom: '#130e04',
+    accent: '#f59e0b',
+  },
+];
+
 interface StationContextValue {
   lang: Lang;
   setLang: (lang: Lang) => void;
@@ -194,6 +285,16 @@ interface StationContextValue {
   setShowBusinessModal: (val: boolean) => void;
   showKioskModal: boolean;
   setShowKioskModal: (val: boolean) => void;
+  showAdModal: boolean;
+  setShowAdModal: (val: boolean) => void;
+  adCampaigns: AdCampaign[];
+  activeAdId: string;
+  setActiveAdId: (id: string) => void;
+  autoRotateAds: boolean;
+  setAutoRotateAds: (val: boolean) => void;
+  addOrReplaceAd: (campaign: AdCampaign) => void;
+  cinematicMode: boolean;
+  setCinematicMode: (val: boolean) => void;
   cinematicShot: number;
   setCinematicShot: (shot: number) => void;
   soundEnabled: boolean;
@@ -272,6 +373,11 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [selectedHotspot, setSelectedHotspot] = useState<HotspotId | null>(null);
   const [showBusinessModal, setShowBusinessModal] = useState<boolean>(false);
   const [showKioskModal, setShowKioskModal] = useState<boolean>(false);
+  const [showAdModal, setShowAdModal] = useState<boolean>(false);
+  const [adCampaigns, setAdCampaigns] = useState<AdCampaign[]>(INITIAL_AD_CAMPAIGNS);
+  const [activeAdId, setActiveAdId] = useState<string>(INITIAL_AD_CAMPAIGNS[0].id);
+  const [autoRotateAds, setAutoRotateAds] = useState<boolean>(true);
+  const [cinematicMode, setCinematicModeState] = useState<boolean>(false);
   const [cinematicShot, setCinematicShot] = useState<number>(0);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [tourActive, setTourActive] = useState<boolean>(false);
@@ -403,6 +509,54 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setExplodeAmountState(0);
     }
   }, []);
+
+  const addOrReplaceAd = useCallback((campaign: AdCampaign) => {
+    setAdCampaigns((prev) => {
+      const idx = prev.findIndex((c) => c.id === campaign.id);
+      if (idx >= 0) {
+        const next = [...prev];
+        next[idx] = campaign;
+        return next;
+      }
+      return [campaign, ...prev];
+    });
+    setActiveAdId(campaign.id);
+  }, []);
+
+  // Programmatic DOOH ad rotation loop (every 8s when autoRotateAds is ON and ad studio modal is closed)
+  useEffect(() => {
+    if (!autoRotateAds || showAdModal || powerOutage || adCampaigns.length <= 1) return;
+    const id = window.setInterval(() => {
+      setActiveAdId((cur) => {
+        const idx = adCampaigns.findIndex((c) => c.id === cur);
+        const nextIdx = (idx + 1) % adCampaigns.length;
+        return adCampaigns[nextIdx].id;
+      });
+    }, 8000);
+    return () => window.clearInterval(id);
+  }, [autoRotateAds, showAdModal, powerOutage, adCampaigns]);
+
+  const setCinematicMode = useCallback(
+    (enabled: boolean) => {
+      setCinematicModeState(enabled);
+      setTourActive(false);
+      if (enabled) {
+        setPitchModeState(false);
+        setShowHotspots(false);
+        setSelectedHotspot(null);
+        setShowBusinessModal(false);
+        setShowKioskModal(false);
+        setShowAdModal(false);
+        setActiveScenarioState('all');
+      } else {
+        setShowDimensions(false);
+        setViewMode('normal');
+        setActiveScenarioState('all');
+        setActivePreset('overview');
+      }
+    },
+    [setActivePreset, setViewMode]
+  );
 
   const setExplodeAmount = useCallback((val: number) => {
     const clamped = Math.max(0, Math.min(1, val));
@@ -834,6 +988,16 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     setShowBusinessModal,
     showKioskModal,
     setShowKioskModal,
+    showAdModal,
+    setShowAdModal,
+    adCampaigns,
+    activeAdId,
+    setActiveAdId,
+    autoRotateAds,
+    setAutoRotateAds,
+    addOrReplaceAd,
+    cinematicMode,
+    setCinematicMode,
     cinematicShot,
     setCinematicShot,
     soundEnabled,

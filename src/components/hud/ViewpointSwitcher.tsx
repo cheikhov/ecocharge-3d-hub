@@ -1,5 +1,5 @@
 import React from 'react';
-import { Eye, Monitor, Sun } from 'lucide-react';
+import { Eye, Monitor, MonitorPlay, Sun } from 'lucide-react';
 import { CameraPresetId } from '../../i18n/translations';
 import { useStationStore } from '../../store/useStationStore';
 
@@ -12,6 +12,7 @@ const VIEWPOINTS: Array<{
   { id: 'overview', labelFr: 'Vue globale', labelEn: 'Overview', Icon: Eye },
   { id: 'solar', labelFr: 'Toiture Solaire', labelEn: 'Solar Canopy', Icon: Sun },
   { id: 'kiosk', labelFr: 'Écran Borne', labelEn: 'Charger Screen', Icon: Monitor },
+  { id: 'ecomedia', labelFr: 'EcoMedia™ 75"', labelEn: 'EcoMedia™ 75"', Icon: MonitorPlay },
 ];
 
 /**

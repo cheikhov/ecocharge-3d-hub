@@ -315,7 +315,7 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
       <InstancedBollards />
 
       {/* Brushed Anodized Smart Eco-Sorting Bin Flanking the Hub */}
-      <group position={[5.35, -1.21, -0.55]}>
+      <group position={[5.72, -1.21, -0.55]}>
         <RoundedBox args={[0.38, 0.76, 0.38]} radius={0.04} smoothness={3} position={[0, 0.38, 0]} castShadow receiveShadow>
           <meshStandardMaterial
             color="#262e38"

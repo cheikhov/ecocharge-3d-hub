@@ -164,6 +164,20 @@ export const EnergyFlowParticles: React.FC = () => {
         speed: anyPbRecharging ? 0.55 : 0.25,
         active: busActive,
       },
+      // Underground conduit feeding the right-wing EcoMedia™ 75" Smart DOOH Totem & 4G Edge SSD controller
+      {
+        id: 'bat-ecomedia',
+        curve: new THREE.CatmullRomCurve3([
+          new THREE.Vector3(0.18, 0.48, 0.12),
+          new THREE.Vector3(0.26, 0.08, 0.18),
+          new THREE.Vector3(4.78, 0.08, 0.52),
+          new THREE.Vector3(4.86, 0.54, 0.56),
+        ]),
+        color: '#f59e0b',
+        count: 4,
+        speed: 0.42,
+        active: busActive,
+      },
     ];
   }, [anyPbRecharging, bikeStage, explodeAmount, powerOutage, scooterStage, sunIntensity]);
 

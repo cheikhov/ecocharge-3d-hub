@@ -7,6 +7,7 @@ import { BikeBay } from './BikeBay';
 import { ScooterBay } from './ScooterBay';
 import { PowerBankLocker } from './PowerBankLocker';
 import { EcoTotem } from './EcoTotem';
+import { EcoMediaTotem } from './EcoMediaTotem';
 import { EnergyFlowParticles } from './EnergyFlowParticles';
 import { HotspotPins } from './HotspotPins';
 import { InstancedStructuralBolts } from './InstancedHardware';
@@ -26,6 +27,7 @@ export const EcoChargeStation: React.FC = () => {
       <ScooterBay />
       <PowerBankLocker />
       <EcoTotem />
+      <EcoMediaTotem />
       <InstancedPlanterFoliage />
       <InstancedStructuralBolts />
       <UseScenarios />

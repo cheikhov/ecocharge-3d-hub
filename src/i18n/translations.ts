@@ -15,7 +15,8 @@ export type CameraPresetId =
   | 'phone'
   | 'laptop'
   | 'electronics'
-  | 'circuitClose';
+  | 'circuitClose'
+  | 'ecomedia';
 
 export type HotspotId =
   | 'solar'
@@ -24,7 +25,8 @@ export type HotspotId =
   | 'scooter'
   | 'powerbank'
   | 'totem'
-  | 'electronics';
+  | 'electronics'
+  | 'ecomedia';
 
 export interface HotspotSpec {
   id: HotspotId;
@@ -166,6 +168,24 @@ export const HOTSPOTS: HotspotSpec[] = [
       { label: { fr: 'Logique & Protections', en: 'Logic & Safety' }, value: { fr: 'Automate PLC + Lecteur NFC + Disjoncteurs', en: 'PLC Logic + NFC Reader + DIN Breakers' } },
     ],
   },
+  {
+    id: 'ecomedia',
+    preset: 'ecomedia',
+    position: [4.88, 1.55, 0.62],
+    title: { fr: 'EcoMedia™ — Régie Publicitaire DOOH 75"', en: 'EcoMedia™ — 75" Smart DOOH Ad Totem' },
+    subtitle: { fr: 'Hébergement Cloud 4G + Cache SSD Local', en: '4G Cloud CMS + Offline Edge SSD Cache' },
+    badge: { fr: 'Monétisation DOOH', en: 'DOOH Ad Revenue' },
+    description: {
+      fr: 'Totem digital haute luminosité (3 500 nits) alimenté 100 % par le toit solaire. Les campagnes sont hébergées sur EcoMedia Cloud, synchronisées en 4G LTE et mises en cache localement (SSD 32 Go) pour une diffusion continue 24h/24 et un remplacement instantané en un clic.',
+      en: 'High-brightness 3,500-nit outdoor digital totem powered 100% by the solar canopy. Campaigns are hosted on EcoMedia Cloud, synced over 4G LTE, and cached locally on a 32 GB edge SSD for uninterrupted 24/7 playback and 1-click ad replacement.',
+    },
+    specs: [
+      { label: { fr: 'Dalle & Conso', en: 'Display & Power' }, value: { fr: '75" Portrait QLED 3 500 nits (< 85 W moy.)', en: '75" Portrait QLED 3,500 nits (< 85 W avg)' } },
+      { label: { fr: 'Hébergement', en: 'Ad Hosting' }, value: { fr: 'Cloud CDN + Sync 4G LTE + Cache SSD Local', en: 'Cloud CDN + 4G LTE Sync + Edge SSD Cache' } },
+      { label: { fr: 'Capacité Régie', en: 'Ad Slots' }, value: { fr: 'Rotation dynamique 4–8 annonceurs / boucle', en: 'Dynamic 4–8 sponsor loop + live override' } },
+      { label: { fr: 'Revenus Estimés', en: 'Est. Revenue' }, value: { fr: '120 000 – 180 000 DA / mois / station', en: '120,000 – 180,000 DZD / month / hub' } },
+    ],
+  },
 ];
 
 export const TEXT = {
@@ -205,6 +225,7 @@ export const TEXT = {
       bikeClose: 'Zoom Vélo',
       circuitClose: 'Zoom Circuit',
       kioskClose: 'Zoom Borne',
+      ecomedia: 'EcoMedia™ DOOH',
     },
     tabs: {
       scenarios: 'Usages',
@@ -363,6 +384,7 @@ export const TEXT = {
       bikeClose: 'Bike Zoom',
       circuitClose: 'Circuit Zoom',
       kioskClose: 'Kiosk Zoom',
+      ecomedia: 'EcoMedia™ Ads',
     },
     tabs: {
       scenarios: 'Usage',

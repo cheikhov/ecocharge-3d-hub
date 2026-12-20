@@ -33,7 +33,8 @@ export const STATIC_AABB_HITBOXES: AabbHitbox[] = [
   { id: 'locker', minX: 3.18, maxX: 4.26, minZ: -0.46, maxZ: 0.14 },
   // Oak Stool & Laptop Desk tucked neatly near Kiosk left alcove so front promenade (z = 1.25..1.66) is 100% open!
   { id: 'oak_stool_desk', minX: -1.34, maxX: -0.72, minZ: 0.22, maxZ: 0.98 },
-  { id: 'smart_bin', minX: 5.12, maxX: 5.58, minZ: -0.82, maxZ: -0.34 },
+  { id: 'ecomedia_totem', minX: 4.50, maxX: 5.32, minZ: 0.24, maxZ: 0.92 },
+  { id: 'smart_bin', minX: 5.48, maxX: 5.94, minZ: -0.82, maxZ: -0.34 },
   { id: 'planter_L', minX: -4.48, maxX: -3.62, minZ: 0.66, maxZ: 1.48 },
   // Right planter tucked on far-right edge (x >= 4.18) so Power Bank stairs & entrance are 100% unobstructed!
   { id: 'planter_R', minX: 4.18, maxX: 4.56, minZ: -1.40, maxZ: 1.50 },
