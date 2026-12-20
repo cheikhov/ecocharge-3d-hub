@@ -11,11 +11,14 @@ import { EnergyFlowParticles } from './EnergyFlowParticles';
 import { HotspotPins } from './HotspotPins';
 import { InstancedStructuralBolts } from './InstancedHardware';
 import { StationDimensions } from './StationDimensions';
+import { StationModel } from './StationModel';
 import { UseScenarios } from './UseScenarios';
 
 export const EcoChargeStation: React.FC = () => {
   return (
     <group position={[0, -1.1, 0]}>
+      {/* Unified Draco-compressed /models/station.glb with live animated LED & Solar Panel sub-meshes */}
+      <StationModel />
       <BasePlinth />
       <SolarCanopy />
       <CentralKiosk />

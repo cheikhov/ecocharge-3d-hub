@@ -2,12 +2,12 @@ import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { Line, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
+import { easing } from 'maath';
 import { useStationStore } from '../../store/useStationStore';
 import { LIVE_PAYMENT_STATE } from '../../utils/collisionHitboxes';
 import { drawKioskScreen } from '../../utils/textures';
 import { NfcRadarRing } from './CustomShaders';
 import { InternalElectronics } from './InternalElectronics';
-import { BlenderModel } from './BlenderModel';
 
 export const CentralKiosk: React.FC = () => {
   const {
@@ -24,8 +24,6 @@ export const CentralKiosk: React.FC = () => {
   } = useStationStore();
 
   const frontDoorRef = useRef<THREE.Group>(null);
-  const leftShellRef = useRef<THREE.Group>(null);
-  const rightShellRef = useRef<THREE.Group>(null);
   const payScreenMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const paySlotLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const insertedCardRef = useRef<THREE.Mesh>(null);
@@ -58,28 +56,7 @@ export const CentralKiosk: React.FC = () => {
   useFrame((_, delta) => {
     const dt = Math.min(delta, 0.05);
     if (frontDoorRef.current) {
-      frontDoorRef.current.position.z = THREE.MathUtils.damp(
-        frontDoorRef.current.position.z,
-        explodeAmount * 0.85,
-        6.5,
-        dt
-      );
-    }
-    if (leftShellRef.current) {
-      leftShellRef.current.position.x = THREE.MathUtils.damp(
-        leftShellRef.current.position.x,
-        -explodeAmount * 0.52,
-        6.5,
-        dt
-      );
-    }
-    if (rightShellRef.current) {
-      rightShellRef.current.position.x = THREE.MathUtils.damp(
-        rightShellRef.current.position.x,
-        explodeAmount * 0.52,
-        6.5,
-        dt
-      );
+      easing.damp(frontDoorRef.current.position, 'z', explodeAmount * 0.85, 0.16, dt);
     }
 
     // Live Credit Card & Contactless NFC Payment Terminal feedback
@@ -143,54 +120,9 @@ export const CentralKiosk: React.FC = () => {
         </>
       )}
 
-      {/* Rear Core & Base Underglow Skirt (Blender GLB) */}
-      <BlenderModel
-        url="/models/ecocharge_kiosk.glb"
-        position={[0, 0, 0.05]}
-        includePrefixes={['Kiosk_RearCore', 'Kiosk_BaseSkirt']}
-        isXray={isXray}
-        xrayOpacity={0.2}
-        powerOutage={powerOutage}
-        tamperAlarm={tamperAlarm}
-      />
-
-      {/* Left Anodized Side Cladding Shell + Cooling Louvers (Blender GLB) */}
-      <group ref={leftShellRef}>
-        <BlenderModel
-          url="/models/ecocharge_kiosk.glb"
-          position={[0, 0, 0.05]}
-          includePrefixes={['Kiosk_Shell_Left', 'Kiosk_Neon_Left', 'Kiosk_Louver_Left']}
-          isXray={isXray}
-          xrayOpacity={0.18}
-          powerOutage={powerOutage}
-          tamperAlarm={tamperAlarm}
-        />
-      </group>
-
-      {/* Right Anodized Side Cladding Shell + Cooling Louvers (Blender GLB) */}
-      <group ref={rightShellRef}>
-        <BlenderModel
-          url="/models/ecocharge_kiosk.glb"
-          position={[0, 0, 0.05]}
-          includePrefixes={['Kiosk_Shell_Right', 'Kiosk_Neon_Right', 'Kiosk_Louver_Right']}
-          isXray={isXray}
-          xrayOpacity={0.18}
-          powerOutage={powerOutage}
-          tamperAlarm={tamperAlarm}
-        />
-      </group>
-
-      {/* Front Kiosk Anodized Door, 220V Schuko & USB-C Hardware Assembly (Blender GLB + Live OLED) */}
+      {/* Structural kiosk shells, doors & outlets rendered by unified Draco /models/station.glb */}
+      {/* Synchronized Interactive OLED Screen & TPE Payment Terminal Overlay */}
       <group ref={frontDoorRef}>
-        <BlenderModel
-          url="/models/ecocharge_kiosk.glb"
-          position={[0, 0, 0.05]}
-          includePrefixes={['Kiosk_FrontDoor', 'Kiosk_Screen_', 'Kiosk_Outlet_', 'Kiosk_Schuko_', 'Kiosk_USB_']}
-          isXray={isXray}
-          xrayOpacity={0.16}
-          powerOutage={powerOutage}
-          tamperAlarm={tamperAlarm}
-        />
 
         {/* Interactive OLED Screen Mesh (clickable -> opens Kiosk Payment & Device Selector!) */}
         <mesh

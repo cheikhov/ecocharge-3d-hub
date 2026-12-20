@@ -8,7 +8,6 @@ import { LIVE_PAYMENT_STATE } from '../../utils/collisionHitboxes';
 import { samplePhoneSequence } from '../../utils/stationChoreographies';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createPowerBankHeaderTexture, createPcbTexture } from '../../utils/textures';
-import { BlenderModel } from './BlenderModel';
 
 const PowerBankModule: React.FC<{
   position: [number, number, number];
@@ -219,7 +218,6 @@ export const PowerBankLocker: React.FC = () => {
     lang,
     powerBanks,
     powerOutage,
-    viewMode,
     lockerDoorOpen,
     toggleLockerDoor,
     inspectingPowerBank,
@@ -229,8 +227,6 @@ export const PowerBankLocker: React.FC = () => {
   } = useStationStore();
 
   const headerTex = useMemo(() => createPowerBankHeaderTexture(lang), [lang]);
-  const anodizedPbr = useAnodizedBrushedMetalPbr(1, 2);
-  const isXray = viewMode === 'xray';
 
   const doorPivotRef = useRef<THREE.Group>(null);
   const slot0WrapRef = useRef<THREE.Group>(null);
@@ -293,16 +289,7 @@ export const PowerBankLocker: React.FC = () => {
 
   return (
     <group position={[3.72, 0.31, -0.18]}>
-      {/* Blender-modeled Beveled Power Bank Locker Housing, Interior, Shelf, Header & Hinges */}
-      <BlenderModel
-        url="/models/ecocharge_locker.glb"
-        position={[-2.68, -0.31, 0.05]}
-        includePrefixes={['Locker_Housing', 'Locker_LED_', 'Locker_Interior', 'Locker_Shelf', 'Locker_Header', 'Locker_Hinge_']}
-        isXray={isXray}
-        xrayOpacity={0.22}
-        powerOutage={powerOutage}
-      />
-
+      {/* Locker housing, shelves, header & hinges rendered by unified Draco /models/station.glb */}
       <mesh position={[0, 1.56, 0.108]}>
         <planeGeometry args={[0.8, 0.27]} />
         <meshStandardMaterial

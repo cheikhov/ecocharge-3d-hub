@@ -659,7 +659,92 @@ def build_bays(mats, col):
         create_beveled_box(f"{name}_JawR", (0.06, 0.18, 0.24), (bx + 0.10, 0.44, bz - 0.18), mats["stainless"], col, bevel_width=0.008)
 
 
-def export_collection_glb(col, filename):
+def create_empty_group(name, pos_three, col, parent=None):
+    obj = bpy.data.objects.new(name, None)
+    obj.empty_display_type = "PLAIN_AXES"
+    obj.empty_display_size = 0.25
+    obj.location = t2b(*pos_three)
+    if parent is not None:
+        obj.parent = parent
+    link_obj(obj, col)
+    return obj
+
+
+def build_unified_station_hierarchy(col_plinth, col_canopy, col_kiosk, col_locker, col_totem):
+    """
+    Reparents all station sub-meshes into a clean, named hierarchy aligned to exact
+    9.20m x 3.40m production coordinates for unified Draco-compressed /models/station.glb!
+    Exposes named sub-groups for runtime animation:
+      - Station_Plinth
+      - Station_Canopy (structural columns, roof deck, fascia, LEDs)
+      - Station_SolarArray (pivoted at solar rail center for live sun-tracking / tilt animation!)
+      - Station_Kiosk -> Kiosk_RearCore_Group, Kiosk_Shell_Left_Group, Kiosk_Shell_Right_Group, Kiosk_FrontDoor_Group
+      - Station_Locker (at [3.72, 0.31, -0.18])
+      - Station_Totem (at [-4.02, 0.31, 0.44])
+    """
+    col_unified = get_or_create_collection("EcoCharge_Station_Unified")
+
+    def adopt(obj, parent, delta_three=(0.0, 0.0, 0.0)):
+        if obj.name not in col_unified.objects:
+            col_unified.objects.link(obj)
+        dx, dy, dz = delta_three
+        # Shift in Three.js space -> Blender space (x, -z, y)
+        world_bl = obj.location.copy() + Vector((dx, -dz, dy))
+        obj.parent = parent
+        obj.location = world_bl - parent.location
+
+    grp_plinth = create_empty_group("Station_Plinth", (0, 0, 0), col_unified)
+    for o in list(col_plinth.objects):
+        adopt(o, grp_plinth)
+
+    grp_canopy = create_empty_group("Station_Canopy", (0, 0, 0), col_unified)
+    grp_solar = create_empty_group("Station_SolarArray", (0, 3.60, -0.08), col_unified, parent=grp_canopy)
+    for o in list(col_canopy.objects):
+        if o.name.startswith("Solar_Panel_") or o.name.startswith("Solar_JBox_") or o.name.startswith("Solar_Clamp_") or o.name.startswith("Solar_Rail_"):
+            if o.name not in col_unified.objects:
+                col_unified.objects.link(o)
+            world_bl = o.location.copy()
+            o.parent = grp_solar
+            o.location = world_bl - grp_solar.location
+        else:
+            adopt(o, grp_canopy)
+
+    # Kiosk shifts from kz=-0.05 to final z=-0.22 (delta_z = -0.17)
+    grp_kiosk = create_empty_group("Station_Kiosk", (0, 0, -0.17), col_unified)
+    grp_kiosk_rear = create_empty_group("Kiosk_RearCore_Group", (0, 0, 0), col_unified, parent=grp_kiosk)
+    grp_kiosk_left = create_empty_group("Kiosk_Shell_Left_Group", (0, 0, 0), col_unified, parent=grp_kiosk)
+    grp_kiosk_right = create_empty_group("Kiosk_Shell_Right_Group", (0, 0, 0), col_unified, parent=grp_kiosk)
+    grp_kiosk_front = create_empty_group("Kiosk_FrontDoor_Group", (0, 0, 0), col_unified, parent=grp_kiosk)
+    for o in list(col_kiosk.objects):
+        if o.name.startswith(("Kiosk_Shell_Left", "Kiosk_Neon_Left", "Kiosk_Louver_Left")):
+            target = grp_kiosk_left
+        elif o.name.startswith(("Kiosk_Shell_Right", "Kiosk_Neon_Right", "Kiosk_Louver_Right")):
+            target = grp_kiosk_right
+        elif o.name.startswith(("Kiosk_FrontDoor", "Kiosk_Screen_", "Kiosk_OLED_", "Kiosk_Outlet_", "Kiosk_Schuko_", "Kiosk_USB_")):
+            target = grp_kiosk_front
+        else:
+            target = grp_kiosk_rear
+        if o.name not in col_unified.objects:
+            col_unified.objects.link(o)
+        world_bl = o.location.copy()
+        o.parent = target
+        o.location = world_bl
+
+    # Locker housing shifts from (2.68, 0.31, -0.05) -> final (3.72, 0.31, -0.18) (exclude animated glass door & slots)
+    grp_locker = create_empty_group("Station_Locker", (3.72, 0.31, -0.18), col_unified)
+    for o in list(col_locker.objects):
+        if o.name.startswith(("Locker_Housing", "Locker_LED_", "Locker_Interior", "Locker_Shelf", "Locker_Header", "Locker_Hinge_")):
+            adopt(o, grp_locker, delta_three=(3.72 - 2.68, 0.0, -0.18 - (-0.05)))
+
+    # Totem shifts from (-2.92, 0.31, 0.36) -> final (-4.02, 0.31, 0.44)
+    grp_totem = create_empty_group("Station_Totem", (-4.02, 0.31, 0.44), col_unified)
+    for o in list(col_totem.objects):
+        adopt(o, grp_totem, delta_three=(-1.10, 0.0, 0.08))
+
+    return col_unified
+
+
+def export_collection_glb(col, filename, use_draco=False):
     bpy.ops.object.select_all(action="DESELECT")
     for obj in col.objects:
         obj.select_set(True)
@@ -669,13 +754,15 @@ def export_collection_glb(col, filename):
         export_format="GLB",
         use_selection=True,
         export_yup=True,
-        export_apply=True,
+        export_apply=False,
         export_materials="EXPORT",
         export_image_format="JPEG",
         export_jpeg_quality=88,
+        export_draco_mesh_compression_enable=use_draco,
+        export_draco_mesh_compression_level=6,
     )
     kb = os.path.getsize(out_path) / 1024.0
-    print(f"Exported {filename}: {kb:.1f} KB")
+    print(f"Exported {filename}: {kb:.1f} KB (draco={use_draco})")
 
 
 def main():
@@ -706,6 +793,10 @@ def main():
     export_collection_glb(col_locker, "ecocharge_locker.glb")
     export_collection_glb(col_totem, "ecocharge_totem.glb")
     export_collection_glb(col_bays, "ecocharge_bays.glb")
+
+    # Build unified named hierarchy & export single Draco-compressed production asset /models/station.glb!
+    col_unified = build_unified_station_hierarchy(col_plinth, col_canopy, col_kiosk, col_locker, col_totem)
+    export_collection_glb(col_unified, "station.glb", use_draco=True)
     print("STATION_BLENDER_DONE")
 
 

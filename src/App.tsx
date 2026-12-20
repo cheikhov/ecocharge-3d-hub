@@ -6,6 +6,7 @@ import { SimulationDrawer } from './components/hud/SimulationDrawer';
 import { BusinessModelModal } from './components/hud/BusinessModelModal';
 import { KioskPaymentModal } from './components/hud/KioskPaymentModal';
 import { StationExplainer } from './components/hud/StationExplainer';
+import { ViewpointSwitcher } from './components/hud/ViewpointSwitcher';
 
 const AppShell: React.FC = () => {
   const { qualityMode, pitchMode } = useStationStore();
@@ -21,6 +22,7 @@ const AppShell: React.FC = () => {
         <SceneCanvas />
         <TopBar />
         {!pitchMode && <SimulationDrawer />}
+        {!pitchMode && <ViewpointSwitcher />}
         {pitchMode && <StationExplainer />}
       </section>
 

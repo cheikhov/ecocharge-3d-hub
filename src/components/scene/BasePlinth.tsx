@@ -7,7 +7,6 @@ import {
   useCachedImagePbrSet,
 } from '../../utils/pbrMaps';
 import { createPlinthFrontTexture } from '../../utils/textures';
-import { BlenderModel } from './BlenderModel';
 
 export const BasePlinth: React.FC = React.memo(() => {
   const { lang, sunIntensity, powerOutage } = useStationStore();
@@ -28,9 +27,7 @@ export const BasePlinth: React.FC = React.memo(() => {
 
   return (
     <group position={[0, 0, 0]}>
-      {/* Blender-modeled Architectural Precast Concrete Plinth, Sub-Frame Tray, Corner Bumpers & Planter Frames */}
-      <BlenderModel url="/models/ecocharge_plinth.glb" powerOutage={powerOutage} />
-
+      {/* Structural concrete plinth rendered by unified Draco /models/station.glb */}
       {/* Front Architectural ECOCHARGE Fascia Plate (9.20m spacious plinth, zero Z-fighting) */}
       <mesh position={[0, 0.135, 1.738]}>
         <planeGeometry args={[8.65, 0.255]} />

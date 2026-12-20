@@ -186,6 +186,7 @@ interface StationContextValue {
   nextPitchStep: () => void;
   prevPitchStep: () => void;
   activePreset: CameraPresetId;
+  presetTick: number;
   setActivePreset: (preset: CameraPresetId) => void;
   selectedHotspot: HotspotId | null;
   setSelectedHotspot: (id: HotspotId | null) => void;
@@ -262,7 +263,12 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [showDimensions, setShowDimensions] = useState<boolean>(false);
   const [pitchMode, setPitchModeState] = useState<boolean>(false);
   const [pitchStep, setPitchStepState] = useState<number>(0);
-  const [activePreset, setActivePreset] = useState<CameraPresetId>('overview');
+  const [activePreset, setActivePresetState] = useState<CameraPresetId>('overview');
+  const [presetTick, setPresetTick] = useState<number>(0);
+  const setActivePreset = useCallback((preset: CameraPresetId) => {
+    setActivePresetState(preset);
+    setPresetTick((n) => n + 1);
+  }, []);
   const [selectedHotspot, setSelectedHotspot] = useState<HotspotId | null>(null);
   const [showBusinessModal, setShowBusinessModal] = useState<boolean>(false);
   const [showKioskModal, setShowKioskModal] = useState<boolean>(false);
@@ -820,6 +826,7 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
     nextPitchStep,
     prevPitchStep,
     activePreset,
+    presetTick,
     setActivePreset,
     selectedHotspot,
     setSelectedHotspot,

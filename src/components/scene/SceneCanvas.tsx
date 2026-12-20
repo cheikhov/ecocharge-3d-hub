@@ -18,8 +18,8 @@ const CAMERA_PRESETS: Record<
 > = {
   overview: { pos: [0.35, 2.22, 11.45], target: [0.05, 0.92, -0.25] },
   dimensions: { pos: [0.05, 2.35, 12.65], target: [0.05, 0.82, 0] },
-  solar: { pos: [2.8, 3.85, 5.6], target: [0, 2.35, -0.05] },
-  kiosk: { pos: [0.08, 0.96, 3.05], target: [0, 0.62, -0.10] },
+  solar: { pos: [3.1, 3.85, 5.4], target: [0.0, 2.15, -0.15] },
+  kiosk: { pos: [0.08, 0.92, 2.85], target: [0.0, 0.52, -0.18] },
   kioskClose: { pos: [0.22, 1.45, 7.85], target: [0.15, 0.62, -0.05] },
   bike: { pos: [-1.15, 1.28, 4.45], target: [-2.42, 0.08, 0.22] },
   bikeClose: { pos: [-1.32, 0.68, 2.85], target: [-2.42, -0.10, 0.08] },
@@ -94,11 +94,11 @@ const CINEMATIC_CHAPTER_TRACKS: CameraKeyframe[][] = [
 ];
 
 const CameraRig: React.FC = () => {
-  const { activePreset, setTourActive, pitchMode, cinematicShot } = useStationStore();
+  const { activePreset, presetTick, setTourActive, pitchMode, cinematicShot } = useStationStore();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const tweenRef = useRef<gsap.core.Animation | null>(null);
 
-  // Standard single-preset smooth glide (used outside Pitch Mode or when clicking quick actions)
+  // Pure GSAP camera + OrbitControls.target smooth transition between preset viewpoints (zero raw useFrame camera motion)
   useEffect(() => {
     if (pitchMode) return;
     const controls = controlsRef.current;
@@ -108,26 +108,39 @@ const CameraRig: React.FC = () => {
 
     tweenRef.current?.kill();
 
-    const startPos = cam.position.clone();
-    const endPos = new THREE.Vector3(...preset.pos);
-    const startTarget = controls.target.clone();
-    const endTarget = new THREE.Vector3(...preset.target);
-    const dist = startPos.distanceTo(endPos);
-    const arcLift = Math.min(0.18, dist * 0.03);
-    const proxy = { t: 0 };
-
-    tweenRef.current = gsap.to(proxy, {
-      t: 1,
-      duration: 1.25,
-      ease: 'power2.inOut',
+    const tl = gsap.timeline({
       onUpdate: () => {
-        cam.position.lerpVectors(startPos, endPos, proxy.t);
-        cam.position.y += Math.sin(proxy.t * Math.PI) * arcLift;
-        controls.target.lerpVectors(startTarget, endTarget, proxy.t);
         controls.update();
       },
     });
-  }, [activePreset, pitchMode]);
+
+    tl.to(
+      cam.position,
+      {
+        x: preset.pos[0],
+        y: preset.pos[1],
+        z: preset.pos[2],
+        duration: 1.25,
+        ease: 'power3.inOut',
+      },
+      0
+    ).to(
+      controls.target,
+      {
+        x: preset.target[0],
+        y: preset.target[1],
+        z: preset.target[2],
+        duration: 1.25,
+        ease: 'power3.inOut',
+      },
+      0
+    );
+
+    tweenRef.current = tl;
+    return () => {
+      tl.kill();
+    };
+  }, [activePreset, presetTick, pitchMode]);
 
   // Multi-shot story-driven cinematic camera director during Pitch Mode!
   useEffect(() => {
@@ -176,20 +189,20 @@ const CameraRig: React.FC = () => {
   }, [pitchMode, cinematicShot]);
 
   return (
-    <OrbitControls
-      ref={controlsRef}
-      makeDefault
-      enableDamping
-      dampingFactor={0.08}
-      minDistance={1.5}
-      maxDistance={13.0}
-      maxPolarAngle={Math.PI / 2 - 0.03}
-      target={[0.05, 0.92, -0.25]}
-      onStart={() => {
-        tweenRef.current?.kill();
-        setTourActive(false);
-      }}
-    />
+      <OrbitControls
+        ref={controlsRef}
+        makeDefault
+        enableDamping
+        dampingFactor={0.07}
+        minDistance={1.5}
+        maxDistance={13.0}
+        maxPolarAngle={Math.PI / 2 - 0.03}
+        target={[0.05, 0.92, -0.25]}
+        onStart={() => {
+          tweenRef.current?.kill();
+          setTourActive(false);
+        }}
+      />
   );
 };
 
@@ -261,11 +274,11 @@ export const SceneCanvas: React.FC = () => {
           antialias: !isEco,
           powerPreference: 'high-performance',
           toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 0.94,
+          toneMappingExposure: 0.96,
         }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
-          gl.toneMappingExposure = 0.94;
+          gl.toneMappingExposure = 0.96;
         }}
         onPointerMissed={() => setSelectedHotspot(null)}
       >

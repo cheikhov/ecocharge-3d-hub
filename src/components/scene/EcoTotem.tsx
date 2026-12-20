@@ -1,7 +1,6 @@
 import React, { useMemo } from 'react';
 import { useStationStore } from '../../store/useStationStore';
 import { createEcoTotemTexture } from '../../utils/textures';
-import { BlenderModel } from './BlenderModel';
 
 export const EcoTotem: React.FC = React.memo(() => {
   const { lang, powerOutage } = useStationStore();
@@ -9,9 +8,7 @@ export const EcoTotem: React.FC = React.memo(() => {
 
   return (
     <group position={[-1.10, 0, 0.08]}>
-      {/* Blender-modeled Eco Totem Housing, Planter Tray, Bezel & Neon Halo */}
-      <BlenderModel url="/models/ecocharge_totem.glb" powerOutage={powerOutage} />
-
+      {/* Structural EcoTotem housing & neon halo rendered by unified Draco /models/station.glb */}
       {/* Dynamic Bilingual Graphic Faceplate (proud of Totem_Faceplate at z=0.501 -> zero Z-fighting!) */}
       <mesh position={[-2.92, 1.03, 0.506]}>
         <planeGeometry args={[0.61, 1.29]} />
