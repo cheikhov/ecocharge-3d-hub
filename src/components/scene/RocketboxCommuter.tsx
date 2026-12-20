@@ -118,6 +118,73 @@ const Q_DELTA_W = new THREE.Quaternion();
 const Q_PARENT_W = new THREE.Quaternion();
 const Q_BONE_W = new THREE.Quaternion();
 const Q_TARGET_L = new THREE.Quaternion();
+const Q_HAND_W = new THREE.Quaternion();
+const M_BASIS = new THREE.Matrix4();
+const V_EYES_W = new THREE.Vector3();
+const V_HAND_W = new THREE.Vector3();
+const V_BASIS_X = new THREE.Vector3();
+const V_BASIS_Y = new THREE.Vector3();
+const V_BASIS_Z = new THREE.Vector3();
+const V_UP_W = new THREE.Vector3(0, 1, 0);
+const Q_CURL = new THREE.Quaternion();
+const Z_AXIS = new THREE.Vector3(0, 0, 1);
+
+/**
+ * Orients a Bip01 Hand bone cleanly in world space using an orthonormal basis
+ * so palm (+Y) and thumb/top (+Z on R hand, -Z on L hand) point naturally!
+ */
+function orientHandBoneWorld(
+  hand: THREE.Object3D,
+  desiredPalmWorld: THREE.Vector3,
+  desiredZWorld: THREE.Vector3,
+  weight: number
+) {
+  if (!hand.parent || weight <= 0.01) return;
+  V_BASIS_Y.copy(desiredPalmWorld).normalize();
+  V_BASIS_Z.copy(desiredZWorld).addScaledVector(V_BASIS_Y, -desiredZWorld.dot(V_BASIS_Y));
+  if (V_BASIS_Z.lengthSq() < 1e-4) {
+    V_BASIS_Z.set(0, 0, 1);
+  } else {
+    V_BASIS_Z.normalize();
+  }
+  // Right-handed basis: X = Y × Z
+  V_BASIS_X.crossVectors(V_BASIS_Y, V_BASIS_Z).normalize();
+  V_BASIS_Z.crossVectors(V_BASIS_X, V_BASIS_Y).normalize();
+
+  M_BASIS.makeBasis(V_BASIS_X, V_BASIS_Y, V_BASIS_Z);
+  Q_HAND_W.setFromRotationMatrix(M_BASIS);
+
+  hand.parent.updateMatrixWorld(true);
+  hand.parent.getWorldQuaternion(Q_PARENT_W);
+  Q_TARGET_L.copy(Q_PARENT_W).invert().multiply(Q_HAND_W);
+  hand.quaternion.slerp(Q_TARGET_L, THREE.MathUtils.clamp(weight, 0, 1));
+  hand.updateMatrixWorld(true);
+}
+
+interface FingerBoneSet {
+  base: THREE.Object3D[];
+  mid: THREE.Object3D[];
+  tip: THREE.Object3D[];
+  thumbMid: THREE.Object3D | null;
+  thumbTip: THREE.Object3D | null;
+}
+
+function curlHandFingers(fingers: FingerBoneSet, baseRad: number, midRad: number, tipRad: number, thumbRad: number) {
+  Q_CURL.setFromAxisAngle(Z_AXIS, baseRad);
+  for (const b of fingers.base) b.quaternion.multiply(Q_CURL);
+  Q_CURL.setFromAxisAngle(Z_AXIS, midRad);
+  for (const b of fingers.mid) b.quaternion.multiply(Q_CURL);
+  Q_CURL.setFromAxisAngle(Z_AXIS, tipRad);
+  for (const b of fingers.tip) b.quaternion.multiply(Q_CURL);
+  if (fingers.thumbMid) {
+    Q_CURL.setFromAxisAngle(Z_AXIS, thumbRad);
+    fingers.thumbMid.quaternion.multiply(Q_CURL);
+  }
+  if (fingers.thumbTip) {
+    Q_CURL.setFromAxisAngle(Z_AXIS, thumbRad * 0.75);
+    fingers.thumbTip.quaternion.multiply(Q_CURL);
+  }
+}
 
 /**
  * World-space analytical 2-bone IK arm solver.
@@ -209,92 +276,96 @@ interface AttachedHandMeshes {
 }
 
 function buildHandPropMeshes(): AttachedHandMeshes {
-  // 1. Sleek Glowing Smartphone (snugly seated inside Bip01_R_Hand palm!)
+  // Exact Bip01 R Hand local axes (verified from Male_Adult_04.low.glb):
+  //   +X = wrist -> fingertips (palm center x = +0.068)
+  //   +Y = PALM FACE normal (fingers curl toward +Y via +rotZ!)
+  //   +Z = pinky (-0.04) -> thumb/top (+0.032)
+
+  // 1. Anatomically Seated Smartphone resting squarely INSIDE Bip01 R Hand cupped palm (+Y = screen facing user!)
   const phone = new THREE.Group();
-  phone.position.set(0.068, -0.008, 0.016);
-  phone.rotation.set(0.55, -0.18, 1.55);
+  phone.position.set(0.068, 0.022, 0.016);
   const phoneBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.082, 0.162, 0.012),
-    new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.82, roughness: 0.22 })
+    new THREE.BoxGeometry(0.070, 0.0085, 0.144),
+    new THREE.MeshStandardMaterial({ color: '#0f172a', metalness: 0.85, roughness: 0.2 })
   );
   phoneBody.castShadow = true;
   phone.add(phoneBody);
   const phoneScreenMat = new THREE.MeshStandardMaterial({
     color: '#22c55e',
     emissive: '#22c55e',
-    emissiveIntensity: 1.85,
+    emissiveIntensity: 1.65,
     toneMapped: false,
   });
-  const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.072, 0.148), phoneScreenMat);
-  phoneScreen.position.set(0, 0, 0.007);
+  // Glowing screen sits on +Y face (out of palm, straight toward user's eyes!)
+  const phoneScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.062, 0.132), phoneScreenMat);
+  phoneScreen.position.set(0, 0.0048, 0);
+  phoneScreen.rotation.set(-Math.PI / 2, 0, 0);
   phone.add(phoneScreen);
-  const phoneBackGlow = new THREE.Mesh(
-    new THREE.BoxGeometry(0.032, 0.032, 0.004),
-    new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.9, roughness: 0.18 })
+  // Subtle camera island on -Y back resting near palm
+  const phoneCam = new THREE.Mesh(
+    new THREE.BoxGeometry(0.026, 0.003, 0.028),
+    new THREE.MeshStandardMaterial({ color: '#1e293b', metalness: 0.9, roughness: 0.18 })
   );
-  phoneBackGlow.position.set(-0.018, 0.052, -0.008);
-  phone.add(phoneBackGlow);
+  phoneCam.position.set(-0.016, -0.0052, 0.046);
+  phone.add(phoneCam);
   phone.visible = false;
 
-  // 2. Contactless Gold/Emerald Credit Card (CIB / Edahabia / Visa) (parented to Bip01 R Hand!)
+  // 2. Contactless Gold/Emerald Credit Card (pinched cleanly between thumb & index fingertips!)
   const card = new THREE.Group();
-  card.position.set(0.075, 0.005, 0.01);
-  card.rotation.set(0.15, 0.1, 0.05);
+  card.position.set(0.105, 0.018, 0.014);
   const cardBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.088, 0.003, 0.056),
+    new THREE.BoxGeometry(0.086, 0.0028, 0.054),
     new THREE.MeshStandardMaterial({ color: '#d4af37', metalness: 0.82, roughness: 0.22 })
   );
   cardBody.castShadow = true;
   card.add(cardBody);
   const cardChip = new THREE.Mesh(
-    new THREE.BoxGeometry(0.016, 0.004, 0.012),
+    new THREE.BoxGeometry(0.015, 0.0036, 0.012),
     new THREE.MeshStandardMaterial({ color: '#fef08a', metalness: 0.92, roughness: 0.15 })
   );
-  cardChip.position.set(-0.02, 0.001, 0.0);
+  cardChip.position.set(0.018, 0.0005, 0.0);
   card.add(cardChip);
   card.visible = false;
 
-  // 3. Personal Black AC Laptop Charger Brick (parented to Bip01 R Hand while walking in!)
+  // 3. Personal Black AC Laptop Charger Brick (cradled neatly inside Bip01 R Hand palm!)
   const charger = new THREE.Group();
-  charger.position.set(0.065, -0.02, 0.01);
+  charger.position.set(0.068, 0.028, 0.0);
   const brick = new THREE.Mesh(
-    new THREE.BoxGeometry(0.095, 0.036, 0.052),
+    new THREE.BoxGeometry(0.054, 0.034, 0.098),
     new THREE.MeshStandardMaterial({ color: '#151b24', metalness: 0.45, roughness: 0.42 })
   );
   brick.castShadow = true;
   charger.add(brick);
   charger.visible = false;
 
-  // 4. Folded Silver Aluminum Laptop (parented to Bip01 L Hand while walking in!)
+  // 4. Folded Silver Aluminum Laptop (carried vertically along left side in Bip01 L Hand!)
   const laptop = new THREE.Group();
-  laptop.position.set(0.06, -0.05, 0.01);
-  laptop.rotation.set(0.1, 0.1, 1.5);
+  laptop.position.set(0.072, 0.024, 0.02);
   const lapBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.022, 0.33),
+    new THREE.BoxGeometry(0.24, 0.020, 0.32),
     new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.84, roughness: 0.24 })
   );
   lapBody.castShadow = true;
   laptop.add(lapBody);
   laptop.visible = false;
 
-  // 5. Borrowed ECOCHARGE Portable Power Bank (parented to Bip01 L Hand!)
+  // 5. Borrowed ECOCHARGE Portable Power Bank (cradled squarely inside Bip01 L Hand cupped palm!)
   const powerBank = new THREE.Group();
-  powerBank.position.set(0.06, 0.015, 0.02);
-  powerBank.rotation.set(0.25, 0.2, 1.4);
+  powerBank.position.set(0.068, 0.028, -0.010);
   const pbBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.085, 0.17, 0.038),
+    new THREE.BoxGeometry(0.078, 0.032, 0.158),
     new THREE.MeshStandardMaterial({ color: '#252d38', metalness: 0.84, roughness: 0.28 })
   );
   pbBody.castShadow = true;
   powerBank.add(pbBody);
   const pbCap = new THREE.Mesh(
-    new THREE.BoxGeometry(0.08, 0.012, 0.034),
+    new THREE.BoxGeometry(0.074, 0.028, 0.012),
     new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.9, roughness: 0.2 })
   );
-  pbCap.position.set(0, 0.088, 0);
+  pbCap.position.set(0, 0, -0.082);
   powerBank.add(pbCap);
   const pbLed = new THREE.Mesh(
-    new THREE.BoxGeometry(0.014, 0.09, 0.005),
+    new THREE.BoxGeometry(0.014, 0.004, 0.082),
     new THREE.MeshStandardMaterial({
       color: '#22c55e',
       emissive: '#22c55e',
@@ -302,7 +373,7 @@ function buildHandPropMeshes(): AttachedHandMeshes {
       toneMapped: false,
     })
   );
-  pbLed.position.set(0.022, 0, 0.021);
+  pbLed.position.set(0.018, 0.017, 0);
   powerBank.add(pbLed);
   powerBank.visible = false;
 
@@ -356,9 +427,24 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
     lUpper: THREE.Object3D | null;
     lFore: THREE.Object3D | null;
     lHand: THREE.Object3D | null;
-  }>({ rUpper: null, rFore: null, rHand: null, lUpper: null, lFore: null, lHand: null });
+    rFingers: FingerBoneSet;
+    lFingers: FingerBoneSet;
+  }>({
+    rUpper: null,
+    rFore: null,
+    rHand: null,
+    lUpper: null,
+    lFore: null,
+    lHand: null,
+    rFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null },
+    lFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null },
+  });
 
   const handPropsMeshesRef = useRef<AttachedHandMeshes | null>(null);
+  const activeHandPropsRef = useRef<{ rightProp: RightHandProp; leftProp: LeftHandProp }>({
+    rightProp: 'none',
+    leftProp: 'none',
+  });
   const ikCmdRef = useRef<ArmIKCommand>({});
   const leftWRef = useRef(0);
   const rightWRef = useRef(0);
@@ -400,6 +486,8 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
     if (!meshes) return;
     const rp = cmd.rightProp ?? 'none';
     const lp = cmd.leftProp ?? 'none';
+    activeHandPropsRef.current.rightProp = rp;
+    activeHandPropsRef.current.leftProp = lp;
     meshes.phone.visible = rp === 'phone';
     meshes.card.visible = rp === 'card';
     meshes.charger.visible = rp === 'charger';
@@ -456,13 +544,15 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
           }
         });
 
-        // Bind exact Bip01 arm bones via normalized name matching (handles GLTFLoader '_' sanitization!)
+        // Bind exact Bip01 arm & finger bones via normalized name matching (handles GLTFLoader '_' sanitization!)
         let rUpper: THREE.Object3D | null = null;
         let rFore: THREE.Object3D | null = null;
         let rHand: THREE.Object3D | null = null;
         let lUpper: THREE.Object3D | null = null;
         let lFore: THREE.Object3D | null = null;
         let lHand: THREE.Object3D | null = null;
+        const rFingers: FingerBoneSet = { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null };
+        const lFingers: FingerBoneSet = { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null };
         localClone.scene.traverse((obj) => {
           const norm = obj.name.toLowerCase().replace(/[^a-z0-9]/g, '');
           if (norm === 'bip01rupperarm') rUpper = obj;
@@ -471,8 +561,18 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
           else if (norm === 'bip01lupperarm') lUpper = obj;
           else if (norm === 'bip01lforearm') lFore = obj;
           else if (norm === 'bip01lhand') lHand = obj;
+          else if (/^bip01rfinger[1-4]$/.test(norm)) rFingers.base.push(obj);
+          else if (/^bip01rfinger[1-4]1$/.test(norm)) rFingers.mid.push(obj);
+          else if (/^bip01rfinger[1-4]2$/.test(norm)) rFingers.tip.push(obj);
+          else if (norm === 'bip01rfinger01') rFingers.thumbMid = obj;
+          else if (norm === 'bip01rfinger02') rFingers.thumbTip = obj;
+          else if (/^bip01lfinger[1-4]$/.test(norm)) lFingers.base.push(obj);
+          else if (/^bip01lfinger[1-4]1$/.test(norm)) lFingers.mid.push(obj);
+          else if (/^bip01lfinger[1-4]2$/.test(norm)) lFingers.tip.push(obj);
+          else if (norm === 'bip01lfinger01') lFingers.thumbMid = obj;
+          else if (norm === 'bip01lfinger02') lFingers.thumbTip = obj;
         });
-        bonesRef.current = { rUpper, rFore, rHand, lUpper, lFore, lHand };
+        bonesRef.current = { rUpper, rFore, rHand, lUpper, lFore, lHand, rFingers, lFingers };
 
         const propMeshes = buildHandPropMeshes();
         if (rHand) {
@@ -528,7 +628,16 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       clipSetRef.current = null;
       avatarObjRef.current = null;
       handPropsMeshesRef.current = null;
-      bonesRef.current = { rUpper: null, rFore: null, rHand: null, lUpper: null, lFore: null, lHand: null };
+      bonesRef.current = {
+        rUpper: null,
+        rFore: null,
+        rHand: null,
+        lUpper: null,
+        lFore: null,
+        lHand: null,
+        rFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null },
+        lFingers: { base: [], mid: [], tip: [], thumbMid: null, thumbTip: null },
+      };
       initializedRef.current = false;
       localClone?.dispose();
       setInstance(null);
@@ -642,6 +751,56 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
         // Right elbow pole: slightly right (-X local), down (-Y), back (-Z local)
         V_POLE.set(-cosY * 0.55 - sinY * 0.35, -0.78, sinY * 0.55 - cosY * 0.35);
         solveTwoBoneArmIK(bones.rUpper, bones.rFore, bones.rHand, V_T, V_POLE, rightWRef.current);
+      }
+
+      // Orient hand wrist & curl fingers anatomically so smartphones, cards, power banks & handlebars are held realistically!
+      const { rightProp, leftProp } = activeHandPropsRef.current;
+
+      if (bones.rHand) {
+        if (rightProp === 'phone' && rightWRef.current > 0.15) {
+          bones.rHand.getWorldPosition(V_HAND_W);
+          if (cmd.rightTargetStation) {
+            // Tapping NFC terminal: phone stands upright (+Z up), back (-Y) faces forward toward terminal!
+            V_DES.set(-sinY, 0.25, -cosY).normalize();
+            orientHandBoneWorld(bones.rHand, V_DES, V_UP_W, rightWRef.current);
+          } else {
+            // Reading smartphone naturally: cupped palm & glowing screen (+Y) face straight toward commuter's eyes!
+            V_EYES_W.set(0, 1.56, 0.04);
+            grp.localToWorld(V_EYES_W);
+            V_DES.subVectors(V_EYES_W, V_HAND_W).normalize();
+            orientHandBoneWorld(bones.rHand, V_DES, V_UP_W, rightWRef.current);
+          }
+          curlHandFingers(bones.rFingers, 0.30, 0.85, 0.65, 0.38);
+        } else if (rightProp === 'card' && rightWRef.current > 0.15) {
+          // Holding bank card cleanly flat toward reader slot
+          V_DES.set(0, 1, 0);
+          V_CUR.set(-cosY, 0, sinY);
+          orientHandBoneWorld(bones.rHand, V_DES, V_CUR, rightWRef.current * 0.85);
+          curlHandFingers(bones.rFingers, 0.22, 0.52, 0.35, 0.28);
+        } else if (rightProp === 'charger') {
+          curlHandFingers(bones.rFingers, 0.45, 0.82, 0.62, 0.42);
+        } else if (rightWRef.current > 0.45 && cmd.rightTargetStation) {
+          // Gripping bicycle/scooter handlebar or plug connector firmly
+          curlHandFingers(bones.rFingers, 0.68, 1.02, 0.82, 0.55);
+        }
+      }
+
+      if (bones.lHand) {
+        if (leftProp === 'powerbank' && leftWRef.current > 0.15) {
+          // Cradling Power Bank cleanly in cupped left palm (+Y facing up toward commuter's eyes, -Z up)
+          bones.lHand.getWorldPosition(V_HAND_W);
+          V_EYES_W.set(0, 1.56, 0.06);
+          grp.localToWorld(V_EYES_W);
+          V_DES.subVectors(V_EYES_W, V_HAND_W).normalize();
+          V_CUR.set(0, -1, 0); // On L hand, -Z is thumb/top!
+          orientHandBoneWorld(bones.lHand, V_DES, V_CUR, leftWRef.current);
+          curlHandFingers(bones.lFingers, 0.34, 0.78, 0.58, 0.36);
+        } else if (leftProp === 'laptop') {
+          curlHandFingers(bones.lFingers, 0.42, 0.75, 0.55, 0.32);
+        } else if (leftWRef.current > 0.45 && cmd.leftTargetStation) {
+          // Gripping bicycle/scooter handlebar firmly
+          curlHandFingers(bones.lFingers, 0.68, 1.02, 0.82, 0.55);
+        }
       }
     }
   });

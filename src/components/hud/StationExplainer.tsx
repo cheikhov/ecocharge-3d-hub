@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   BatteryCharging,
   Bike,
@@ -8,6 +8,8 @@ import {
   Cpu,
   CreditCard,
   Laptop,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   RotateCcw,
@@ -25,6 +27,7 @@ export type ExplainerLang = 'fr' | 'ar';
 
 interface ExplainerChapter {
   id: string;
+  audioSlug: string;
   preset: CameraPresetId;
   viewMode: ViewMode;
   showDimensions?: boolean;
@@ -48,236 +51,244 @@ interface ExplainerChapter {
 const CHAPTERS: ExplainerChapter[] = [
   {
     id: 'overview',
+    audioSlug: '01_overview',
     preset: 'overview',
     viewMode: 'normal',
     Icon: Sparkles,
     fr: {
       tag: '01 · Vue d’ensemble',
-      title: 'ECOCHARGE : Pavillon Solaire Urbain Autonome',
+      title: 'Pavillon Solaire Autonome',
       summary:
-        'ECOCHARGE est une station multifonctionnelle 100 % solaire (9,20 m × 3,40 m) conçue pour les quartiers, campus et places algériennes. Son plan spacieux sépare 5 zones de service afin que chaque usager circule librement sans gêner les autres.',
+        'Station multifonctionnelle 100 % solaire (9,20 m × 3,40 m) conçue pour les quartiers et campus algériens. Cinq zones bien séparées assurent une circulation fluide sans encombrement.',
       highlights: [
-        'Toiture photovoltaïque de 6 panneaux monocristallins (2,4 kWc) offrant ombre et énergie propre.',
-        'Accès fluide par rampes douces pour vélos et trottinettes, et promenade dégagée devant la borne.',
-        'Intégration architecturale durable : métal anodisé, bois de chêne, béton clair et jardinières.',
+        '6 panneaux PV (2,4 kWc) : ombre et énergie propre.',
+        'Rampes douces vélos/trottinettes & large promenade.',
+        'Métal anodisé, bois de chêne et jardinières.',
       ],
     },
     ar: {
       tag: '01 · نظرة عامة',
-      title: 'إيكوشارج: محطة شحن شمسية حضرية مستقلة',
+      title: 'محطة شحن شمسية مستقلة',
       summary:
-        'إيكوشارج هي محطة شحن متعددة الخدمات تعمل بالطاقة الشمسية بنسبة 100% (بأبعاد 9.20 م × 3.40 م)، مصممة للأحياء السكنية، الجامعات والساحات في الجزائر. تصميمها الواسع يفصل بين 5 مناطق خدمة ليتحرك كل مستعمل براحة تامة دون أي ازدحام.',
+        'محطة شحن متعددة الخدمات تعمل بالطاقة الشمسية 100% (9.20 م × 3.40 م) للأحياء والجامعات الجزائرية، مع فصل 5 مناطق خدمة لراحة تامة دون ازدحام.',
       highlights: [
-        'سقف شمسي يضم 6 ألواح أحادية البلورة (2.4 كيلوواط) يوفر الظل والكهرباء النظيفة طوال اليوم.',
-        'منحدرات انسيابية مريحة للدراجات والسكوتر الكهربائي مع ممر واسع أمام الواجهة المركزية.',
-        'تصميم معماري متين يجمع بين المعدن المؤكسد، خشب البلوط، الخرسانة الفاتحة وأحواض النباتات.',
+        '6 ألواح شمسية (2.4 كيلوواط) للظل والكهرباء النظيفة.',
+        'منحدرات سلسة للدراجات والسكوتر وممر واسع.',
+        'معدن مؤكسد وخشب بلوط وأحواض نباتات.',
       ],
     },
   },
   {
     id: 'solar',
+    audioSlug: '02_solar',
     preset: 'circuitClose',
     viewMode: 'xray',
     Icon: Cpu,
     fr: {
       tag: '02 · Chaîne énergétique',
-      title: 'Production Solaire, Stockage & Sécurité Électrique',
+      title: 'Solaire, Batteries & Sécurité',
       summary:
-        'L’énergie captée par les 6 panneaux solaires suit une chaîne sécurisée en 5 étapes : régulateur MPPT, parc batteries LiFePO4 ventilé (autonomie jour et nuit), tableau de protection (différentiel 30 mA, parafoudre, mise à la terre) puis circuits strictement séparés.',
+        'Chaîne protégée en 5 étapes : 6 panneaux PV → régulateur MPPT → batteries ventilées (autonomie jour/nuit) → protections 30 mA & parafoudre → circuits séparés.',
       highlights: [
-        '1. Panneaux PV → 2. Régulateur MPPT → 3. Batteries sécurisées (accès maintenance uniquement).',
-        '4. Protection complète : disjoncteurs DIN, différentiel 30 mA, fusibles et parafoudre.',
-        '5. Sorties isolées : DC USB, onduleur pur sinus 220 V AC, baies mobilité et casier Power Banks.',
+        'Stockage LiFePO4 sécurisé (accès maintenance seul).',
+        'Disjoncteurs DIN, différentiel 30 mA et terre.',
+        'Circuits isolés : USB, 220 V, mobilité & casier.',
       ],
     },
     ar: {
       tag: '02 · السلسلة الطاقوية',
-      title: 'الإنتاج الشمسي، التخزين والحماية الكهربائية',
+      title: 'الطاقة الشمسية والحماية',
       summary:
-        'تمر الطاقة المولدة من الألواح الشمسية عبر سلسلة محمية من 5 مراحل: منظم شحن ذكي MPPT، بطاريات تخزين آمنة ومهواة تعمل ليلاً ونهاراً، لوحة حماية كهربائية متكاملة، ثم دوائر توزيع مستقلة لكل خدمة.',
+        'سلسلة طاقوية محمية من 5 مراحل: الألواح الشمسية ← منظم MPPT ← بطاريات مهواة ليلاً ونهاراً ← حماية كهربائية شاملة ← دوائر توزيع مستقلة.',
       highlights: [
-        '1. الألواح الشمسية ← 2. منظم الشحن MPPT ← 3. بطاريات التخزين في خزانة محمية للصيانة فقط.',
-        '4. حماية شاملة: قواطع كهربائية، قاطع تفاضلي 30 ميلي أمبير، مانع صواعق وتأريض نحاسي.',
-        '5. دوائر منفصلة تماماً: منافذ USB، محول 220 فولت نقي، محطات الدراجات وخزانة البطاريات.',
+        'بطاريات تخزين آمنة ومخصصة للصيانة فقط.',
+        'قواطع تفاضلية 30 ميلي أمبير ومانع صواعق.',
+        'دوائر منفصلة للـ USB و220 فولت والدراجات.',
       ],
     },
   },
   {
     id: 'kiosk',
+    audioSlug: '03_kiosk',
     preset: 'kiosk',
     viewMode: 'normal',
     Icon: CreditCard,
     fr: {
       tag: '03 · Borne & Paiement',
-      title: 'Écran Central & Terminal de Paiement (Carte / NFC)',
+      title: 'Écran Central & Paiement TPE',
       summary:
-        'La borne centrale affiche l’état solaire en direct, les disponibilités et les consignes. Avant toute recharge payante, l’usager règle simplement sur le terminal TPE intégré : soit en insérant/scannant sa carte bancaire (CIB, Edahabia, Visa), soit en posant son téléphone (NFC / QR).',
+        'La borne affiche la production solaire en direct. L’usager règle sur le terminal TPE intégré par carte bancaire (Edahabia, CIB, Visa) ou sans contact NFC / QR.',
       highlights: [
-        'Terminal TPE dédié avec fente carte bancaire lumineuse et lecteur sans contact NFC.',
-        'Validation instantanée (voyant vert) débloquant automatiquement la prise ou le verrou choisi.',
-        'Façade inférieure protégée IP65 regroupant la prise 220 V Schuko et les ports USB rapides.',
+        'Fente carte bancaire lumineuse + lecteur NFC.',
+        'Validation instantanée débloquant prise ou verrou.',
+        'Prises 220 V Schuko et USB rapide protégées IP65.',
       ],
     },
     ar: {
       tag: '03 · الواجهة والدفع',
-      title: 'الشاشة المركزية وجهاز الدفع (البطاقة البنكية / الهاتف)',
+      title: 'الشاشة وجهاز الدفع الإلكتروني',
       summary:
-        'تعرض الشاشة المركزية إنتاج الطاقة الشمسية، نسبة شحن البطارية وتوفر الخدمات في الوقت الحقيقي. لتشغيل الشحن، يدفع المستعمل بسهولة عبر جهاز الدفع المدمج: إما بإدخال البطاقة البنكية (الذهبية، CIB أو فيزا) أو بتمرير الهاتف عبر تقنية NFC أو رمز QR.',
+        'تعرض الواجهة الإنتاج الشمسي مباشرة. يدفع المستعمل بسهولة عبر جهاز الدفع بالبطاقة البنكية (الذهبية، CIB، فيزا) أو بتمرير الهاتف NFC لتفعيل الشحن فوراً.',
       highlights: [
-        'جهاز دفع إلكتروني متكامل بفتحة مضيئة للبطاقة البنكية وقارئ لاسلكي NFC للهاتف.',
-        'تأكيد فوري للدفع (إشارة خضراء) يقوم تلقائياً بفتح القفل أو تفعيل مأخذ الكهرباء.',
-        'لوحة سفلية مقاومة للعوامل الجوية تضم مأخذ 220 فولت ومنافذ USB للشحن السريع.',
+        'فتحة مضيئة للبطاقة البنكية وقارئ NFC للهاتف.',
+        'تفعيل فوري للمأخذ أو القفل بعد تأكيد الدفع.',
+        'مأخذ 220 فولت ومنافذ USB مقاومة للعوامل الجوية.',
       ],
     },
   },
   {
     id: 'bike',
+    audioSlug: '04_bike',
     preset: 'bike',
     viewMode: 'normal',
     Icon: Bike,
     fr: {
       tag: '04 · Vélo électrique',
-      title: 'Baie Vélo Sécurisée : Arrivée, Verrouillage & Charge',
+      title: 'Baie Vélo Sécurisée',
       summary:
-        'Le cycliste entre naturellement en tenant le guidon et monte sur la rampe douce vers le rail de guidage. La mâchoire électromécanique verrouille la roue avant, il paie par NFC à la borne, branche le câble dédié puis suit sa charge — et retire son vélo librement une fois prêt.',
+        'Le cycliste monte par la rampe douce en tenant le guidon. La mâchoire verrouille la roue avant, il paie par NFC à la borne, branche son vélo puis repart librement une fois chargé.',
       highlights: [
-        'Rampe à faible pente (1,24 m) assurant une montée fluide sans à-coups.',
-        'Verrouillage Fail-Secure sur roue avant : reste fermé même en cas de coupure de courant.',
-        'Câble de charge dédié et isolé sur la paroi intérieure, avec suivi sur téléphone.',
+        'Rampe douce (1,24 m) sans à-coups.',
+        'Verrouillage Fail-Secure anti-vol sur roue avant.',
+        'Câble dédié et suivi de charge sur smartphone.',
       ],
-      actionLabel: 'Rejouer l’arrivée vélo',
+      actionLabel: 'Rejouer le vélo',
     },
     ar: {
       tag: '04 · الدراجة الكهربائية',
-      title: 'موقف الدراجة المؤمّن: الدخول، القفل والشحن',
+      title: 'موقف الدراجة المؤمّن',
       summary:
-        'يدخل صاحب الدراجة ممسكاً بالمقود ويصعد بسلاسة عبر المنحدر الانسيابي إلى مسار التثبيت. يقوم القفل الكهروميكانيكي بتثبيت العجلة الأمامية تلقائياً، ثم يدفع عبر الهاتف عند الواجهة المركزية ويوصل كابل الشحن لبدء الشحن بأمان، وعند الانتهاء يفصل الكابل ويغادر.',
+        'يصعد صاحب الدراجة عبر المنحدر السلس ممسكاً بالمقود، يُغلق القفل الآلي على العجلة الأمامية، يدفع بالهاتف في الواجهة ويوصل كابل الشحن، ثم يغادر بحرية عند الانتهاء.',
       highlights: [
-        'منحدر طويل ولطيف (1.24 م) يسمح بصعود ونزول الدراجة بسلاسة تامة.',
-        'قفل أمان مضاد للسرقة (Fail-Secure) يحافظ على الدراجة مغلقة حتى عند انقطاع التيار.',
-        'كابل شحن مخصص ومعزول داخل الجدار الجانبي مع متابعة حالة الشحن عبر الهاتف.',
+        'منحدر طويل ولطيف (1.24 م) لحركة انسيابية.',
+        'قفل أمان مضاد للسرقة حتى عند انقطاع التيار.',
+        'كابل شحن معزول ومتابعة فورية على الهاتف.',
       ],
-      actionLabel: 'إعادة عرض حركة الدراجة',
+      actionLabel: 'إعادة عرض الدراجة',
     },
   },
   {
     id: 'scooter',
+    audioSlug: '05_scooter',
     preset: 'scooter',
     viewMode: 'normal',
     Icon: Zap,
     fr: {
-      tag: '05 · Trottinette électrique',
-      title: 'Baie Trottinette : Maintien Automatique & Paiement Carte',
+      tag: '05 · Trottinette',
+      title: 'Baie Trottinette Électrique',
       summary:
-        'Située côté droit pour éviter tout encombrement, la baie trottinette dispose de sa propre rampe douce et d’une pince automatisée qui stabilise la potence. L’usager règle par carte bancaire à la borne centrale, branche le connecteur de charge et repart librement à la fin.',
+        'Située côté droit bien à l’écart, elle dispose d’une rampe douce et d’une pince de potence automatique. Paiement par carte à la borne centrale puis recharge dédiée.',
       highlights: [
-        'Positionnée à plus de 1,60 m des autres usagers pour une circulation confortable.',
-        'Pince de potence automatisée avec capteur de présence et ruban LED d’état.',
-        'Vérification électrique avant mise sous tension et déverrouillage authentifié au départ.',
+        'Zone dégagée loin des autres usagers.',
+        'Pince automatisée avec capteur et LED d’état.',
+        'Déverrouillage sécurisé au départ.',
       ],
-      actionLabel: 'Rejouer l’arrivée trottinette',
+      actionLabel: 'Rejouer la trottinette',
     },
     ar: {
       tag: '05 · السكوتر الكهربائي',
-      title: 'موقف السكوتر: تثبيت تلقائي ودفع بالبطاقة البنكية',
+      title: 'موقف السكوتر المؤمّن',
       summary:
-        'يقع في الجهة اليمنى بعيداً عن الازدحام، ويتميز بمنحدر سلس ومشبك آلي يثبت عمود السكوتر بإحكام. يتوجه المستعمل إلى الواجهة المركزية للدفع بالبطاقة البنكية، ثم يوصل كابل الشحن المخصص وعند اكتمال الشحن يفتح القفل ويغادر.',
+        'يقع في الجهة اليمنى بمساحة مريحة مع منحدر سلس ومشبك آلي لتثبيت عمود السكوتر. يتم الدفع بالبطاقة البنكية في الواجهة المركزية ثم توصيل الشاحن المخصص.',
       highlights: [
-        'مساحة مستقلة ومريحة تفصل السكوتر عن بقية المستعملين بوضوح.',
-        'مشبك تثبيت تلقائي مزود بحساس حضور وأشرطة إضاءة LED تبين حالة القفل والشحن.',
-        'فحص كهربائي آمن قبل تمرير الطاقة وتحرير فوري للقفل بعد المصادقة عند المغادرة.',
+        'مساحة مستقلة بعيدة عن ازدحام المستعملين.',
+        'مشبك تثبيت تلقائي مزود بحساس وأضواء LED.',
+        'فتح آمن وفوري للقفل عند انتهاء الشحن.',
       ],
-      actionLabel: 'إعادة عرض حركة السكوتر',
+      actionLabel: 'إعادة عرض السكوتر',
     },
   },
   {
     id: 'laptop',
+    audioSlug: '06_laptop',
     preset: 'laptop',
     viewMode: 'normal',
     Icon: Laptop,
     fr: {
       tag: '06 · PC Portable 220 V',
-      title: 'Poste de Travail Ombragé : Chargeur Personnel 220 V',
+      title: 'Espace Travail & Chargeur Perso',
       summary:
-        'Un espace dédié avec tabouret et tablette en chêne permet aux étudiants et télétravailleurs d’utiliser leur propre chargeur secteur. Après paiement par carte à la borne, l’usager branche son adaptateur dans la prise 220 V protégée, relie son ordinateur et travaille à l’ombre.',
+        'Tabouret et tablette en chêne à l’ombre : l’usager paie par carte, branche son propre chargeur secteur sur la prise 220 V protégée puis relie son PC portable.',
       highlights: [
-        'L’usager apporte et branche son propre chargeur secteur 220 V (aucun câble fixe encombrant).',
-        'Prise Schuko 220 V pur sinus protégée par différentiel 30 mA et capot anti-pluie IP65.',
-        'Positionné entre la baie vélo et la borne avec un dégagement généreux de chaque côté.',
+        'Utilisation de son propre chargeur 220 V.',
+        'Onduleur pur sinus protégé par différentiel 30 mA.',
+        'Poste calme avec dégagement généreux.',
       ],
-      actionLabel: 'Rejouer le scénario PC',
+      actionLabel: 'Rejouer le PC',
     },
     ar: {
-      tag: '06 · الحاسوب المحمول 220 فولت',
-      title: 'مساحة عمل مظللة: شحن الحاسوب بشاحنك الشخصي',
+      tag: '06 · الحاسوب المحمول',
+      title: 'مساحة عمل 220 فولت',
       summary:
-        'تضم المحطة مقعداً وطاولة خشبية أنيقة تتيح للطلبة والعاملين شحن حواسيبهم المحمولة باستخدام شاحنهم الشخصي. يضع المستعمل حاسوبه على الطاولة، يدفع بالبطاقة البنكية، يوصل شاحنه في مأخذ 220 فولت المحمي ثم يصله بحاسوبه ويعمل بكل راحة في الظل.',
+        'مقعد وطاولة خشبية في الظل: يدفع المستعمل بالبطاقة البنكية، يوصل شاحنه الشخصي مباشرة في مأخذ 220 فولت المحمي ثم يصله بحاسوبه ويعمل براحة.',
       highlights: [
-        'يستعمل المستخدم شاحنه الشخصي مباشرة في مأخذ 220 فولت القياسي بكل أمان.',
-        'تيار نقي 220 فولت محمي بقاطع تفاضلي 30 ميلي أمبير وغطاء واقٍ من المطر والغبار.',
-        'موقع مدروس يضمن راحة الجلوس وعدم التداخل مع مستعملي الدراجات أو الواجهة.',
+        'استعمال الشاحن الشخصي مباشرة بكل أمان.',
+        'تيار نقي 220 فولت محمي بقاطع 30 ميلي أمبير.',
+        'جلسة هادئة ومريحة منفصلة عن بقية الممرات.',
       ],
-      actionLabel: 'إعادة عرض حركة الحاسوب',
+      actionLabel: 'إعادة عرض الحاسوب',
     },
   },
   {
     id: 'phone',
+    audioSlug: '07_phone',
     preset: 'powerbank',
     viewMode: 'normal',
     Icon: BatteryCharging,
     fr: {
-      tag: '07 · Téléphone & Power Banks',
-      title: 'Deux Solutions Mobile : Prise USB Rapide & Casier Power Banks',
+      tag: '07 · Mobile & Power Banks',
+      title: 'USB Rapide & Casier 6 Power Banks',
       summary:
-        'Pour les smartphones, ECOCHARGE propose deux modes complémentaires : brancher son câble directement sur la prise USB rapide de la borne (paiement NFC), ou emprunter une Power Bank dans le casier sécurisé à 6 emplacements (paiement carte sur le casier) pour charger librement puis la restituer.',
+        'Deux options pour smartphones : brancher son câble sur les ports USB de la borne (NFC), ou badger sa carte sur le casier pour emprunter une Power Bank et la restituer ensuite.',
       highlights: [
-        'Mode 1 (Prise USB) : paiement NFC rapide à la borne et recharge USB-C / USB-A directe.',
-        'Mode 2 (Casier 6 Power Banks) : badge carte sur le casier, ouverture de la porte vitrée, emprunt et restitution vérifiée.',
-        'Permet de garder son téléphone en main tout en profitant de la place du quartier.',
+        'Ports USB rapides intégrés sur la borne.',
+        'Casier vitré de 6 Power Banks avec caution carte.',
+        'Emprunt libre sur la place puis restitution guidée.',
       ],
-      actionLabel: 'Voir l’emprunt Power Bank',
+      actionLabel: 'Voir emprunt Power Bank',
     },
     ar: {
-      tag: '07 · الهاتف والبطاريات المحمولة',
-      title: 'خياران لشحن الهاتف: منفذ USB وخزانة Power Banks',
+      tag: '07 · الهاتف والبطاريات',
+      title: 'منافذ USB وخزانة Power Banks',
       summary:
-        'توفر المحطة طريقتين مرنتين لشحن الهواتف: الأولى عبر منفذ الشحن السريع USB الموجود بالواجهة المركزية بعد الدفع بـ NFC، والثانية عبر خزانة ذكية تضم 6 بطاريات محمولة (Power Banks) حيث يمرر المستعمل بطاقته على قارئ الخزانة، يفتح الباب الزجاجي، يستعير البطارية لشحن هاتفه بحرية ثم يعيدها عند الانتهاء.',
+        'خياران لشحن الهاتف: التوصيل المباشر بمنافذ USB السريعة في الواجهة (NFC)، أو تمرير البطاقة على الخزانة لاستعارة بطارية محمولة لشحن الهاتف بحرية ثم إرجاعها.',
       highlights: [
-        'الخيار 1 (منفذ USB): دفع سريع عبر NFC وتوصيل مباشر بكابل الهاتف في الواجهة.',
-        'الخيار 2 (خزانة 6 Power Banks): دفع بالبطاقة، فتح الباب تلقائياً، استعارة البطارية وإرجاعها بعد الشحن.',
-        'حرية كاملة في استخدام الهاتف أثناء الشحن داخل الساحة مع ضمان أمان واستمرارية الخدمة.',
+        'منافذ USB سريعة ومباشرة في الواجهة المركزية.',
+        'خزانة ذكية تضم 6 بطاريات محمولة بباب زجاجي.',
+        'استعارة مرنة داخل الساحة مع إرجاع سهل.',
       ],
       actionLabel: 'عرض استعارة Power Bank',
     },
   },
   {
     id: 'business',
+    audioSlug: '08_business',
     preset: 'overview',
     viewMode: 'normal',
     Icon: TrendingUp,
     fr: {
       tag: '08 · Modèle économique',
-      title: 'Viabilité, Impact Écologique & Déploiement',
+      title: 'Viabilité & Impact Durable',
       summary:
-        'ECOCHARGE combine utilité publique et rentabilité locale : un accès gratuit limité attire les usagers, tandis que les recharges rapides, la location de Power Banks, le stationnement sécurisé et l’affichage digital financent la maintenance et l’expansion du réseau.',
+        'Accès de base attractif combiné à des services payants (recharge rapide, location Power Banks, mobilité, affichage local) assurant autonomie financière et maintenance.',
       highlights: [
-        'Modèle mixte : recharge payante à la session (NFC / Carte), location Power Banks avec caution.',
-        'Revenus complémentaires : affichage local sur l’écran central, sponsoring et partenariats campus/communes.',
-        'Zéro émission à l’usage, énergie 100 % solaire et maintenance modulaire simplifiée.',
+        'Revenus mixtes : sessions NFC/Carte & locations.',
+        'Affichage local et sponsoring municipal/campus.',
+        '100 % solaire, zéro émission, maintenance simple.',
       ],
-      actionLabel: 'Ouvrir le Dossier complet',
+      actionLabel: 'Ouvrir le Dossier',
     },
     ar: {
       tag: '08 · النموذج الاقتصادي',
-      title: 'الاستدامة المالية، الأثر البيئي وإمكانية التوسع',
+      title: 'الاستدامة والأثر البيئي',
       summary:
-        'تجمع إيكوشارج بين الخدمة العمومية والجدوى الاقتصادية: حيث تتيح وصولاً مجانياً محدوداً لجذب المستعملين، بينما تغطي خدمات الشحن السريع، كراء البطاريات المحمولة، الركن المؤمّن والإشهار المحلي على الشاشة تكاليف الصيانة وتدعم التوسع.',
+        'نموذج متوازن يجمع بين الخدمة العمومية والمداخيل الذاتية (الشحن السريع، كراء البطاريات، الركن المؤمّن والإشهار المحلي) لتغطية الصيانة والتوسع.',
       highlights: [
-        'نموذج دخل متنوع: شحن مدفوع بالجلسة (بطاقة / NFC) وكراء البطاريات المحمولة بضمان رقمي.',
-        'مداخيل إضافية عبر الإعلانات المحلية على الشاشة المركزية والشراكات مع البلديات والجامعات.',
-        'طاقة شمسية نظيفة 100% دون انبعاثات مع تصميم معياري سهل الصيانة والتطوير.',
+        'مداخيل متنوعة من جلسات الشحن والكراء.',
+        'إعلانات محلية وشراكات مع الجامعات والبلديات.',
+        'طاقة شمسية نظيفة 100% وصيانة سهلة.',
       ],
-      actionLabel: 'فتح الملف الأكاديمي الكامل',
+      actionLabel: 'فتح الملف الأكاديمي',
     },
   },
 ];
@@ -298,18 +309,38 @@ export const StationExplainer: React.FC = () => {
 
   const [stepIdx, setStepIdx] = useState(0);
   const [expLang, setExpLang] = useState<ExplainerLang>('fr');
-  const [autoPlay, setAutoPlay] = useState(false);
-  const [voiceOn, setVoiceOn] = useState(false);
+  const [autoPlay, setAutoPlay] = useState(true);
+  const [voiceOn, setVoiceOn] = useState(true);
+  const [minimized, setMinimized] = useState(false);
+  const [audioProgress, setAudioProgress] = useState(0);
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const autoAdvanceTimerRef = useRef<number | null>(null);
 
   const chapter = CHAPTERS[stepIdx] ?? CHAPTERS[0];
   const copy = chapter[expLang];
   const isRtl = expLang === 'ar';
   const Icon = chapter.Icon;
+  // Automatically dock on the opposite side of the focused subject so the active zone is NEVER covered!
+  const dockRight = chapter.id === 'bike' || chapter.id === 'laptop';
+  const sidePosClass = dockRight ? 'right-4' : 'left-4';
 
-  const stopSpeech = useCallback(() => {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
+  const stopAudio = useCallback(() => {
+    if (autoAdvanceTimerRef.current !== null) {
+      window.clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
     }
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+      audioRef.current.onended = null;
+      audioRef.current.ontimeupdate = null;
+      audioRef.current.onerror = null;
+      audioRef.current = null;
+    }
+    setIsSpeaking(false);
+    setAudioProgress(0);
   }, []);
 
   // Synchronize 3D camera & view mode whenever chapter changes
@@ -320,43 +351,62 @@ export const StationExplainer: React.FC = () => {
     setShowDimensions(Boolean(chapter.showDimensions));
   }, [chapter, setActivePreset, setActiveScenario, setShowDimensions, setViewMode]);
 
-  // Optional Web Speech API Narration in French or Arabic
+  // Play studio-quality neural narration MP3 (Gemini 3.8 Flash TTS Sulafat) for current language & chapter
   useEffect(() => {
-    stopSpeech();
-    if (!voiceOn || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-    const text = `${copy.title}. ${copy.summary}`;
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = expLang === 'ar' ? 'ar-SA' : 'fr-FR';
-    utter.rate = expLang === 'ar' ? 0.96 : 1.02;
-    const voices = window.speechSynthesis.getVoices();
-    const match = voices.find((v) =>
-      v.lang.toLowerCase().startsWith(expLang === 'ar' ? 'ar' : 'fr')
-    );
-    if (match) utter.voice = match;
-    window.speechSynthesis.speak(utter);
-    return () => stopSpeech();
-  }, [voiceOn, expLang, stepIdx, copy.title, copy.summary, stopSpeech]);
+    stopAudio();
 
-  // Auto-advance timer when Auto-Play is active
-  useEffect(() => {
-    if (!autoPlay) return;
-    const id = window.setInterval(() => {
-      setStepIdx((prev) => {
-        if (prev >= CHAPTERS.length - 1) {
-          setAutoPlay(false);
-          return prev;
-        }
-        return prev + 1;
-      });
-    }, 10500);
-    return () => window.clearInterval(id);
-  }, [autoPlay]);
+    if (!voiceOn) {
+      if (autoPlay && stepIdx < CHAPTERS.length - 1) {
+        autoAdvanceTimerRef.current = window.setTimeout(() => {
+          setStepIdx((prev) => Math.min(CHAPTERS.length - 1, prev + 1));
+        }, 9000);
+      }
+      return () => stopAudio();
+    }
 
-  // Clean up speech on unmount
-  useEffect(() => () => stopSpeech(), [stopSpeech]);
+    const url = `/audio/explainer/${expLang}_${chapter.audioSlug}.mp3`;
+    const audio = new Audio(url);
+    audio.preload = 'auto';
+    audio.volume = 0.92;
+    audioRef.current = audio;
+
+    audio.ontimeupdate = () => {
+      if (audio.duration && Number.isFinite(audio.duration)) {
+        setAudioProgress(Math.min(1, audio.currentTime / audio.duration));
+      }
+    };
+
+    audio.onplay = () => setIsSpeaking(true);
+    audio.onpause = () => setIsSpeaking(false);
+
+    audio.onended = () => {
+      setIsSpeaking(false);
+      setAudioProgress(1);
+      if (autoPlay && stepIdx < CHAPTERS.length - 1) {
+        autoAdvanceTimerRef.current = window.setTimeout(() => {
+          setStepIdx((prev) => Math.min(CHAPTERS.length - 1, prev + 1));
+        }, 1200);
+      } else if (stepIdx >= CHAPTERS.length - 1) {
+        setAutoPlay(false);
+      }
+    };
+
+    audio.onerror = () => {
+      setIsSpeaking(false);
+    };
+
+    audio.play().catch(() => {
+      // Browser autoplay restriction fallback: user can tap volume button to start
+      setIsSpeaking(false);
+    });
+
+    return () => stopAudio();
+  }, [voiceOn, expLang, stepIdx, chapter.audioSlug, autoPlay, stopAudio]);
+
+  useEffect(() => () => stopAudio(), [stopAudio]);
 
   const handleClose = () => {
-    stopSpeech();
+    stopAudio();
     setPitchMode(false);
   };
 
@@ -381,180 +431,237 @@ export const StationExplainer: React.FC = () => {
   const goPrev = () => setStepIdx((i) => Math.max(0, i - 1));
   const goNext = () => setStepIdx((i) => Math.min(CHAPTERS.length - 1, i + 1));
 
-  return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4">
+  // Ultra-compact collapsed pill in top-left corner (zero 3D scene obstruction!)
+  if (minimized) {
+    return (
       <div
         dir={isRtl ? 'rtl' : 'ltr'}
-        className="pointer-events-auto w-full max-w-2xl rounded-3xl bg-slate-950/90 backdrop-blur-xl border border-white/15 shadow-[0_24px_70px_rgba(0,0,0,0.62)] overflow-hidden"
+        className={`fixed ${sidePosClass} top-20 z-30 flex items-center gap-1.5 rounded-full bg-slate-950/90 backdrop-blur-xl border border-white/15 px-3 py-1.5 shadow-2xl transition-all duration-300`}
       >
-        {/* Top Compact Control Bar: Chapter Tag + FR/AR Toggle + Voice + Auto-Play + Close */}
-        <div className="px-4 py-2.5 border-b border-white/10 flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-xl bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0">
-              <Icon className="w-3.5 h-3.5 text-emerald-300" />
-            </div>
-            <span className="text-[11px] font-semibold tracking-wide text-emerald-300">
-              {copy.tag}
-            </span>
-          </div>
+        <span
+          className={`w-2 h-2 rounded-full ${
+            isSpeaking ? 'bg-emerald-400 animate-pulse' : 'bg-emerald-400/50'
+          }`}
+        />
+        <span className="text-[11px] font-semibold text-white whitespace-nowrap max-w-[140px] truncate">
+          {copy.tag}
+        </span>
+        <button
+          type="button"
+          onClick={() => setExpLang(expLang === 'fr' ? 'ar' : 'fr')}
+          className="px-2 py-0.5 rounded-full bg-emerald-400/20 text-emerald-300 text-[10px] font-semibold hover:bg-emerald-400/30"
+        >
+          {expLang === 'fr' ? 'العربية' : 'FR'}
+        </button>
+        <button
+          type="button"
+          onClick={() => setVoiceOn((v) => !v)}
+          className="p-1 rounded-full text-white/75 hover:text-white"
+        >
+          {voiceOn ? <Volume2 className="w-3.5 h-3.5 text-emerald-300" /> : <VolumeX className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
+          disabled={stepIdx === 0}
+          onClick={goPrev}
+          className="p-1 rounded-full text-white/75 hover:text-white disabled:opacity-30"
+        >
+          {isRtl ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
+          disabled={stepIdx === CHAPTERS.length - 1}
+          onClick={goNext}
+          className="p-1 rounded-full text-white/75 hover:text-white disabled:opacity-30"
+        >
+          {isRtl ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
+          onClick={() => setMinimized(false)}
+          title={expLang === 'ar' ? 'توسيع' : 'Déplier'}
+          className="p-1 rounded-full text-white/75 hover:text-white"
+        >
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={handleClose}
+          className="p-1 rounded-full text-white/60 hover:text-white"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  }
 
-          <div className="flex items-center gap-1.5">
-            {/* Instant Français / العربية Switch */}
-            <div className="bg-white/8 border border-white/10 rounded-full p-0.5 flex items-center">
-              <button
-                type="button"
-                onClick={() => setExpLang('fr')}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
-                  expLang === 'fr'
-                    ? 'bg-emerald-400 text-slate-950 shadow-sm'
-                    : 'text-white/70 hover:text-white'
-                }`}
-              >
-                Français
-              </button>
-              <button
-                type="button"
-                onClick={() => setExpLang('ar')}
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all ${
-                  expLang === 'ar'
-                    ? 'bg-emerald-400 text-slate-950 shadow-sm'
-                    : 'text-white/70 hover:text-white'
-                }`}
-              >
-                العربية
-              </button>
-            </div>
-
-            {/* Optional Voice Read-Aloud */}
-            <button
-              type="button"
-              onClick={() => setVoiceOn((v) => !v)}
-              title={expLang === 'ar' ? 'قراءة صوتية' : 'Narration vocale'}
-              className={`p-1.5 rounded-full border transition-all ${
-                voiceOn
-                  ? 'bg-emerald-500/25 border-emerald-400/40 text-emerald-300'
-                  : 'bg-white/5 border-white/10 text-white/65 hover:text-white'
-              }`}
-            >
-              {voiceOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-            </button>
-
-            {/* Auto-Advance Guide Toggle */}
-            <button
-              type="button"
-              onClick={() => setAutoPlay((a) => !a)}
-              title={expLang === 'ar' ? 'تشغيل تلقائي' : 'Lecture automatique'}
-              className={`px-2.5 py-1 rounded-full border text-[11px] font-medium flex items-center gap-1 transition-all ${
-                autoPlay
-                  ? 'bg-white text-slate-950 border-white font-semibold'
-                  : 'bg-white/5 border-white/10 text-white/75 hover:text-white'
-              }`}
-            >
-              {autoPlay ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3 fill-current" />}
-              <span className="hidden sm:inline">
-                {autoPlay
-                  ? expLang === 'ar'
-                    ? 'إيقاف'
-                    : 'Pause'
-                  : expLang === 'ar'
-                    ? 'تلقائي'
-                    : 'Auto'}
-              </span>
-            </button>
-
-            {/* Close Explainer */}
-            <button
-              type="button"
-              onClick={handleClose}
-              title={expLang === 'ar' ? 'إغلاق' : 'Fermer'}
-              className="p-1.5 rounded-full bg-white/5 hover:bg-white/15 text-white/70 hover:text-white transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        </div>
-
-        {/* Main Explainer Content */}
-        <div className="px-5 py-3.5 space-y-2.5">
-          <div className="flex items-start justify-between gap-3">
-            <h2 className="text-sm sm:text-[15px] font-bold text-white leading-snug">
-              {copy.title}
-            </h2>
-            {copy.actionLabel && (
-              <button
-                type="button"
-                onClick={handleChapterAction}
-                className="shrink-0 px-3 py-1 rounded-full bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[11px] font-semibold flex items-center gap-1.5 transition-all"
-              >
-                {chapter.id === 'business' ? (
-                  <BookOpen className="w-3 h-3" />
-                ) : (
-                  <RotateCcw className="w-3 h-3" />
-                )}
-                <span>{copy.actionLabel}</span>
-              </button>
-            )}
-          </div>
-
-          <p className="text-xs sm:text-[12.5px] text-slate-200/90 leading-relaxed">
-            {copy.summary}
-          </p>
-
-          <ul className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1">
-            {copy.highlights.map((item, idx) => (
-              <li
-                key={idx}
-                className="rounded-xl bg-white/5 border border-white/10 px-2.5 py-2 text-[11px] text-slate-200 leading-snug"
-              >
-                {item}
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {/* Bottom Chapter Dots + Prev / Next Navigation */}
-        <div className="px-4 py-2.5 bg-white/[0.03] border-t border-white/10 flex items-center justify-between gap-3">
+  // Slim floating side card automatically docked opposite the active zone — NEVER hides what is happening!
+  return (
+    <aside
+      dir={isRtl ? 'rtl' : 'ltr'}
+      className={`fixed ${sidePosClass} top-20 z-30 w-[276px] sm:w-[296px] max-h-[calc(100vh-6.25rem)] rounded-2xl bg-slate-950/90 backdrop-blur-xl border border-white/15 shadow-[0_20px_50px_rgba(0,0,0,0.55)] flex flex-col overflow-hidden transition-all duration-300`}
+      style={{ backgroundColor: 'rgba(6, 12, 20, 0.90)' }}
+    >
+      {/* Slim Header: FR/AR Toggle + Voice + Auto + Minimize + Close */}
+      <div className="px-3 py-2 border-b border-white/10 flex items-center justify-between gap-1.5">
+        <div className="bg-white/10 rounded-full p-0.5 flex items-center shrink-0">
           <button
             type="button"
-            disabled={stepIdx === 0}
-            onClick={goPrev}
-            className="px-3 py-1.5 rounded-full bg-white/8 hover:bg-white/15 disabled:opacity-35 disabled:cursor-not-allowed text-white text-xs font-medium flex items-center gap-1 transition-all"
+            onClick={() => setExpLang('fr')}
+            className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold transition-all ${
+              expLang === 'fr' ? 'bg-emerald-400 text-slate-950' : 'text-white/70 hover:text-white'
+            }`}
           >
-            {isRtl ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronLeft className="w-3.5 h-3.5" />}
-            <span>{expLang === 'ar' ? 'السابق' : 'Précédent'}</span>
+            FR
+          </button>
+          <button
+            type="button"
+            onClick={() => setExpLang('ar')}
+            className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold transition-all ${
+              expLang === 'ar' ? 'bg-emerald-400 text-slate-950' : 'text-white/70 hover:text-white'
+            }`}
+          >
+            العربية
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setVoiceOn((v) => !v)}
+            title={expLang === 'ar' ? 'الصوت' : 'Voix'}
+            className={`p-1.5 rounded-full transition-all ${
+              voiceOn
+                ? 'bg-emerald-500/20 text-emerald-300'
+                : 'bg-white/5 text-white/55 hover:text-white'
+            }`}
+          >
+            {voiceOn ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
           </button>
 
-          {/* Interactive Chapter Progress Pills */}
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            {CHAPTERS.map((ch, idx) => {
-              const active = idx === stepIdx;
-              return (
-                <button
-                  key={ch.id}
-                  type="button"
-                  onClick={() => setStepIdx(idx)}
-                  title={ch[expLang].title}
-                  className={`h-2 rounded-full transition-all duration-300 ${
-                    active
-                      ? 'w-7 bg-emerald-400'
-                      : 'w-2 bg-white/25 hover:bg-white/50'
-                  }`}
-                />
-              );
-            })}
-          </div>
+          <button
+            type="button"
+            onClick={() => setAutoPlay((a) => !a)}
+            title={expLang === 'ar' ? 'تلقائي' : 'Auto'}
+            className={`p-1.5 rounded-full transition-all ${
+              autoPlay ? 'bg-white text-slate-950' : 'bg-white/5 text-white/65 hover:text-white'
+            }`}
+          >
+            {autoPlay ? <Pause className="w-3 h-3" /> : <Play className="w-3 h-3 fill-current" />}
+          </button>
 
           <button
             type="button"
-            disabled={stepIdx === CHAPTERS.length - 1}
-            onClick={goNext}
-            className="px-3.5 py-1.5 rounded-full bg-emerald-400 hover:bg-emerald-300 disabled:opacity-35 disabled:cursor-not-allowed text-slate-950 text-xs font-semibold flex items-center gap-1 transition-all"
+            onClick={() => setMinimized(true)}
+            title={expLang === 'ar' ? 'تصغير' : 'Réduire'}
+            className="p-1.5 rounded-full bg-white/5 hover:bg-white/15 text-white/65 hover:text-white transition-colors"
           >
-            <span>{expLang === 'ar' ? 'التالي' : 'Suivant'}</span>
-            {isRtl ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+            <Minimize2 className="w-3 h-3" />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleClose}
+            title={expLang === 'ar' ? 'إغلاق' : 'Fermer'}
+            className="p-1.5 rounded-full bg-white/5 hover:bg-white/15 text-white/65 hover:text-white transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
-    </div>
+
+      {/* Subtle Live Audio Progress Line */}
+      <div className="h-[2px] w-full bg-white/10 overflow-hidden">
+        <div
+          className="h-full bg-emerald-400 transition-all duration-200"
+          style={{ width: `${Math.round(audioProgress * 100)}%` }}
+        />
+      </div>
+
+      {/* Compact Scrollable Explanation Body */}
+      <div className="px-3.5 py-3 space-y-2.5 overflow-y-auto">
+        <div className="flex items-center gap-2">
+          <div className="w-6 h-6 rounded-lg bg-emerald-500/20 border border-emerald-400/30 flex items-center justify-center shrink-0">
+            <Icon className="w-3.5 h-3.5 text-emerald-300" />
+          </div>
+          <span className="text-[10.5px] font-semibold text-emerald-300">{copy.tag}</span>
+          {isSpeaking && (
+            <span className="ms-auto flex items-center gap-0.5" aria-hidden="true">
+              <span className="w-0.5 h-2.5 bg-emerald-400 rounded-full animate-pulse" />
+              <span className="w-0.5 h-3.5 bg-emerald-300 rounded-full animate-pulse" />
+              <span className="w-0.5 h-2 bg-emerald-400 rounded-full animate-pulse" />
+            </span>
+          )}
+        </div>
+
+        <h2 className="text-[13.5px] font-bold text-white leading-snug">{copy.title}</h2>
+
+        <p className="text-[11.5px] text-slate-200/90 leading-relaxed">{copy.summary}</p>
+
+        <ul className="space-y-1.5 pt-0.5">
+          {copy.highlights.map((item, idx) => (
+            <li
+              key={idx}
+              className="flex items-start gap-2 text-[11px] text-slate-300 leading-snug"
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 mt-1.5 shrink-0" />
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+
+        {copy.actionLabel && (
+          <button
+            type="button"
+            onClick={handleChapterAction}
+            className="w-full py-1.5 px-3 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/35 text-emerald-200 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all"
+          >
+            {chapter.id === 'business' ? (
+              <BookOpen className="w-3 h-3" />
+            ) : (
+              <RotateCcw className="w-3 h-3" />
+            )}
+            <span>{copy.actionLabel}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Compact Footer Navigation */}
+      <div className="px-3 py-2 bg-white/5 border-t border-white/10 flex items-center justify-between gap-2">
+        <button
+          type="button"
+          disabled={stepIdx === 0}
+          onClick={goPrev}
+          className="px-2.5 py-1 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:cursor-not-allowed text-white text-[11px] font-medium flex items-center gap-0.5 transition-all"
+        >
+          {isRtl ? <ChevronRight className="w-3 h-3" /> : <ChevronLeft className="w-3 h-3" />}
+          <span>{expLang === 'ar' ? 'السابق' : 'Préc.'}</span>
+        </button>
+
+        <div className="flex items-center gap-1">
+          {CHAPTERS.map((ch, idx) => (
+            <button
+              key={ch.id}
+              type="button"
+              onClick={() => setStepIdx(idx)}
+              title={ch[expLang].title}
+              className={`h-1.5 rounded-full transition-all duration-300 ${
+                idx === stepIdx ? 'w-4 bg-emerald-400' : 'w-1.5 bg-white/25 hover:bg-white/50'
+              }`}
+            />
+          ))}
+        </div>
+
+        <button
+          type="button"
+          disabled={stepIdx === CHAPTERS.length - 1}
+          onClick={goNext}
+          className="px-2.5 py-1 rounded-full bg-emerald-400 hover:bg-emerald-300 disabled:opacity-30 disabled:cursor-not-allowed text-slate-950 text-[11px] font-semibold flex items-center gap-0.5 transition-all"
+        >
+          <span>{expLang === 'ar' ? 'التالي' : 'Suiv.'}</span>
+          {isRtl ? <ChevronLeft className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
+        </button>
+      </div>
+    </aside>
   );
 };
