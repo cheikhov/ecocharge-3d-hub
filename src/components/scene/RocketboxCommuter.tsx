@@ -338,10 +338,16 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   const [instance, setInstance] = useState<Avatar | null>(null);
   const groupRef = useRef<THREE.Group>(null);
   const animatorRef = useRef<AvatarAnimator | null>(null);
+  const activeActionRef = useRef<THREE.AnimationAction | null>(null);
   const clipSetRef = useRef<ClipSet | null>(null);
   const avatarObjRef = useRef<Avatar | null>(null);
   const currentClipRef = useRef<RocketboxClipName>(clipName);
+  const desiredClipRef = useRef<RocketboxClipName>(clipName);
   const initializedRef = useRef(false);
+  const prevPosRef = useRef<{ x: number; z: number; valid: boolean }>({ x: position[0], z: position[2], valid: false });
+  const smoothSpeedRef = useRef(0);
+  const smoothYawRef = useRef(rotationY);
+  const yawInitRef = useRef(false);
 
   const bonesRef = useRef<{
     rUpper: THREE.Object3D | null;
@@ -357,7 +363,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   const leftWRef = useRef(0);
   const rightWRef = useRef(0);
 
-  const switchClip = useCallback((nextClip: RocketboxClipName) => {
+  const applyClipNow = useCallback((nextClip: RocketboxClipName) => {
     if (currentClipRef.current === nextClip) return;
     const animator = animatorRef.current;
     const clipSet = clipSetRef.current;
@@ -368,10 +374,22 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       clipSet.clipFor('idle_breathe', avatar) ??
       clipSet.clipFor('idle', avatar);
     if (clip) {
-      animator.play(clip, { loop: true, fade: 0.22 });
+      const action = animator.play(clip, { loop: true, fade: 0.26 });
+      if (action) {
+        action.timeScale = 1.0;
+        activeActionRef.current = action;
+      }
       currentClipRef.current = nextClip;
     }
   }, []);
+
+  const switchClip = useCallback((nextClip: RocketboxClipName) => {
+    desiredClipRef.current = nextClip;
+    // Defer walk/stroll slightly to velocity check in useFrame; apply idle/sit immediately
+    if (nextClip !== 'walk' && nextClip !== 'stroll') {
+      applyClipNow(nextClip);
+    }
+  }, [applyClipNow]);
 
   const setArmIK = useCallback((cmd: ArmIKCommand) => {
     ikCmdRef.current = cmd;
@@ -482,8 +500,11 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
           clipSet.clipFor('idle', localClone);
         if (initialClip) {
           const action = animator.play(initialClip, { loop: true, fade: 0 });
-          if (action && timeOffset > 0) {
-            action.time = timeOffset % Math.max(initialClip.duration, 0.1);
+          if (action) {
+            if (timeOffset > 0) {
+              action.time = timeOffset % Math.max(initialClip.duration, 0.1);
+            }
+            activeActionRef.current = action;
           }
           animator.update(0.016);
         }
@@ -492,6 +513,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
         clipSetRef.current = clipSet;
         avatarObjRef.current = localClone;
         currentClipRef.current = clipName;
+        desiredClipRef.current = clipName;
         initializedRef.current = true;
         setInstance(localClone);
       } catch (err) {
@@ -519,15 +541,68 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
-    if (onFrameUpdate && groupRef.current) {
-      onFrameUpdate(groupRef.current, api, dt, state.clock.elapsedTime);
+    const grp = groupRef.current;
+
+    if (onFrameUpdate && grp) {
+      onFrameUpdate(grp, api, dt, state.clock.elapsedTime);
+
+      // 1. Smooth shortest-angle yaw damping (eliminates jerky snaps on turns!)
+      const targetYaw = grp.rotation.y;
+      if (!yawInitRef.current || !grp.visible) {
+        smoothYawRef.current = targetYaw;
+        yawInitRef.current = true;
+      } else {
+        let diff = ((targetYaw - smoothYawRef.current + Math.PI) % (Math.PI * 2)) - Math.PI;
+        if (diff < -Math.PI) diff += Math.PI * 2;
+        smoothYawRef.current += diff * (1 - Math.exp(-10.5 * dt));
+        grp.rotation.y = smoothYawRef.current;
+      }
+
+      // 2. Measure true horizontal ground velocity to lock foot stride to floor (zero moonwalking / ice-skating!)
+      if (!prevPosRef.current.valid || !grp.visible) {
+        prevPosRef.current = { x: grp.position.x, z: grp.position.z, valid: grp.visible };
+        smoothSpeedRef.current = 0;
+      } else {
+        const dx = grp.position.x - prevPosRef.current.x;
+        const dz = grp.position.z - prevPosRef.current.z;
+        const stepDist = Math.hypot(dx, dz);
+        prevPosRef.current.x = grp.position.x;
+        prevPosRef.current.z = grp.position.z;
+
+        // Ignore sudden teleports (e.g., animation replay reset > 1.2m in one frame)
+        const instSpeed = stepDist > 1.2 ? smoothSpeedRef.current : stepDist / Math.max(dt, 0.004);
+        smoothSpeedRef.current = THREE.MathUtils.damp(smoothSpeedRef.current, instSpeed, 12, dt);
+      }
+
+      // 3. Velocity-coupled walk/idle clip & stride timeScale
+      const wantClip = desiredClipRef.current;
+      if (wantClip === 'walk' || wantClip === 'stroll') {
+        if (smoothSpeedRef.current < 0.08) {
+          applyClipNow('idle_breathe');
+        } else {
+          applyClipNow(wantClip);
+          if (activeActionRef.current) {
+            // Rocketbox walk mocap natural stride velocity is ~1.18 m/s
+            activeActionRef.current.timeScale = THREE.MathUtils.clamp(
+              smoothSpeedRef.current / 1.18,
+              0.46,
+              1.32
+            );
+          }
+        }
+      } else {
+        applyClipNow(wantClip);
+        if (activeActionRef.current) {
+          activeActionRef.current.timeScale = 1.0;
+        }
+      }
     }
+
     if (animatorRef.current && initializedRef.current) {
       animatorRef.current.update(dt);
     }
 
     // Apply smooth procedural 2-Bone Arm IK directly onto Bip01 UpperArm & Forearm AFTER mocap!
-    const grp = groupRef.current;
     const bones = bonesRef.current;
     const cmd = ikCmdRef.current;
     if (grp && initializedRef.current && grp.visible) {

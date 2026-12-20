@@ -233,10 +233,10 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
         />
       </mesh>
 
-      {/* Ornamental Glazed Algerian Zellige Mosaic Border Ribbon Framing the ECOCHARGE Hub */}
+      {/* Ornamental Glazed Algerian Zellige Mosaic Border Ribbon Framing the 9.2m ECOCHARGE Hub */}
       <group position={[0, -1.206, 0]}>
-        <mesh position={[0, 0, 1.98]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[8.5, 0.34]} />
+        <mesh position={[0, 0, 2.24]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[10.7, 0.34]} />
           <meshStandardMaterial
             map={zelligeFrontPbr.map}
             normalMap={zelligeFrontPbr.normalMap}
@@ -245,8 +245,8 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
             metalness={0.06}
           />
         </mesh>
-        <mesh position={[0, 0, -1.98]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[8.5, 0.34]} />
+        <mesh position={[0, 0, -2.24]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[10.7, 0.34]} />
           <meshStandardMaterial
             map={zelligeFrontPbr.map}
             normalMap={zelligeFrontPbr.normalMap}
@@ -255,8 +255,8 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
             metalness={0.06}
           />
         </mesh>
-        <mesh position={[-4.08, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[0.34, 3.62]} />
+        <mesh position={[-5.18, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[0.34, 4.14]} />
           <meshStandardMaterial
             map={zelligeSidePbr.map}
             normalMap={zelligeSidePbr.normalMap}
@@ -265,8 +265,8 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
             metalness={0.06}
           />
         </mesh>
-        <mesh position={[4.08, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <planeGeometry args={[0.34, 3.62]} />
+        <mesh position={[5.18, 0, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[0.34, 4.14]} />
           <meshStandardMaterial
             map={zelligeSidePbr.map}
             normalMap={zelligeSidePbr.normalMap}
@@ -278,12 +278,12 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
       </group>
 
       {/* Warm Beveled Algerian Travertine Stone Curb Separating Plaza, Cycle Lane & Street */}
-      <RoundedBox args={[36, 0.065, 0.22]} radius={0.015} smoothness={2} position={[0, -1.19, 3.68]} receiveShadow castShadow>
-        <meshStandardMaterial color="#d8c9b2" roughness={0.68} metalness={0.03} />
+      <RoundedBox args={[36, 0.065, 0.22]} radius={0.015} smoothness={2} position={[0, -1.19, 4.02]} receiveShadow castShadow>
+        <meshStandardMaterial color="#c9b89f" roughness={0.68} metalness={0.03} />
       </RoundedBox>
 
       {/* Dark Rolled Asphalt Residential Neighborhood Street */}
-      <mesh position={[0, -1.205, 5.75]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, -1.205, 6.08]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[38, 3.9]} />
         <meshStandardMaterial
           map={outerAsphaltPbr.map}
@@ -296,7 +296,7 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
       </mesh>
 
       {/* Dedicated Emerald Eco-Mobility Cycle Lane Running Along Front of Placette */}
-      <mesh position={[0, -1.204, 2.92]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <mesh position={[0, -1.204, 3.28]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
         <planeGeometry args={[28, 1.32]} />
         <meshStandardMaterial map={cycleTex} roughness={0.80} metalness={0.05} />
       </mesh>
@@ -305,7 +305,7 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
       <InstancedBollards />
 
       {/* Brushed Anodized Smart Eco-Sorting Bin Flanking the Hub */}
-      <group position={[4.25, -1.21, -0.55]}>
+      <group position={[5.35, -1.21, -0.55]}>
         <RoundedBox args={[0.38, 0.76, 0.38]} radius={0.04} smoothness={3} position={[0, 0.38, 0]} castShadow receiveShadow>
           <meshStandardMaterial
             color="#262e38"

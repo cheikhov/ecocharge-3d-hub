@@ -18,53 +18,54 @@ export interface CircleHitbox {
 export type CommuterAgentId = 'bike' | 'scooter' | 'laptop' | 'phone';
 
 /**
- * Physical 2D static obstacle hitboxes (in Station Local Space: <EcoChargeStation> at [0, -1.1, 0]).
- * Every commuter body hitbox (radius = 0.27m) is resolved against these obstacles every frame
+ * Physical 2D static obstacle hitboxes (in Station Local Space: <EcoChargeStation> at [0, -1.1, 0])
+ * calibrated to the spacious 9.20 m × 3.40 m ECOCHARGE pavilion layout.
+ * Every commuter body hitbox (radius = 0.24m) is resolved against these obstacles every frame
  * so NO avatar can ever clip or phase through walls, bays, kiosks, bollards, or furniture.
  */
 export const STATIC_AABB_HITBOXES: AabbHitbox[] = [
-  { id: 'kiosk', minX: -0.56, maxX: 0.56, minZ: -0.38, maxZ: 0.36 },
-  { id: 'bike_wall_L', minX: -1.86, maxX: -1.72, minZ: -0.54, maxZ: 0.36 },
-  { id: 'bike_wall_R', minX: -1.16, maxX: -1.02, minZ: -0.54, maxZ: 0.36 },
-  { id: 'scooter_wall_L', minX: 1.02, maxX: 1.15, minZ: -0.46, maxZ: 0.38 },
-  { id: 'scooter_wall_R', minX: 1.57, maxX: 1.70, minZ: -0.46, maxZ: 0.38 },
-  { id: 'totem', minX: -3.32, maxX: -2.52, minZ: 0.16, maxZ: 0.56 },
-  { id: 'locker', minX: 2.14, maxX: 3.22, minZ: -0.34, maxZ: 0.26 },
-  { id: 'oak_stool_desk', minX: -0.68, maxX: -0.18, minZ: 0.54, maxZ: 1.32 },
-  { id: 'smart_bin', minX: 4.02, maxX: 4.48, minZ: -0.78, maxZ: -0.32 },
-  { id: 'planter_L', minX: -3.38, maxX: -2.52, minZ: 0.58, maxZ: 1.24 },
-  { id: 'planter_R', minX: 2.52, maxX: 3.38, minZ: 0.58, maxZ: 1.24 },
+  { id: 'kiosk', minX: -0.56, maxX: 0.56, minZ: -0.55, maxZ: 0.19 },
+  { id: 'bike_wall_L', minX: -2.84, maxX: -2.70, minZ: -0.58, maxZ: 0.30 },
+  { id: 'bike_wall_R', minX: -2.14, maxX: -2.00, minZ: -0.58, maxZ: 0.30 },
+  { id: 'scooter_wall_L', minX: 2.04, maxX: 2.17, minZ: -0.50, maxZ: 0.32 },
+  { id: 'scooter_wall_R', minX: 2.59, maxX: 2.72, minZ: -0.50, maxZ: 0.32 },
+  { id: 'totem', minX: -4.42, maxX: -3.62, minZ: 0.24, maxZ: 0.64 },
+  { id: 'locker', minX: 3.18, maxX: 4.26, minZ: -0.46, maxZ: 0.14 },
+  { id: 'oak_stool_desk', minX: -1.28, maxX: -0.62, minZ: 0.60, maxZ: 1.38 },
+  { id: 'smart_bin', minX: 5.12, maxX: 5.58, minZ: -0.82, maxZ: -0.34 },
+  { id: 'planter_L', minX: -4.48, maxX: -3.62, minZ: 0.66, maxZ: 1.48 },
+  { id: 'planter_R', minX: 3.62, maxX: 4.48, minZ: 0.66, maxZ: 1.48 },
 ];
 
 export const STATIC_CIRCLE_HITBOXES: CircleHitbox[] = [
-  // 6 cycle-lane bollards (InstancedHardware.tsx at z = 2.08)
-  { id: 'bollard_0', x: -6.1, z: 2.08, r: 0.14 },
-  { id: 'bollard_1', x: -4.65, z: 2.08, r: 0.14 },
-  { id: 'bollard_2', x: -3.55, z: 2.08, r: 0.14 },
-  { id: 'bollard_3', x: 3.55, z: 2.08, r: 0.14 },
-  { id: 'bollard_4', x: 4.65, z: 2.08, r: 0.14 },
-  { id: 'bollard_5', x: 6.1, z: 2.08, r: 0.14 },
-  // 4 courtyard tree planters
-  { id: 'tree_0', x: -6.1, z: -2.7, r: 0.95 },
-  { id: 'tree_1', x: 6.1, z: -2.7, r: 0.95 },
-  { id: 'tree_2', x: -7.5, z: 2.1, r: 0.95 },
-  { id: 'tree_3', x: 7.5, z: 2.1, r: 0.95 },
+  // 6 cycle-lane bollards (InstancedHardware.tsx at z = 2.42)
+  { id: 'bollard_0', x: -7.0, z: 2.42, r: 0.14 },
+  { id: 'bollard_1', x: -5.85, z: 2.42, r: 0.14 },
+  { id: 'bollard_2', x: -4.85, z: 2.42, r: 0.14 },
+  { id: 'bollard_3', x: 4.85, z: 2.42, r: 0.14 },
+  { id: 'bollard_4', x: 5.85, z: 2.42, r: 0.14 },
+  { id: 'bollard_5', x: 7.0, z: 2.42, r: 0.14 },
+  // 4 courtyard tree planters (shifted outward to frame 9.20m station)
+  { id: 'tree_0', x: -7.0, z: -2.9, r: 0.95 },
+  { id: 'tree_1', x: 7.0, z: -2.9, r: 0.95 },
+  { id: 'tree_2', x: -7.7, z: 2.3, r: 0.95 },
+  { id: 'tree_3', x: 7.7, z: 2.3, r: 0.95 },
 ];
 
 export const DOCKED_BIKE_HITBOX: AabbHitbox = {
   id: 'docked_bike',
-  minX: -1.62,
-  maxX: -1.26,
-  minZ: -0.72,
-  maxZ: 1.00,
+  minX: -2.60,
+  maxX: -2.24,
+  minZ: -0.78,
+  maxZ: 0.94,
 };
 
 export const DOCKED_SCOOTER_HITBOX: AabbHitbox = {
   id: 'docked_scooter',
-  minX: 1.20,
-  maxX: 1.52,
-  minZ: -0.50,
-  maxZ: 0.84,
+  minX: 2.22,
+  maxX: 2.54,
+  minZ: -0.56,
+  maxZ: 0.78,
 };
 
 // Live dynamic agent registry (updated every frame by UseScenarios with zero React allocations)
@@ -72,10 +73,10 @@ export const LIVE_AGENT_POSITIONS: Record<
   CommuterAgentId,
   { x: number; z: number; active: boolean }
 > = {
-  bike: { x: -13.8, z: 2.96, active: false },
-  scooter: { x: 13.8, z: 2.86, active: false },
-  laptop: { x: -13.2, z: 3.38, active: false },
-  phone: { x: 13.0, z: 3.34, active: false },
+  bike: { x: -10.8, z: 3.30, active: false },
+  scooter: { x: 10.8, z: 3.24, active: false },
+  laptop: { x: -10.6, z: 3.62, active: false },
+  phone: { x: 10.6, z: 3.58, active: false },
 };
 
 // Shared 60fps Payment Terminal & Locker Reader live feedback state
@@ -147,7 +148,7 @@ export function resolveCommuterHitbox(
 ): [number, number] {
   const {
     agentId,
-    radius = 0.25,
+    radius = 0.24,
     ignoreIds = [],
     bikeDocked = false,
     scooterDocked = false,

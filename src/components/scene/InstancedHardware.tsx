@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { useStationStore } from '../../store/useStationStore';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 
-const BOLLARD_X = [-6.1, -4.65, -3.55, 3.55, 4.65, 6.1];
+const BOLLARD_X = [-7.0, -5.85, -4.85, 4.85, 5.85, 7.0];
 
 /**
  * Renders 6 cycle-lane architectural safety bollards in 2 InstancedMesh draw calls
@@ -19,13 +19,13 @@ export const InstancedBollards: React.FC = React.memo(() => {
   useLayoutEffect(() => {
     const dummy = new THREE.Object3D();
     BOLLARD_X.forEach((bx, idx) => {
-      dummy.position.set(bx, -1.21 + 0.36, 2.08);
+      dummy.position.set(bx, -1.21 + 0.36, 2.42);
       dummy.rotation.set(0, 0, 0);
       dummy.scale.set(1, 1, 1);
       dummy.updateMatrix();
       postRef.current?.setMatrixAt(idx, dummy.matrix);
 
-      dummy.position.set(bx, -1.21 + 0.62, 2.08);
+      dummy.position.set(bx, -1.21 + 0.62, 2.42);
       dummy.updateMatrix();
       ringRef.current?.setMatrixAt(idx, dummy.matrix);
     });
@@ -72,45 +72,41 @@ export const InstancedStructuralBolts: React.FC = React.memo(() => {
   const boltTransforms = useMemo(() => {
     const list: Array<{ pos: [number, number, number]; rotX: number }> = [];
 
-    // 1. Left & right structural column baseplate anchor bolts (8 bolts)
-    for (const cx of [-2.96, 2.96]) {
+    for (const cx of [-4.06, 4.06]) {
       for (const ox of [-0.092, 0.092]) {
         for (const oz of [-0.102, 0.102]) {
-          list.push({ pos: [cx + ox, 0.326, -0.34 + oz], rotX: 0 });
+          list.push({ pos: [cx + ox, 0.326, -0.52 + oz], rotX: 0 });
         }
       }
     }
 
-    // 2. Left & right column upper brace gusset bolts facing +Z (8 bolts)
-    for (const cx of [-2.96, 2.96]) {
+    for (const cx of [-4.06, 4.06]) {
       for (const ox of [-0.042, 0.042]) {
         for (const oy of [2.46, 2.58]) {
-          list.push({ pos: [cx + ox, oy, -0.254], rotX: Math.PI / 2 });
+          list.push({ pos: [cx + ox, oy, -0.434], rotX: Math.PI / 2 });
         }
       }
     }
 
-    // 3. BikeBay floor wheel channel & security side-wall anchor bolts (8 bolts)
     for (const ox of [-0.15, 0.15]) {
       for (const oz of [-0.66, 0.66]) {
-        list.push({ pos: [-1.44 + ox, 0.344, 0.14 + oz], rotX: 0 });
+        list.push({ pos: [-2.42 + ox, 0.344, 0.08 + oz], rotX: 0 });
       }
     }
     for (const ox of [-0.36, 0.36]) {
       for (const oz of [-0.08, 0.58]) {
-        list.push({ pos: [-1.44 + ox, 0.312, 0.14 + oz], rotX: 0 });
+        list.push({ pos: [-2.42 + ox, 0.312, 0.08 + oz], rotX: 0 });
       }
     }
 
-    // 4. ScooterBay floor wheel channel & security fin anchor bolts (8 bolts)
     for (const ox of [-0.15, 0.15]) {
       for (const oz of [-0.66, 0.66]) {
-        list.push({ pos: [1.36 + ox, 0.344, 0.14 + oz], rotX: 0 });
+        list.push({ pos: [2.38 + ox, 0.344, 0.08 + oz], rotX: 0 });
       }
     }
     for (const ox of [-0.28, 0.28]) {
       for (const oz of [-0.12, 0.44]) {
-        list.push({ pos: [1.36 + ox, 0.312, 0.14 + oz], rotX: 0 });
+        list.push({ pos: [2.38 + ox, 0.312, 0.08 + oz], rotX: 0 });
       }
     }
 

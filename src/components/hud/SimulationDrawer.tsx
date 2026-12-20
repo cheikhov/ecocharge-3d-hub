@@ -76,9 +76,7 @@ export const SimulationDrawer: React.FC = () => {
     replayAllArrivals,
   } = useStationStore();
 
-  const [collapsed, setCollapsed] = useState(() =>
-    typeof window !== 'undefined' ? window.innerWidth < 900 : false
-  );
+  const [collapsed, setCollapsed] = useState(true);
   const [tab, setTab] = useState<DrawerTab>('scenarios');
   const [selectedVehicle, setSelectedVehicle] = useState<VehicleType>('bike');
   const [nowMs, setNowMs] = useState(() => Date.now());

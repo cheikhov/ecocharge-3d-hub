@@ -323,20 +323,20 @@ export const InstancedPlanterFoliage: React.FC = React.memo(() => {
 
   const planterSpecs = useMemo(() => {
     const mounds: Array<{ pos: [number, number, number]; rx: number; ry: number; rz: number; count: number; s: number }> = [
-      // Left Plinth Planter Architectural Shrubs
-      { pos: [-3.16, 0.42, 0.94], rx: 0.18, ry: 0.14, rz: 0.18, count: 14, s: 0.46 },
-      { pos: [-2.64, 0.4, 1.02], rx: 0.15, ry: 0.12, rz: 0.15, count: 12, s: 0.4 },
-      { pos: [-2.56, 0.41, 0.46], rx: 0.16, ry: 0.13, rz: 0.17, count: 12, s: 0.42 },
-      { pos: [-3.12, 0.44, -0.22], rx: 0.19, ry: 0.15, rz: 0.22, count: 14, s: 0.48 },
-      { pos: [-3.08, 0.46, -0.78], rx: 0.23, ry: 0.18, rz: 0.24, count: 16, s: 0.52 },
-      // Right Plinth Planter Architectural Shrubs
-      { pos: [3.04, 0.62, 0.88], rx: 0.17, ry: 0.16, rz: 0.17, count: 14, s: 0.44 }, // Ceramic planter crown
-      { pos: [2.66, 0.41, 1.02], rx: 0.15, ry: 0.12, rz: 0.15, count: 12, s: 0.4 },
-      { pos: [3.16, 0.43, 0.46], rx: 0.18, ry: 0.14, rz: 0.18, count: 13, s: 0.45 },
-      { pos: [3.1, 0.44, -0.18], rx: 0.19, ry: 0.15, rz: 0.22, count: 14, s: 0.48 },
-      { pos: [3.14, 0.46, -0.74], rx: 0.24, ry: 0.18, rz: 0.24, count: 16, s: 0.54 },
-      // EcoTotem Living Green Crown (Totem at [-2.92, 0.31, 0.36], height 1.44 -> y = 1.75)
-      { pos: [-2.92, 1.88, 0.36], rx: 0.28, ry: 0.17, rz: 0.16, count: 22, s: 0.48 },
+      // Left Plinth Planter Architectural Shrubs (planter centered at x = -4.04)
+      { pos: [-4.22, 0.42, 1.18], rx: 0.18, ry: 0.14, rz: 0.18, count: 14, s: 0.46 },
+      { pos: [-3.78, 0.40, 1.24], rx: 0.15, ry: 0.12, rz: 0.15, count: 12, s: 0.40 },
+      { pos: [-3.74, 0.41, 0.62], rx: 0.16, ry: 0.13, rz: 0.17, count: 12, s: 0.42 },
+      { pos: [-4.18, 0.44, -0.22], rx: 0.19, ry: 0.15, rz: 0.22, count: 14, s: 0.48 },
+      { pos: [-4.14, 0.46, -0.96], rx: 0.23, ry: 0.18, rz: 0.24, count: 16, s: 0.52 },
+      // Right Plinth Planter Architectural Shrubs (planter centered at x = +4.04)
+      { pos: [4.14, 0.62, 1.12], rx: 0.17, ry: 0.16, rz: 0.17, count: 14, s: 0.44 },
+      { pos: [3.76, 0.41, 1.24], rx: 0.15, ry: 0.12, rz: 0.15, count: 12, s: 0.40 },
+      { pos: [4.24, 0.43, 0.56], rx: 0.18, ry: 0.14, rz: 0.18, count: 13, s: 0.45 },
+      { pos: [4.18, 0.44, -0.20], rx: 0.19, ry: 0.15, rz: 0.22, count: 14, s: 0.48 },
+      { pos: [4.22, 0.46, -0.92], rx: 0.24, ry: 0.18, rz: 0.24, count: 16, s: 0.54 },
+      // EcoTotem Living Green Crown (Totem at [-4.02, 0.31, 0.44], height 1.44 -> y = 1.75)
+      { pos: [-4.02, 1.88, 0.44], rx: 0.28, ry: 0.17, rz: 0.16, count: 22, s: 0.48 },
     ];
 
     const all: TuftSpec[] = [];

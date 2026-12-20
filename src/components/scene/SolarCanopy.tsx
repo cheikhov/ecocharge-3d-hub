@@ -39,8 +39,8 @@ export const SolarCanopy: React.FC = React.memo(() => {
         <>
           <Line
             points={[
-              [-2.96, 3.22, -0.34],
-              [-2.96, 3.22 + explodeAmount * 0.72, -0.34],
+              [-4.06, 3.22, -0.52],
+              [-4.06, 3.22 + explodeAmount * 0.72, -0.52],
             ]}
             color="#34d399"
             lineWidth={1.2}
@@ -50,8 +50,8 @@ export const SolarCanopy: React.FC = React.memo(() => {
           />
           <Line
             points={[
-              [2.96, 3.22, -0.34],
-              [2.96, 3.22 + explodeAmount * 0.72, -0.34],
+              [4.06, 3.22, -0.52],
+              [4.06, 3.22 + explodeAmount * 0.72, -0.52],
             ]}
             color="#34d399"
             lineWidth={1.2}
@@ -71,9 +71,9 @@ export const SolarCanopy: React.FC = React.memo(() => {
           powerOutage={powerOutage}
         />
 
-        {/* Front ECOCHARGE Fascia Graphic */}
-        <mesh position={[0, 3.36, 0.962]}>
-          <planeGeometry args={[6.4, 0.33]} />
+        {/* Front ECOCHARGE Fascia Graphic (8.60m wide canopy) */}
+        <mesh position={[0, 3.36, 1.132]}>
+          <planeGeometry args={[8.60, 0.33]} />
           <meshStandardMaterial
             map={headerTex.map}
             emissiveMap={headerTex.emissiveMap}

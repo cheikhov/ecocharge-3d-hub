@@ -676,8 +676,8 @@ def build_courtyard_elements(mats, col):
         if i % 2 == 0:
             add_torus_ring(f"WallFence_Ring_{i}", 0.068, 0.010, (fx + 0.11, 1.64, wall_z), mats["wrought_iron"], col)
 
-    # 4 Multi-tier Beveled Travertine Tree Planters
-    planter_coords = [(-6.1, -2.7), (6.1, -2.7), (-7.5, 2.1), (7.5, 2.1)]
+    # 4 Multi-tier Beveled Travertine Tree Planters (shifted gently outward for spacious 9.2m station!)
+    planter_coords = [(-7.0, -2.9), (7.0, -2.9), (-7.7, 2.3), (7.7, 2.3)]
     for idx, (px, pz) in enumerate(planter_coords):
         add_box(f"TreePlanter_Plinth_{idx}", (1.62, 0.10, 1.62), (px, 0.05, pz), mats["travertine"], col, bevel=0.016)
         add_box(f"TreePlanter_Base_{idx}", (1.50, 0.34, 1.50), (px, 0.22, pz), mats["travertine"], col, bevel=0.02)
@@ -686,7 +686,7 @@ def build_courtyard_elements(mats, col):
         add_box(f"TreePlanter_Soil_{idx}", (1.32, 0.10, 1.32), (px, 0.36, pz), mats["soil"], col)
 
     # 2 Detailed Atlas Cedar & Cast-Iron Courtyard Benches
-    for idx, (bx, bz, yaw) in enumerate([(-6.0, 0.25, math.pi * 0.5), (6.0, 0.25, -math.pi * 0.5)]):
+    for idx, (bx, bz, yaw) in enumerate([(-6.8, 0.25, math.pi * 0.5), (6.8, 0.25, -math.pi * 0.5)]):
         cos_y, sin_y = math.cos(yaw), math.sin(yaw)
 
         def b2w(lx, ly, lz):
@@ -703,7 +703,7 @@ def build_courtyard_elements(mats, col):
             add_box(f"Bench_Back_{idx}_{s}", (1.72, 0.095, 0.036), b2w(0, 0.60 + s * 0.125, -0.215), mats["cedar_wood"], col, rot_y_three=yaw, rot_x_three=-0.14, bevel=0.008)
 
     # 4 Ornate Mediterranean Wrought-Iron Street Lanterns with Fluted Base & Scroll Collar
-    lantern_coords = [(-6.6, -0.9), (6.6, -0.9), (-7.8, 4.1), (7.8, 4.1)]
+    lantern_coords = [(-7.3, -1.0), (7.3, -1.0), (-7.8, 4.3), (7.8, 4.3)]
     for idx, (lx, lz) in enumerate(lantern_coords):
         add_cylinder(f"LampBaseA_{idx}", 0.16, 0.12, 0.30, (lx, 0.15, lz), mats["wrought_iron"], col, segments=14)
         add_cylinder(f"LampBaseB_{idx}", 0.12, 0.075, 0.45, (lx, 0.50, lz), mats["wrought_iron"], col, segments=14)
@@ -1219,10 +1219,10 @@ def main():
     uv_boug = bm_boug.loops.layers.uv.verify()
 
     citrus_specs = [
-        ((-6.1, 0.36, -2.7), 101, 1.00),
-        ((6.1, 0.36, -2.7), 202, 1.04),
-        ((-7.5, 0.36, 2.1), 303, 0.92),
-        ((7.5, 0.36, 2.1), 404, 0.96),
+        ((-7.0, 0.36, -2.9), 101, 1.00),
+        ((7.0, 0.36, -2.9), 202, 1.04),
+        ((-7.7, 0.36, 2.3), 303, 0.92),
+        ((7.7, 0.36, 2.3), 404, 0.96),
     ]
     for pos, seed, sc in citrus_specs:
         build_citrus_courtyard_tree(bm_bark, bm_leaves, uv_leaves, pos, seed, scale=sc)

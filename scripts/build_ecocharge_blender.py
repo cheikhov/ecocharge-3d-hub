@@ -397,116 +397,99 @@ def build_materials():
 
 
 def build_plinth(mats, col):
-    # Dark anodized sub-frame base tray
-    create_rounded_slab("Plinth_SubTray", 7.26, 3.06, 0.085, 0.20, (0, -0.09, 0), mats["anodized_dark"], col, bevel=0.014)
-    # Warm architectural precast limestone/concrete plinth
-    create_rounded_slab("Plinth_Concrete", 7.00, 2.80, 0.265, 0.16, (0, 0.0, 0), mats["concrete"], col, bevel=0.02, uv_scale=0.35)
-    # Brushed stainless steel top curb trim around deck perimeter
-    create_beveled_box("Plinth_Trim_Front", (6.52, 0.024, 0.036), (0, 0.275, 1.39), mats["satin_silver"], col, bevel_width=0.005)
-    create_beveled_box("Plinth_Trim_Back", (6.52, 0.024, 0.036), (0, 0.275, -1.39), mats["satin_silver"], col, bevel_width=0.005)
-    # Front LED underglow channel
-    create_beveled_box("Plinth_Front_LED", (6.50, 0.022, 0.024), (0, 0.038, 1.412), mats["neon_emerald"], col, bevel_width=0.004)
-    # Stainless front drainage grates (real outdoor station engineering detail!)
-    for gx in (-1.44, 0.0, 1.36):
-        create_beveled_box(f"Plinth_DrainGrate_{gx:.2f}", (0.76, 0.012, 0.12), (gx, 0.292, 1.24), mats["stainless"], col, bevel_width=0.003)
-    # 4 heavy architectural corner guards + bolted stainless anchors
-    for cx in (-3.38, 3.38):
-        for cz in (-1.30, 1.30):
+    # Spacious 9.20m x 3.40m architectural plinth (gives generous personal space between all 4 user zones!)
+    create_rounded_slab("Plinth_SubTray", 9.46, 3.66, 0.085, 0.22, (0, -0.09, 0), mats["anodized_dark"], col, bevel=0.014)
+    create_rounded_slab("Plinth_Concrete", 9.20, 3.40, 0.265, 0.18, (0, 0.0, 0), mats["concrete"], col, bevel=0.02, uv_scale=0.35)
+    create_beveled_box("Plinth_Trim_Front", (8.70, 0.024, 0.036), (0, 0.275, 1.69), mats["satin_silver"], col, bevel_width=0.005)
+    create_beveled_box("Plinth_Trim_Back", (8.70, 0.024, 0.036), (0, 0.275, -1.69), mats["satin_silver"], col, bevel_width=0.005)
+    create_beveled_box("Plinth_Front_LED", (8.68, 0.022, 0.024), (0, 0.038, 1.712), mats["neon_emerald"], col, bevel_width=0.004)
+    for gx in (-2.42, 0.0, 2.38):
+        create_beveled_box(f"Plinth_DrainGrate_{gx:.2f}", (0.86, 0.012, 0.12), (gx, 0.292, 1.54), mats["stainless"], col, bevel_width=0.003)
+    for cx in (-4.48, 4.48):
+        for cz in (-1.60, 1.60):
             create_beveled_box(f"Plinth_Bumper_{cx:.1f}_{cz:.1f}", (0.28, 0.30, 0.26), (cx, 0.145, cz), mats["anodized_dark"], col, bevel_width=0.022)
             create_beveled_box(f"Plinth_BumperCap_{cx:.1f}_{cz:.1f}", (0.24, 0.016, 0.22), (cx, 0.298, cz), mats["satin_silver"], col, bevel_width=0.004)
             create_cylinder(f"Plinth_Bolt_{cx:.1f}_{cz:.1f}", 0.015, 0.022, (cx, 0.312, cz), mats["stainless"], col, segments=6)
 
-    # Left & Right Architectural Planter Curbs with subtle Algerian Zellige accent trim
-    for px in (-2.95, 2.95):
-        create_beveled_box(f"Planter_Frame_{px:.1f}", (0.82, 0.12, 0.60), (px, 0.305, 0.92), mats["anodized_dark"], col, bevel_width=0.012)
-        create_beveled_box(f"Planter_Zellige_{px:.1f}", (0.83, 0.065, 0.016), (px, 0.31, 1.222), mats["zellige"], col, bevel_width=0.002, uv_scale=1.6)
-        create_beveled_box(f"Planter_Moss_{px:.1f}", (0.72, 0.06, 0.50), (px, 0.335, 0.92), mats["moss_soil"], col, bevel_width=0.01)
+    for px in (-4.05, 4.05):
+        create_beveled_box(f"Planter_Frame_{px:.1f}", (0.84, 0.12, 0.64), (px, 0.305, 1.18), mats["anodized_dark"], col, bevel_width=0.012)
+        create_beveled_box(f"Planter_Zellige_{px:.1f}", (0.85, 0.065, 0.016), (px, 0.31, 1.502), mats["zellige"], col, bevel_width=0.002, uv_scale=1.6)
+        create_beveled_box(f"Planter_Moss_{px:.1f}", (0.74, 0.06, 0.54), (px, 0.335, 1.18), mats["moss_soil"], col, bevel_width=0.01)
 
 
 def build_canopy(mats, col):
-    # Left & Right Real Structural H-Beam Steel Columns + Baseplates + Gussets + PV Conduit Risers
-    for side, cx, sign in [("Left", -2.96, -1), ("Right", 2.96, 1)]:
-        # Heavy bolted steel baseplate + stiffener ribs
-        create_beveled_box(f"Canopy_Baseplate_{side}", (0.34, 0.038, 0.34), (cx, 0.308, -0.34), mats["anodized_dark"], col, bevel_width=0.006)
-        create_beveled_box(f"Canopy_Baseplate_Flange_{side}", (0.24, 0.024, 0.24), (cx, 0.335, -0.34), mats["satin_silver"], col, bevel_width=0.005)
+    # Left & Right Structural H-Beam Steel Columns at x = ±4.06 (spacious 8.76m architectural canopy!)
+    for side, cx, sign in [("Left", -4.06, -1), ("Right", 4.06, 1)]:
+        create_beveled_box(f"Canopy_Baseplate_{side}", (0.34, 0.038, 0.34), (cx, 0.308, -0.52), mats["anodized_dark"], col, bevel_width=0.006)
+        create_beveled_box(f"Canopy_Baseplate_Flange_{side}", (0.24, 0.024, 0.24), (cx, 0.335, -0.52), mats["satin_silver"], col, bevel_width=0.005)
         for bx in (-0.12, 0.12):
             for bz in (-0.12, 0.12):
-                create_cylinder(f"Canopy_Bolt_{side}_{bx}_{bz}", 0.013, 0.028, (cx + bx, 0.334, -0.34 + bz), mats["stainless"], col, segments=6)
+                create_cylinder(f"Canopy_Bolt_{side}_{bx}_{bz}", 0.013, 0.028, (cx + bx, 0.334, -0.52 + bz), mats["stainless"], col, segments=6)
 
-        # True H-Beam profile (front flange + rear flange + recessed central web + brushed silver edge inlay)
-        create_beveled_box(f"Canopy_Column_Web_{side}", (0.11, 2.96, 0.11), (cx, 1.78, -0.34), mats["anodized_dark"], col, bevel_width=0.01)
-        create_beveled_box(f"Canopy_Column_FlangeF_{side}", (0.17, 2.96, 0.036), (cx, 1.78, -0.258), mats["anodized_mid"], col, bevel_width=0.008)
-        create_beveled_box(f"Canopy_Column_FlangeR_{side}", (0.17, 2.96, 0.036), (cx, 1.78, -0.422), mats["anodized_mid"], col, bevel_width=0.008)
-        create_beveled_box(f"Canopy_Column_SilverRib_{side}", (0.022, 2.90, 0.012), (cx + sign * 0.086, 1.78, -0.258), mats["satin_silver"], col, bevel_width=0.003)
+        create_beveled_box(f"Canopy_Column_Web_{side}", (0.11, 2.96, 0.11), (cx, 1.78, -0.52), mats["anodized_dark"], col, bevel_width=0.01)
+        create_beveled_box(f"Canopy_Column_FlangeF_{side}", (0.17, 2.96, 0.036), (cx, 1.78, -0.438), mats["anodized_mid"], col, bevel_width=0.008)
+        create_beveled_box(f"Canopy_Column_FlangeR_{side}", (0.17, 2.96, 0.036), (cx, 1.78, -0.602), mats["anodized_mid"], col, bevel_width=0.008)
+        create_beveled_box(f"Canopy_Column_SilverRib_{side}", (0.022, 2.90, 0.012), (cx + sign * 0.086, 1.78, -0.438), mats["satin_silver"], col, bevel_width=0.003)
 
-        # Rear galvanized steel solar conduit pipe with bracket rings
-        create_cylinder(f"Canopy_Column_Conduit_{side}", 0.022, 2.86, (cx - sign * 0.095, 1.76, -0.42), mats["stainless"], col, segments=12)
+        create_cylinder(f"Canopy_Column_Conduit_{side}", 0.022, 2.86, (cx - sign * 0.095, 1.76, -0.60), mats["stainless"], col, segments=12)
         for cy in (0.75, 1.65, 2.55):
-            create_beveled_box(f"Canopy_Column_Clamp_{side}_{cy:.1f}", (0.06, 0.028, 0.06), (cx - sign * 0.095, cy, -0.42), mats["anodized_dark"], col, bevel_width=0.004)
+            create_beveled_box(f"Canopy_Column_Clamp_{side}_{cy:.1f}", (0.06, 0.028, 0.06), (cx - sign * 0.095, cy, -0.60), mats["anodized_dark"], col, bevel_width=0.004)
 
-        # Angled steel structural brace + top gusset bracket
         create_beveled_box(
             f"Canopy_Brace_{side}",
-            (0.095, 0.78, 0.105),
-            (cx - sign * 0.14, 2.92, -0.10),
+            (0.095, 0.82, 0.105),
+            (cx - sign * 0.14, 2.92, -0.26),
             mats["anodized_mid"],
             col,
             bevel_width=0.012,
             rot_euler_three=(0.55, 0.0, -sign * 0.34),
         )
-        create_beveled_box(f"Canopy_ColLED_{side}", (0.016, 2.84, 0.022), (cx - sign * 0.088, 1.77, -0.255), mats["neon_emerald"], col, bevel_width=0.003)
+        create_beveled_box(f"Canopy_ColLED_{side}", (0.016, 2.84, 0.022), (cx - sign * 0.088, 1.77, -0.435), mats["neon_emerald"], col, bevel_width=0.003)
 
-    # Canopy Structural Roof Deck + Architectural Ribbed Aluminum Underside Soffit
-    create_beveled_box("Canopy_Roof_Deck", (6.54, 0.16, 2.04), (0, 3.24, -0.05), mats["anodized_dark"], col, bevel_width=0.022)
-    # Brushed satin aluminum architectural perimeter cornice trim (gives sharp specular catchlight!)
-    create_beveled_box("Canopy_Roof_TrimTop", (6.58, 0.028, 2.08), (0, 3.33, -0.05), mats["satin_silver"], col, bevel_width=0.006)
-    create_beveled_box("Canopy_Roof_TrimBot", (6.56, 0.024, 2.06), (0, 3.16, -0.05), mats["satin_silver"], col, bevel_width=0.005)
-    # Underside architectural ceiling slats (makes underside feel like a real architectural pavilion!)
-    for sidx in range(11):
-        sx = -2.75 + sidx * 0.55
-        create_beveled_box(f"Canopy_Roof_Slat_{sidx}", (0.045, 0.032, 1.82), (sx, 3.148, -0.04), mats["anodized_mid"], col, bevel_width=0.006)
+    # Canopy Structural Roof Deck (8.76m x 2.38m) + Ribbed Aluminum Soffit
+    create_beveled_box("Canopy_Roof_Deck", (8.76, 0.16, 2.38), (0, 3.24, -0.05), mats["anodized_dark"], col, bevel_width=0.022)
+    create_beveled_box("Canopy_Roof_TrimTop", (8.80, 0.028, 2.42), (0, 3.33, -0.05), mats["satin_silver"], col, bevel_width=0.006)
+    create_beveled_box("Canopy_Roof_TrimBot", (8.78, 0.024, 2.40), (0, 3.16, -0.05), mats["satin_silver"], col, bevel_width=0.005)
+    for sidx in range(15):
+        sx = -3.85 + sidx * 0.55
+        create_beveled_box(f"Canopy_Roof_Slat_{sidx}", (0.045, 0.032, 2.16), (sx, 3.148, -0.04), mats["anodized_mid"], col, bevel_width=0.006)
 
-    # Front Fascia Header + Brushed Aluminum Top/Bottom Moulding Rails
-    create_beveled_box("Canopy_Fascia", (6.54, 0.37, 0.13), (0, 3.36, 0.89), mats["anodized_dark"], col, bevel_width=0.018)
-    create_beveled_box("Canopy_Fascia_SilverTop", (6.58, 0.024, 0.15), (0, 3.55, 0.89), mats["satin_silver"], col, bevel_width=0.005)
-    create_beveled_box("Canopy_Fascia_Inset", (6.40, 0.29, 0.022), (0, 3.36, 0.948), mats["dark_glass"], col, bevel_width=0.005)
+    # Front Fascia Header (8.76m wide at z = 1.06)
+    create_beveled_box("Canopy_Fascia", (8.76, 0.37, 0.13), (0, 3.36, 1.06), mats["anodized_dark"], col, bevel_width=0.018)
+    create_beveled_box("Canopy_Fascia_SilverTop", (8.80, 0.024, 0.15), (0, 3.55, 1.06), mats["satin_silver"], col, bevel_width=0.005)
+    create_beveled_box("Canopy_Fascia_Inset", (8.60, 0.29, 0.022), (0, 3.36, 1.118), mats["dark_glass"], col, bevel_width=0.005)
 
-    # Perimeter emerald neon channels
-    create_beveled_box("Canopy_Neon_Front", (6.50, 0.024, 0.024), (0, 3.152, 0.94), mats["neon_emerald"], col, bevel_width=0.004)
-    create_beveled_box("Canopy_Neon_Left", (0.024, 0.024, 2.00), (-3.265, 3.152, -0.04), mats["neon_emerald"], col, bevel_width=0.004)
-    create_beveled_box("Canopy_Neon_Right", (0.024, 0.024, 2.00), (3.265, 3.152, -0.04), mats["neon_emerald"], col, bevel_width=0.004)
+    create_beveled_box("Canopy_Neon_Front", (8.72, 0.024, 0.024), (0, 3.152, 1.11), mats["neon_emerald"], col, bevel_width=0.004)
+    create_beveled_box("Canopy_Neon_Left", (0.024, 0.024, 2.34), (-4.375, 3.152, -0.04), mats["neon_emerald"], col, bevel_width=0.004)
+    create_beveled_box("Canopy_Neon_Right", (0.024, 0.024, 2.34), (4.375, 3.152, -0.04), mats["neon_emerald"], col, bevel_width=0.004)
 
-    # 4 Recessed Gimbal Downlights with brushed chrome rings
-    for idx, dx in enumerate((-2.05, -0.95, 0.95, 2.05)):
-        create_cylinder(f"Canopy_Downlight_Bezel_{idx}", 0.125, 0.024, (dx, 3.148, 0.25), mats["stainless"], col, segments=24)
-        create_cylinder(f"Canopy_Downlight_Inner_{idx}", 0.10, 0.018, (dx, 3.145, 0.25), mats["anodized_dark"], col, segments=24)
-        create_cylinder(f"Canopy_Downlight_LED_{idx}", 0.082, 0.012, (dx, 3.142, 0.25), mats["warm_led"], col, segments=24)
+    # 6 Recessed Gimbal Downlights
+    for idx, dx in enumerate((-3.25, -1.95, -0.75, 0.75, 1.95, 3.25)):
+        create_cylinder(f"Canopy_Downlight_Bezel_{idx}", 0.125, 0.024, (dx, 3.148, 0.30), mats["stainless"], col, segments=24)
+        create_cylinder(f"Canopy_Downlight_Inner_{idx}", 0.10, 0.018, (dx, 3.145, 0.30), mats["anodized_dark"], col, segments=24)
+        create_cylinder(f"Canopy_Downlight_LED_{idx}", 0.082, 0.012, (dx, 3.142, 0.30), mats["warm_led"], col, segments=24)
 
-    # ==========================================================================
-    # REALISTIC 4-PANEL MONOCRYSTALLINE SOLAR ARRAY (Silver frames, rails, clamps, UV cells!)
-    # ==========================================================================
+    # 6-PANEL MONOCRYSTALLINE SOLAR ARRAY (2.4 kWp)
     tilt = 0.26
-    pivot_y, pivot_z = 3.60, -0.10
+    pivot_y, pivot_z = 3.60, -0.08
     cos_t, sin_t = math.cos(tilt), math.sin(tilt)
 
     def solar_pt(lx, ly, lz):
-        # Local point rotated by tilt around X at pivot
         wy = pivot_y + ly * cos_t - lz * sin_t
         wz = pivot_z + ly * sin_t + lz * cos_t
         return (lx, wy, wz)
 
-    # 2 extruded silver aluminum mounting rails + structural standoffs connecting to roof deck
-    for rname, rz in [("Front", 0.48), ("Rear", -0.48)]:
+    for rname, rz in [("Front", 0.56), ("Rear", -0.56)]:
         create_beveled_box(
             f"Solar_Rail_{rname}",
-            (6.38, 0.055, 0.055),
+            (8.56, 0.055, 0.055),
             solar_pt(0, -0.045, rz),
             mats["satin_silver"],
             col,
             bevel_width=0.006,
             rot_euler_three=(tilt, 0, 0),
         )
-        for sx in (-2.7, -0.9, 0.9, 2.7):
+        for sx in (-3.6, -1.8, 0.0, 1.8, 3.6):
             p_top = solar_pt(sx, -0.07, rz)
             h_strut = max(0.08, p_top[1] - 3.30)
             create_beveled_box(
@@ -518,33 +501,29 @@ def build_canopy(mats, col):
                 bevel_width=0.006,
             )
 
-    # 4 Individual Framed Monocrystalline PERC Panels with exact [0..1] planar UVs + junction boxes
-    panel_xs = (-2.28, -0.76, 0.76, 2.28)
+    panel_xs = (-3.525, -2.115, -0.705, 0.705, 2.115, 3.525)
     for idx, px in enumerate(panel_xs):
-        # Brushed silver anodized aluminum outer frame (real solar panel frame!)
         create_beveled_box(
             f"Solar_Panel_Frame_{idx}",
-            (1.47, 0.046, 1.72),
+            (1.37, 0.046, 1.92),
             solar_pt(px, 0.0, 0.0),
             mats["satin_silver"],
             col,
             bevel_width=0.007,
             rot_euler_three=(tilt, 0, 0),
         )
-        # Inner dark silicone gasket recess
         create_beveled_box(
             f"Solar_Panel_Gasket_{idx}",
-            (1.41, 0.049, 1.66),
+            (1.31, 0.049, 1.86),
             solar_pt(px, 0.002, 0.0),
             mats["anodized_dark"],
             col,
             bevel_width=0.004,
             rot_euler_three=(tilt, 0, 0),
         )
-        # Active Monocrystalline Cell Matrix + Tempered Clearcoat Glass (EXACT 0..1 planar UVs!)
         create_beveled_box(
             f"Solar_Panel_Cell_{idx}",
-            (1.38, 0.014, 1.62),
+            (1.28, 0.014, 1.82),
             solar_pt(px, 0.025, 0.0),
             mats["solar_pv"],
             col,
@@ -552,20 +531,18 @@ def build_canopy(mats, col):
             rot_euler_three=(tilt, 0, 0),
             planar_top_uv=True,
         )
-        # Underside IP68 PV Junction Box
         create_beveled_box(
             f"Solar_JBox_{idx}",
             (0.14, 0.036, 0.16),
-            solar_pt(px, -0.04, -0.45),
+            solar_pt(px, -0.04, -0.50),
             mats["anodized_dark"],
             col,
             bevel_width=0.005,
             rot_euler_three=(tilt, 0, 0),
         )
 
-    # Stainless Mid-Clamps & End-Clamps securing panels to mounting rails
-    for clamp_x in (-3.04, -1.52, 0.0, 1.52, 3.04):
-        for rz in (-0.48, 0.48):
+    for clamp_x in (-4.22, -2.82, -1.41, 0.0, 1.41, 2.82, 4.22):
+        for rz in (-0.56, 0.56):
             create_beveled_box(
                 f"Solar_Clamp_{clamp_x:.2f}_{rz:.2f}",
                 (0.045, 0.026, 0.06),

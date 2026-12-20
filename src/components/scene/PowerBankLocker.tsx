@@ -293,7 +293,7 @@ export const PowerBankLocker: React.FC = () => {
   const ledGlow = powerOutage ? 0.06 : 1.75;
 
   return (
-    <group position={[2.68, 0.31, -0.05]}>
+    <group position={[3.72, 0.31, -0.18]}>
       {/* Blender-modeled Beveled Power Bank Locker Housing, Interior, Shelf, Header & Hinges */}
       <BlenderModel
         url="/models/ecocharge_locker.glb"

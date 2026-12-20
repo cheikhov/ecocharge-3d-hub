@@ -751,8 +751,9 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setPitchModeState(enabled);
       setTourActive(false);
       if (enabled) {
-        setQualityMode('high');
-        applyPitchStep(0);
+        setShowHotspots(false);
+        setSelectedHotspot(null);
+        setActiveScenarioState('all');
       } else {
         setShowDimensions(false);
         setViewMode('normal');
@@ -760,7 +761,7 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
         setActivePreset('overview');
       }
     },
-    [applyPitchStep, setViewMode]
+    [setViewMode]
   );
 
   const nextPitchStep = useCallback(() => {

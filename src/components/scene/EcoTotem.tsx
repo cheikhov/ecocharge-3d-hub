@@ -8,7 +8,7 @@ export const EcoTotem: React.FC = React.memo(() => {
   const faceTex = useMemo(() => createEcoTotemTexture(lang), [lang]);
 
   return (
-    <group>
+    <group position={[-1.10, 0, 0.08]}>
       {/* Blender-modeled Eco Totem Housing, Planter Tray, Bezel & Neon Halo */}
       <BlenderModel url="/models/ecocharge_totem.glb" powerOutage={powerOutage} />
 

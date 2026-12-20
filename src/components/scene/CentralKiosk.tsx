@@ -110,7 +110,7 @@ export const CentralKiosk: React.FC = () => {
   const nfcActive = bike.authMethod === 'nfc' || scooter.authMethod === 'nfc';
 
   return (
-    <group position={[0, 0, -0.05]}>
+    <group position={[0, 0, -0.22]}>
       {/* Internal Power Electronics Rack */}
       <InternalElectronics />
 

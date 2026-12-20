@@ -341,7 +341,7 @@ export const UseScenarios: React.FC = () => {
   useFrame((state) => {
     const nowSec = performance.now() / 1000;
     const pulseT = state.clock.elapsedTime;
-    const kioskFrontZ = 0.295 + explodeAmount * 0.85;
+    const kioskFrontZ = 0.125 + explodeAmount * 0.85;
 
     // Aggregate Payment Terminal & Locker Reader active/approved status across all 4 users
     const bf = showBikeUser
@@ -396,25 +396,25 @@ export const UseScenarios: React.FC = () => {
       }
 
       const brickY = THREE.MathUtils.lerp(0.84, 0.335, Math.min(1, lf.wallPlugProgress * 1.15));
-      const brickZ = THREE.MathUtils.lerp(0.62, 0.68, lf.wallPlugProgress);
+      const brickZ = THREE.MathUtils.lerp(0.48, 0.56, lf.wallPlugProgress);
       if (personalBrickRef.current) {
         personalBrickRef.current.visible = wallVisible;
-        personalBrickRef.current.position.set(-0.30, brickY, brickZ);
+        personalBrickRef.current.position.set(-0.56, brickY, brickZ);
       }
 
       P0.set(-0.20, plugY, plugZ);
-      P1.set(-0.23, plugY - 0.18, plugZ + 0.16);
-      P2.set(-0.28, brickY + 0.12, brickZ - 0.12);
-      P3.set(-0.30, brickY, brickZ);
+      P1.set(-0.32, plugY - 0.18, plugZ + 0.18);
+      P2.set(-0.48, brickY + 0.12, brickZ - 0.12);
+      P3.set(-0.56, brickY, brickZ);
       updateInstancedCord(personalWallCordRef.current, P0, P1, P2, P3, wallVisible);
       updateInstancedPulses(personalAcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);
 
-      P0.set(-0.30, brickY, brickZ);
-      P1.set(-0.33, 0.48, 0.72);
-      const tipX = THREE.MathUtils.lerp(-0.34, -0.27, lf.laptopPlugProgress);
+      P0.set(-0.56, brickY, brickZ);
+      P1.set(-0.68, 0.46, 0.68);
+      const tipX = THREE.MathUtils.lerp(-0.66, -0.84, lf.laptopPlugProgress);
       const tipY = THREE.MathUtils.lerp(0.88, 1.01, lf.laptopPlugProgress);
-      const tipZ = THREE.MathUtils.lerp(0.86, 0.77, lf.laptopPlugProgress);
-      P2.set(-0.34, 0.78, 0.76);
+      const tipZ = THREE.MathUtils.lerp(0.76, 0.81, lf.laptopPlugProgress);
+      P2.set(-0.78, 0.78, 0.78);
       P3.set(tipX, tipY, tipZ);
       updateInstancedCord(personalDcCordRef.current, P0, P1, P2, P3, dcVisible);
       updateInstancedPulses(personalDcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);
@@ -474,7 +474,7 @@ export const UseScenarios: React.FC = () => {
         <RocketboxCommuter
           avatarId="Male_Adult_04"
           clipName="walk"
-          position={[-13.8, -0.11, 2.96]}
+          position={[-10.8, -0.11, 3.30]}
           rotationY={Math.PI * 0.5}
           timeOffset={0}
           onFrameUpdate={animateBikeRider}
@@ -487,7 +487,7 @@ export const UseScenarios: React.FC = () => {
         <RocketboxCommuter
           avatarId="Female_Adult_14"
           clipName="walk"
-          position={[13.8, -0.11, 2.86]}
+          position={[10.8, -0.11, 3.24]}
           rotationY={-Math.PI * 0.5}
           timeOffset={0.5}
           onFrameUpdate={animateScooterRider}
@@ -501,7 +501,7 @@ export const UseScenarios: React.FC = () => {
           <RocketboxCommuter
             avatarId="Female_Adult_06"
             clipName="walk"
-            position={[13.0, -0.11, 3.42]}
+            position={[10.6, -0.11, 3.58]}
             rotationY={-Math.PI * 0.5}
             timeOffset={0.2}
             onFrameUpdate={animatePhoneUser}
@@ -540,7 +540,7 @@ export const UseScenarios: React.FC = () => {
       {showLaptopUser && (
         <group>
           <OakChargingStationSet
-            position={[-0.44, 0.31, 1.14]}
+            position={[-1.04, 0.31, 1.18]}
             rotationY={2.66}
             laptopGroupRef={laptopDeskMeshRef}
             laptopScreenMatRef={laptopScreenMatRef}
@@ -549,7 +549,7 @@ export const UseScenarios: React.FC = () => {
           <RocketboxCommuter
             avatarId="Male_Adult_08"
             clipName="walk"
-            position={[-13.2, -0.11, 3.44]}
+            position={[-10.6, -0.11, 3.62]}
             rotationY={Math.PI * 0.5}
             timeOffset={0.1}
             onFrameUpdate={animateLaptopUser}
@@ -567,7 +567,7 @@ export const UseScenarios: React.FC = () => {
             args={[0.11, 0.036, 0.056]}
             radius={0.008}
             smoothness={2}
-            position={[-0.30, 0.335, 0.68]}
+            position={[-0.56, 0.335, 0.56]}
             visible={false}
             castShadow
           >

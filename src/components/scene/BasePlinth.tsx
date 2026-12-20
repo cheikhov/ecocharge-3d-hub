@@ -31,15 +31,15 @@ export const BasePlinth: React.FC = React.memo(() => {
       {/* Blender-modeled Architectural Precast Concrete Plinth, Sub-Frame Tray, Corner Bumpers & Planter Frames */}
       <BlenderModel url="/models/ecocharge_plinth.glb" powerOutage={powerOutage} />
 
-      {/* Front Architectural ECOCHARGE Fascia Plate */}
-      <mesh position={[0, 0.135, 1.434]}>
-        <planeGeometry args={[6.45, 0.255]} />
+      {/* Front Architectural ECOCHARGE Fascia Plate (9.20m spacious plinth) */}
+      <mesh position={[0, 0.135, 1.734]}>
+        <planeGeometry args={[8.65, 0.255]} />
         <meshStandardMaterial map={frontTex} roughness={0.42} metalness={0.04} />
       </mesh>
 
       {/* Realistic Dark Rolled Asphalt Mobility Bay Roadbed */}
       <mesh position={[0, 0.294, 0.04]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-        <planeGeometry args={[5.05, 2.48]} />
+        <planeGeometry args={[7.22, 3.04]} />
         <meshStandardMaterial
           map={asphaltPbr.map}
           normalMap={asphaltPbr.normalMap}
@@ -50,8 +50,8 @@ export const BasePlinth: React.FC = React.memo(() => {
         />
       </mesh>
 
-      {/* Left Architectural Moss/Grass Planter Bed (shrubs rendered via InstancedPlanterFoliage) */}
-      <RoundedBox args={[0.88, 0.045, 2.44]} radius={0.014} smoothness={2} position={[-2.94, 0.3, 0.06]} receiveShadow>
+      {/* Left Architectural Moss/Grass Planter Bed */}
+      <RoundedBox args={[0.92, 0.045, 3.00]} radius={0.014} smoothness={2} position={[-4.04, 0.3, 0.06]} receiveShadow>
         <meshStandardMaterial
           map={grassPbr.map}
           normalMap={grassPbr.normalMap}
@@ -60,13 +60,13 @@ export const BasePlinth: React.FC = React.memo(() => {
           roughness={0.94}
         />
       </RoundedBox>
-      <mesh position={[-2.74, 0.34, 1.08]}>
+      <mesh position={[-3.84, 0.34, 1.34]}>
         <cylinderGeometry args={[0.028, 0.035, 0.05, 8]} />
         <meshStandardMaterial color="#fef3c7" emissive="#f59e0b" emissiveIntensity={lightGlow} toneMapped={false} />
       </mesh>
 
       {/* Right Architectural Moss/Grass Planter Bed + Minimalist Architectural Planter Vessel */}
-      <RoundedBox args={[0.88, 0.045, 2.44]} radius={0.014} smoothness={2} position={[2.94, 0.3, 0.06]} receiveShadow>
+      <RoundedBox args={[0.92, 0.045, 3.00]} radius={0.014} smoothness={2} position={[4.04, 0.3, 0.06]} receiveShadow>
         <meshStandardMaterial
           map={grassPbr.map}
           normalMap={grassPbr.normalMap}
@@ -75,7 +75,7 @@ export const BasePlinth: React.FC = React.memo(() => {
           roughness={0.94}
         />
       </RoundedBox>
-      <group position={[3.04, 0.32, 0.88]}>
+      <group position={[4.12, 0.32, 1.14]}>
         <mesh position={[0, 0.11, 0]} castShadow receiveShadow>
           <cylinderGeometry args={[0.145, 0.115, 0.22, 14]} />
           <meshStandardMaterial color="#e5ebf1" roughness={0.42} metalness={0.05} />
@@ -85,7 +85,7 @@ export const BasePlinth: React.FC = React.memo(() => {
           <meshStandardMaterial color="#271c15" roughness={0.95} />
         </mesh>
       </group>
-      <mesh position={[2.8, 0.34, 1.06]}>
+      <mesh position={[3.86, 0.34, 1.32]}>
         <cylinderGeometry args={[0.028, 0.035, 0.05, 8]} />
         <meshStandardMaterial color="#fef3c7" emissive="#f59e0b" emissiveIntensity={lightGlow} toneMapped={false} />
       </mesh>

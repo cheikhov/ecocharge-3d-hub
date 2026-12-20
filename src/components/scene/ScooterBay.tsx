@@ -85,16 +85,23 @@ export const ScooterBay: React.FC = () => {
       rightJawRef.current.position.x = THREE.MathUtils.damp(rightJawRef.current.position.x, targetJawX, 10, dt);
     }
 
-    // 2. E-Scooter World-to-Bay Position, Yaw & Ramp Pitch
+    // 2. E-Scooter World-to-Bay Position, Yaw & Smooth Spring-Damped Ramp Pitch
     if (scooterGroupRef.current) {
       if (animateSequence) {
-        // ScooterBay sits at station [+1.36, 0.30, 0.14]
+        // ScooterBay sits at station [+2.38, 0.30, 0.08]
         scooterGroupRef.current.position.set(
-          choreo.scooterPos[0] - 1.36,
+          choreo.scooterPos[0] - 2.38,
           choreo.scooterPos[1] - 0.30,
-          choreo.scooterPos[2] - 0.14
+          choreo.scooterPos[2] - 0.08
         );
-        scooterGroupRef.current.rotation.set(choreo.scooterPitch, choreo.scooterYaw, 0);
+        scooterGroupRef.current.rotation.x = THREE.MathUtils.damp(
+          scooterGroupRef.current.rotation.x,
+          choreo.scooterPitch,
+          9.5,
+          dt
+        );
+        scooterGroupRef.current.rotation.y = choreo.scooterYaw;
+        scooterGroupRef.current.rotation.z = 0;
         scooterGroupRef.current.visible = choreo.scooterVisible;
       } else {
         const targetZ = scooter.isParked ? 0.0 : 1.7;
@@ -212,7 +219,7 @@ export const ScooterBay: React.FC = () => {
   const glowIntensity = powerOutage && !tamperAlarm ? 0.38 : 1.85;
 
   return (
-    <group position={[1.36, 0.3, 0.14]}>
+    <group position={[2.38, 0.3, 0.08]}>
       {/* Overhead Suspended Anodized Sign */}
       <group position={[0, 2.02, -0.35]}>
         <RoundedBox args={[0.06, 0.9, 0.05]} radius={0.01} smoothness={2} position={[0, 0.45, -0.14]}>
@@ -248,15 +255,21 @@ export const ScooterBay: React.FC = () => {
         </mesh>
       </group>
 
-      {/* Sleek Front Scooter Roll-In Access Ramp */}
-      <group position={[0, -0.21, 1.57]} rotation={[0.59, 0, 0]}>
-        <RoundedBox args={[0.54, 0.045, 0.75]} radius={0.01} smoothness={2} receiveShadow castShadow>
+      {/* Gentle Low-Angle 1.24m Architectural Roll-In Scooter Ramp (z = 1.70 -> 2.86 in station space) */}
+      <group position={[0, -0.205, 2.20]} rotation={[0.352, 0, 0]}>
+        <RoundedBox args={[0.60, 0.045, 1.24]} radius={0.01} smoothness={2} receiveShadow castShadow>
           <meshStandardMaterial color="#3c4654" metalness={0.78} roughness={0.34} />
         </RoundedBox>
         <mesh position={[0, 0.025, 0]}>
-          <boxGeometry args={[0.18, 0.008, 0.72]} />
+          <boxGeometry args={[0.20, 0.008, 1.20]} />
           <meshStandardMaterial color="#181e26" metalness={0.6} roughness={0.45} />
         </mesh>
+        {[-0.275, 0.275].map((rx, i) => (
+          <mesh key={i} position={[rx, 0.032, 0]} castShadow>
+            <boxGeometry args={[0.026, 0.024, 1.20]} />
+            <meshStandardMaterial color="#64748b" metalness={0.85} roughness={0.28} />
+          </mesh>
+        ))}
       </group>
 
       {/* Narrow Anodized Brushed Floor Wheel Track */}

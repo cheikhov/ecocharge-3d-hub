@@ -94,23 +94,23 @@ export const StationDimensions: React.FC = () => {
 
   return (
     <group>
-      {/* 1. Total Plinth Width (7.00 m along X) */}
+      {/* 1. Total Plinth Width (9.20 m along X) */}
       <DimArrow
-        start={[-3.5, 0.08, 1.92]}
-        end={[3.5, 0.08, 1.92]}
+        start={[-4.6, 0.08, 2.15]}
+        end={[4.6, 0.08, 2.15]}
         tickAxis={[0, 0, 1]}
-        label="7,00 m"
+        label="9,20 m"
         sublabel={isFr ? 'Largeur totale socle' : 'Total Plinth Width'}
         color="#10b981"
         labelOffset={[0, 0.14, 0.12]}
       />
 
-      {/* 2. Total Station Depth (2.80 m along Z, Right Side) */}
+      {/* 2. Total Station Depth (3.40 m along Z, Right Side) */}
       <DimArrow
-        start={[3.95, 0.08, -1.4]}
-        end={[3.95, 0.08, 1.4]}
+        start={[5.05, 0.08, -1.7]}
+        end={[5.05, 0.08, 1.7]}
         tickAxis={[1, 0, 0]}
-        label="2,80 m"
+        label="3,40 m"
         sublabel={isFr ? 'Profondeur' : 'Depth'}
         color="#38bdf8"
         labelOffset={[0.32, 0.12, 0]}
@@ -118,8 +118,8 @@ export const StationDimensions: React.FC = () => {
 
       {/* 3. Total Height to Solar Canopy Crown (3.55 m along Y, Left Side) */}
       <DimArrow
-        start={[-3.85, 0.0, -0.34]}
-        end={[-3.85, 3.55, -0.34]}
+        start={[-4.95, 0.0, -0.52]}
+        end={[-4.95, 3.55, -0.52]}
         tickAxis={[1, 0, 0]}
         label="3,55 m"
         sublabel={isFr ? 'Hauteur totale' : 'Total Height'}
@@ -127,13 +127,13 @@ export const StationDimensions: React.FC = () => {
         labelOffset={[-0.45, 0, 0]}
       />
 
-      {/* 4. Solar Canopy Width & Surface (6.40 m × 2.15 m, Top) */}
+      {/* 4. Solar Canopy Width & Surface (8.76 m × 2.38 m, Top) */}
       <DimArrow
-        start={[-3.2, 3.85, -0.1]}
-        end={[3.2, 3.85, -0.1]}
+        start={[-4.38, 3.85, -0.08]}
+        end={[4.38, 3.85, -0.08]}
         tickAxis={[0, 1, 0]}
-        label="6,40 m × 2,15 m"
-        sublabel={isFr ? '4 Panneaux · 1,6 kWc' : '4 Panels · 1.6 kWp'}
+        label="8,76 m × 2,38 m"
+        sublabel={isFr ? '6 Panneaux · 2,4 kWc' : '6 Panels · 2.4 kWp'}
         color="#facc15"
         labelOffset={[0, 0.22, 0]}
       />
