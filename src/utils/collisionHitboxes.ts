@@ -31,10 +31,20 @@ export const STATIC_AABB_HITBOXES: AabbHitbox[] = [
   { id: 'scooter_wall_R', minX: 2.59, maxX: 2.72, minZ: -0.50, maxZ: 0.32 },
   { id: 'totem', minX: -4.42, maxX: -3.62, minZ: 0.24, maxZ: 0.64 },
   { id: 'locker', minX: 3.18, maxX: 4.26, minZ: -0.46, maxZ: 0.14 },
-  { id: 'oak_stool_desk', minX: -1.28, maxX: -0.62, minZ: 0.60, maxZ: 1.38 },
+  // Oak Stool & Laptop Desk tucked neatly near Kiosk left alcove so front promenade (z = 1.25..1.66) is 100% open!
+  { id: 'oak_stool_desk', minX: -1.34, maxX: -0.72, minZ: 0.22, maxZ: 0.98 },
   { id: 'smart_bin', minX: 5.12, maxX: 5.58, minZ: -0.82, maxZ: -0.34 },
   { id: 'planter_L', minX: -4.48, maxX: -3.62, minZ: 0.66, maxZ: 1.48 },
-  { id: 'planter_R', minX: 3.62, maxX: 4.48, minZ: 0.66, maxZ: 1.48 },
+  // Right planter tucked on far-right edge (x >= 4.18) so Power Bank stairs & entrance are 100% unobstructed!
+  { id: 'planter_R', minX: 4.18, maxX: 4.56, minZ: -1.40, maxZ: 1.50 },
+  // 4 Exact Blender Travertine Tree Planter Boxes (1.66m x 1.66m -> half-size 0.85m)
+  { id: 'tree_box_0', minX: -7.85, maxX: -6.15, minZ: -3.75, maxZ: -2.05 },
+  { id: 'tree_box_1', minX: 6.15, maxX: 7.85, minZ: -3.75, maxZ: -2.05 },
+  { id: 'tree_box_2', minX: -8.55, maxX: -6.85, minZ: 1.45, maxZ: 3.15 },
+  { id: 'tree_box_3', minX: 6.85, maxX: 8.55, minZ: 1.45, maxZ: 3.15 },
+  // 2 Blender Atlas Cedar & Cast-Iron Courtyard Benches
+  { id: 'bench_L', minX: -7.12, maxX: -6.48, minZ: -0.66, maxZ: 1.16 },
+  { id: 'bench_R', minX: 6.48, maxX: 7.12, minZ: -0.66, maxZ: 1.16 },
 ];
 
 export const STATIC_CIRCLE_HITBOXES: CircleHitbox[] = [
@@ -45,11 +55,11 @@ export const STATIC_CIRCLE_HITBOXES: CircleHitbox[] = [
   { id: 'bollard_3', x: 4.85, z: 2.42, r: 0.14 },
   { id: 'bollard_4', x: 5.85, z: 2.42, r: 0.14 },
   { id: 'bollard_5', x: 7.0, z: 2.42, r: 0.14 },
-  // 4 courtyard tree planters (shifted outward to frame 9.20m station)
-  { id: 'tree_0', x: -7.0, z: -2.9, r: 0.95 },
-  { id: 'tree_1', x: 7.0, z: -2.9, r: 0.95 },
-  { id: 'tree_2', x: -7.7, z: 2.3, r: 0.95 },
-  { id: 'tree_3', x: 7.7, z: 2.3, r: 0.95 },
+  // 4 Ornate Mediterranean Wrought-Iron Street Lanterns
+  { id: 'lantern_0', x: -7.3, z: -1.0, r: 0.22 },
+  { id: 'lantern_1', x: 7.3, z: -1.0, r: 0.22 },
+  { id: 'lantern_2', x: -7.8, z: 4.3, r: 0.22 },
+  { id: 'lantern_3', x: 7.8, z: 4.3, r: 0.22 },
 ];
 
 export const DOCKED_BIKE_HITBOX: AabbHitbox = {

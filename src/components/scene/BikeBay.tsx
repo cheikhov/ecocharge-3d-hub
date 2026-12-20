@@ -268,12 +268,14 @@ export const BikeBay: React.FC = () => {
         </mesh>
       </group>
 
-      {/* Solid Architectural Tapered Wedge Roll-In Ramp (zero gap underneath!) */}
+      {/* Solid Architectural Tapered Wedge Roll-In Ramp + Integrated Left Rider Pedestrian Lane */}
       <ArchitecturalRamp
-        startZ={1.60}
-        runLength={1.18}
+        startZ={1.62}
+        runLength={1.16}
         dropHeight={0.41}
-        width={0.72}
+        width={0.68}
+        pedestrianSide="left"
+        pedestrianWidth={0.66}
         statusColor={staticStatusColor}
         glowIntensity={glowIntensity}
       />

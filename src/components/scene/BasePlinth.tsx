@@ -64,8 +64,8 @@ export const BasePlinth: React.FC = React.memo(() => {
         <meshStandardMaterial color="#fef3c7" emissive="#f59e0b" emissiveIntensity={lightGlow} toneMapped={false} />
       </mesh>
 
-      {/* Right Architectural Moss/Grass Planter Bed + Minimalist Architectural Planter Vessel */}
-      <RoundedBox args={[0.92, 0.045, 3.00]} radius={0.014} smoothness={2} position={[4.04, 0.306, 0.06]} receiveShadow>
+      {/* Right Architectural Moss/Grass Planter Bed — Tucked Cleanly Behind Power Bank Corridor (z <= 0.36) so Right Steps Enter Onto Open Deck! */}
+      <RoundedBox args={[0.92, 0.045, 1.82]} radius={0.014} smoothness={2} position={[4.04, 0.306, -0.55]} receiveShadow>
         <meshStandardMaterial
           map={grassPbr.map}
           normalMap={grassPbr.normalMap}
@@ -74,55 +74,70 @@ export const BasePlinth: React.FC = React.memo(() => {
           roughness={0.94}
         />
       </RoundedBox>
-      <group position={[4.12, 0.32, 1.14]}>
+      <group position={[4.34, 0.32, 1.18]}>
         <mesh position={[0, 0.11, 0]} castShadow receiveShadow>
-          <cylinderGeometry args={[0.145, 0.115, 0.22, 14]} />
+          <cylinderGeometry args={[0.135, 0.11, 0.22, 14]} />
           <meshStandardMaterial color="#e5ebf1" roughness={0.42} metalness={0.05} />
         </mesh>
         <mesh position={[0, 0.205, 0]}>
-          <cylinderGeometry args={[0.125, 0.125, 0.03, 14]} />
+          <cylinderGeometry args={[0.115, 0.115, 0.03, 14]} />
           <meshStandardMaterial color="#271c15" roughness={0.95} />
         </mesh>
       </group>
-      <mesh position={[3.86, 0.34, 1.32]}>
+      <mesh position={[4.34, 0.34, 1.44]}>
         <cylinderGeometry args={[0.028, 0.035, 0.05, 8]} />
         <meshStandardMaterial color="#fef3c7" emissive="#f59e0b" emissiveIntensity={lightGlow} toneMapped={false} />
       </mesh>
 
-      {/* Wide Architectural Pedestrian Access Steps — Center Kiosk Promenade (z = 1.70 -> 2.38, zero floating!) */}
+      {/* Wide Low-Rise 3-Step Architectural Travertine Staircase — Center Kiosk Promenade (x = -1.62..+1.62, z = 1.70..2.84) */}
       <group position={[0, 0, 0]}>
-        {/* Upper step (top y = 0.17, span z = 1.70..2.04) */}
-        <RoundedBox args={[2.76, 0.28, 0.36]} radius={0.012} smoothness={2} position={[0, 0.03, 1.88]} castShadow receiveShadow>
-          <meshStandardMaterial color="#cfc8bc" roughness={0.68} metalness={0.06} />
+        {/* Step 3 (Upper, top y = 0.205, span z = 1.70..2.08) */}
+        <RoundedBox args={[3.22, 0.315, 0.40]} radius={0.012} smoothness={2} position={[0, 0.0475, 1.89]} castShadow receiveShadow>
+          <meshStandardMaterial color="#d2cbc0" roughness={0.68} metalness={0.05} />
         </RoundedBox>
-        <mesh position={[0, 0.172, 2.045]}>
-          <boxGeometry args={[2.68, 0.014, 0.014]} />
+        <mesh position={[0, 0.207, 2.082]}>
+          <boxGeometry args={[3.14, 0.012, 0.012]} />
           <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.06 : 1.35} toneMapped={false} />
         </mesh>
-        {/* Lower step (top y = 0.03, span z = 2.04..2.38) */}
-        <RoundedBox args={[2.84, 0.14, 0.36]} radius={0.012} smoothness={2} position={[0, -0.04, 2.22]} castShadow receiveShadow>
-          <meshStandardMaterial color="#c6bfb2" roughness={0.72} metalness={0.05} />
+        {/* Step 2 (Mid, top y = 0.100, span z = 2.08..2.46) */}
+        <RoundedBox args={[3.28, 0.210, 0.40]} radius={0.012} smoothness={2} position={[0, -0.005, 2.27]} castShadow receiveShadow>
+          <meshStandardMaterial color="#cbc4b8" roughness={0.70} metalness={0.05} />
         </RoundedBox>
-        <mesh position={[0, 0.032, 2.385]}>
-          <boxGeometry args={[2.76, 0.014, 0.014]} />
+        <mesh position={[0, 0.102, 2.462]}>
+          <boxGeometry args={[3.20, 0.012, 0.012]} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.06 : 1.35} toneMapped={false} />
+        </mesh>
+        {/* Step 1 (Lower, top y = -0.005, span z = 2.46..2.84) */}
+        <RoundedBox args={[3.34, 0.105, 0.40]} radius={0.012} smoothness={2} position={[0, -0.0575, 2.65]} castShadow receiveShadow>
+          <meshStandardMaterial color="#c3bcb0" roughness={0.72} metalness={0.05} />
+        </RoundedBox>
+        <mesh position={[0, -0.003, 2.842]}>
+          <boxGeometry args={[3.26, 0.012, 0.012]} />
           <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.06 : 1.35} toneMapped={false} />
         </mesh>
       </group>
 
-      {/* Right Pedestrian Access Steps — Power Bank Locker Entrance (x = 3.76, z = 1.70 -> 2.38) */}
-      <group position={[3.76, 0, 0]}>
-        <RoundedBox args={[1.18, 0.28, 0.36]} radius={0.012} smoothness={2} position={[0, 0.03, 1.88]} castShadow receiveShadow>
-          <meshStandardMaterial color="#cfc8bc" roughness={0.68} metalness={0.06} />
+      {/* Right Low-Rise 3-Step Architectural Travertine Staircase — Power Bank Locker Entrance (x = 3.84, width = 0.86, z = 1.70..2.84) */}
+      <group position={[3.84, 0, 0]}>
+        <RoundedBox args={[0.84, 0.315, 0.40]} radius={0.012} smoothness={2} position={[0, 0.0475, 1.89]} castShadow receiveShadow>
+          <meshStandardMaterial color="#d2cbc0" roughness={0.68} metalness={0.05} />
         </RoundedBox>
-        <mesh position={[0, 0.172, 2.045]}>
-          <boxGeometry args={[1.10, 0.014, 0.014]} />
+        <mesh position={[0, 0.207, 2.082]}>
+          <boxGeometry args={[0.78, 0.012, 0.012]} />
           <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.06 : 1.35} toneMapped={false} />
         </mesh>
-        <RoundedBox args={[1.24, 0.14, 0.36]} radius={0.012} smoothness={2} position={[0, -0.04, 2.22]} castShadow receiveShadow>
-          <meshStandardMaterial color="#c6bfb2" roughness={0.72} metalness={0.05} />
+        <RoundedBox args={[0.88, 0.210, 0.40]} radius={0.012} smoothness={2} position={[0, -0.005, 2.27]} castShadow receiveShadow>
+          <meshStandardMaterial color="#cbc4b8" roughness={0.70} metalness={0.05} />
         </RoundedBox>
-        <mesh position={[0, 0.032, 2.385]}>
-          <boxGeometry args={[1.16, 0.014, 0.014]} />
+        <mesh position={[0, 0.102, 2.462]}>
+          <boxGeometry args={[0.82, 0.012, 0.012]} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.06 : 1.35} toneMapped={false} />
+        </mesh>
+        <RoundedBox args={[0.92, 0.105, 0.40]} radius={0.012} smoothness={2} position={[0, -0.0575, 2.65]} castShadow receiveShadow>
+          <meshStandardMaterial color="#c3bcb0" roughness={0.72} metalness={0.05} />
+        </RoundedBox>
+        <mesh position={[0, -0.003, 2.842]}>
+          <boxGeometry args={[0.86, 0.012, 0.012]} />
           <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.06 : 1.35} toneMapped={false} />
         </mesh>
       </group>

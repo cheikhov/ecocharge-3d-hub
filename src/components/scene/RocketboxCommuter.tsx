@@ -443,8 +443,9 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   const currentClipRef = useRef<RocketboxClipName>(clipName);
   const desiredClipRef = useRef<RocketboxClipName>(clipName);
   const initializedRef = useRef(false);
-  const prevPosRef = useRef<{ x: number; z: number; valid: boolean }>({ x: position[0], z: position[2], valid: false });
+  const prevPosRef = useRef<{ x: number; y: number; z: number; valid: boolean }>({ x: position[0], y: position[1], z: position[2], valid: false });
   const smoothSpeedRef = useRef(0);
+  const smoothClimbVyRef = useRef(0);
   const smoothTimeScaleRef = useRef(1);
   const idleHoldTimeRef = useRef(0);
   const smoothLeanRef = useRef(0);
@@ -726,20 +727,25 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
         grp.rotation.y = smoothYawRef.current;
       }
 
-      // 2. Measure true horizontal ground velocity to lock foot stride to floor (zero moonwalking / ice-skating!)
+      // 2. Measure true horizontal ground velocity + vertical climb velocity (zero moonwalking, natural step climbing!)
       if (!prevPosRef.current.valid || !grp.visible) {
-        prevPosRef.current = { x: grp.position.x, z: grp.position.z, valid: grp.visible };
+        prevPosRef.current = { x: grp.position.x, y: grp.position.y, z: grp.position.z, valid: grp.visible };
         smoothSpeedRef.current = 0;
+        smoothClimbVyRef.current = 0;
       } else {
         const dx = grp.position.x - prevPosRef.current.x;
+        const dy = grp.position.y - prevPosRef.current.y;
         const dz = grp.position.z - prevPosRef.current.z;
         const stepDist = Math.hypot(dx, dz);
         prevPosRef.current.x = grp.position.x;
+        prevPosRef.current.y = grp.position.y;
         prevPosRef.current.z = grp.position.z;
 
         // Ignore sudden teleports (e.g., animation replay reset > 1.2m in one frame)
         const instSpeed = stepDist > 1.2 ? smoothSpeedRef.current : stepDist / Math.max(dt, 0.004);
+        const instVy = stepDist > 1.2 ? 0 : dy / Math.max(dt, 0.004);
         smoothSpeedRef.current = THREE.MathUtils.damp(smoothSpeedRef.current, instSpeed, 12, dt);
+        smoothClimbVyRef.current = THREE.MathUtils.damp(smoothClimbVyRef.current, instVy, 10, dt);
       }
 
       // 3. Smooth velocity-coupled gait with hysteresis (zero mid-stride stutter or frantic leg pumping!)
@@ -785,8 +791,9 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       const cosY = Math.cos(yaw);
       const sinY = Math.sin(yaw);
 
-      // Compute natural forward spine bend around avatar's world-right axis (brings shoulders closer to low sockets!)
-      const wantLean = cmd.torsoLean ?? 0;
+      // Compute natural forward spine bend around avatar's world-right axis (plug-in lean + uphill climbing lean!)
+      const climbLean = smoothClimbVyRef.current > 0.03 ? THREE.MathUtils.clamp(smoothClimbVyRef.current * 0.28, 0, 0.11) : 0;
+      const wantLean = Math.max(cmd.torsoLean ?? 0, climbLean);
       easing.damp(smoothLeanRef, 'current', wantLean, 0.14, dt);
       if (smoothLeanRef.current > 0.01 && bones.spine) {
         V_FWD_W.set(sinY, 0, cosY).normalize();

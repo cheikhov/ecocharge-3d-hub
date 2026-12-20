@@ -9,34 +9,40 @@ interface ArchitecturalRampProps {
   runLength?: number;
   /** Vertical drop from plinth top (bay y = 0) down to plaza (bay y = -0.41) */
   dropHeight?: number;
-  /** Width of the ramp body */
+  /** Width of the vehicle ramp body */
   width?: number;
+  /** Optional integrated solid pedestrian side-lane directly under the rider walking beside the vehicle */
+  pedestrianSide?: 'left' | 'right';
+  /** Width of the integrated pedestrian side-lane (meters) */
+  pedestrianWidth?: number;
   statusColor: string;
   glowIntensity: number;
 }
 
 /**
- * Solid architectural brushed-metal & anti-slip wedge access ramp flush against the station plinth.
- * Zero hollow gap underneath, machined traction cleats, low-profile side curbs, and flush LED guides.
+ * Solid architectural brushed-metal & anti-slip wedge access ramp flush against the station plinth,
+ * with an optional flush stone pedestrian lane so riders pushing bikes/scooters NEVER step on air.
  */
 export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
   ({
-    startZ = 1.60,
-    runLength = 1.18,
+    startZ = 1.62,
+    runLength = 1.16,
     dropHeight = 0.41,
     width = 0.72,
+    pedestrianSide,
+    pedestrianWidth = 0.62,
     statusColor,
     glowIntensity,
   }) => {
     const anodizedPbr = useAnodizedBrushedMetalPbr(1, 1);
 
-    const { wedgeGeo, curbGeo, slopeAngle, slopeLen, midY, midZ } = useMemo(() => {
+    const { wedgeGeo, pedWedgeGeo, curbGeo, slopeAngle, slopeLen, midY, midZ } = useMemo(() => {
       // 2D cross-section in (zLocal, yLocal), extruded along X then centered at X = 0
       const shape = new THREE.Shape();
       shape.moveTo(0, -dropHeight);
       shape.lineTo(runLength, -dropHeight);
       shape.lineTo(runLength, -dropHeight + 0.014); // Crisp beveled plaza lip
-      shape.lineTo(0.06, 0.002); // Smooth curved transition shoulder into plinth deck
+      shape.lineTo(0.06, 0.002); // Smooth transition shoulder into plinth deck
       shape.lineTo(0, 0.002);
       shape.closePath();
 
@@ -47,18 +53,33 @@ export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
         bevelSize: 0.008,
         bevelSegments: 2,
       });
-      // Rotate so shape X -> +Z, shape Y -> +Y, extrusion depth -> X centered at 0
       extruded.rotateY(-Math.PI / 2);
       extruded.translate(width * 0.5, 0, 0);
       extruded.computeVertexNormals();
 
-      // Side curb wedge profile slightly taller (+0.026m) along the edges
+      const pedExtruded = pedestrianSide
+        ? (() => {
+            const g = new THREE.ExtrudeGeometry(shape, {
+              depth: pedestrianWidth,
+              bevelEnabled: true,
+              bevelThickness: 0.006,
+              bevelSize: 0.006,
+              bevelSegments: 2,
+            });
+            g.rotateY(-Math.PI / 2);
+            g.translate(pedestrianWidth * 0.5, 0, 0);
+            g.computeVertexNormals();
+            return g;
+          })()
+        : null;
+
+      // Side curb wedge profile slightly taller (+0.024m) along the outer edges
       const curbShape = new THREE.Shape();
       curbShape.moveTo(0, -dropHeight);
       curbShape.lineTo(runLength, -dropHeight);
       curbShape.lineTo(runLength, -dropHeight + 0.024);
-      curbShape.lineTo(0.05, 0.028);
-      curbShape.lineTo(0, 0.028);
+      curbShape.lineTo(0.05, 0.026);
+      curbShape.lineTo(0, 0.026);
       curbShape.closePath();
 
       const curbW = 0.044;
@@ -80,13 +101,14 @@ export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
 
       return {
         wedgeGeo: extruded,
+        pedWedgeGeo: pedExtruded,
         curbGeo: curb,
         slopeAngle: angle,
         slopeLen: len,
         midY: -dropHeight + 0.014 + effDrop * 0.5,
         midZ: 0.06 + effRun * 0.5,
       };
-    }, [runLength, dropHeight, width]);
+    }, [runLength, dropHeight, width, pedestrianSide, pedestrianWidth]);
 
     const cleatOffsets = useMemo(() => {
       const arr: number[] = [];
@@ -98,10 +120,18 @@ export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
     }, [slopeLen]);
 
     const halfW = width * 0.5;
+    const pedOffsetX =
+      pedestrianSide === 'left'
+        ? -(halfW + pedestrianWidth * 0.5)
+        : pedestrianSide === 'right'
+          ? halfW + pedestrianWidth * 0.5
+          : 0;
+    const leftCurbX = pedestrianSide === 'left' ? -(halfW + pedestrianWidth + 0.012) : -halfW - 0.012;
+    const rightCurbX = pedestrianSide === 'right' ? halfW + pedestrianWidth + 0.012 : halfW + 0.012;
 
     return (
       <group position={[0, 0, startZ]}>
-        {/* Solid Architectural Tapered Wedge Body (zero gap underneath!) */}
+        {/* Solid Architectural Tapered Wedge Vehicle Track Body */}
         <mesh geometry={wedgeGeo} castShadow receiveShadow>
           <meshStandardMaterial
             color="#2b3340"
@@ -114,8 +144,26 @@ export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
           />
         </mesh>
 
-        {/* Brushed Titanium Architectural Side Curbs */}
-        {[-halfW - 0.012, halfW + 0.012].map((cx, idx) => (
+        {/* Integrated Flush Brushed-Travertine Pedestrian Side-Walkway (Rider NEVER steps on air!) */}
+        {pedWedgeGeo && (
+          <group position={[pedOffsetX, 0, 0]}>
+            <mesh geometry={pedWedgeGeo} castShadow receiveShadow>
+              <meshStandardMaterial color="#b9b2a5" roughness={0.74} metalness={0.05} />
+            </mesh>
+            {/* Subtle anti-slip stone grip grooves along pedestrian side-lane */}
+            <group position={[0, midY + 0.008, midZ]} rotation={[slopeAngle, 0, 0]}>
+              {cleatOffsets.map((cz, i) => (
+                <mesh key={i} position={[0, 0.006, cz]} receiveShadow>
+                  <boxGeometry args={[pedestrianWidth * 0.76, 0.005, 0.016]} />
+                  <meshStandardMaterial color="#8f887b" roughness={0.82} metalness={0.06} />
+                </mesh>
+              ))}
+            </group>
+          </group>
+        )}
+
+        {/* Brushed Titanium Architectural Outer Side Curbs */}
+        {[leftCurbX, rightCurbX].map((cx, idx) => (
           <mesh key={idx} geometry={curbGeo} position={[cx, 0, 0]} castShadow receiveShadow>
             <meshStandardMaterial
               color="#7b8798"

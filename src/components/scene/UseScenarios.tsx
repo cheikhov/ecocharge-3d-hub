@@ -9,6 +9,7 @@ import {
   resolveCommuterHitbox,
 } from '../../utils/collisionHitboxes';
 import {
+  getStationSurfaceY,
   sampleBikeSequence,
   sampleLaptopSequence,
   samplePhoneSequence,
@@ -224,7 +225,7 @@ export const UseScenarios: React.FC = () => {
       const [rx, rz] = resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
         agentId: 'bike',
         radius: 0.24,
-        ignoreIds: frame.ignoreBikeHitbox ? ['docked_bike', 'bike_wall_L'] : [],
+        ignoreIds: frame.ignoreBikeHitbox ? ['docked_bike'] : [],
         bikeDocked: frame.clampClosed,
         scooterDocked: scooter.isParked,
       });
@@ -233,7 +234,9 @@ export const UseScenarios: React.FC = () => {
       LIVE_AGENT_POSITIONS.bike.z = rz;
       LIVE_AGENT_POSITIONS.bike.active = frame.riderVisible;
 
-      group.position.set(rx, frame.riderPos[1], rz);
+      // Ground strictly to the EXACT 3D surface under resolved (rx, rz) — NEVER steps on air!
+      const groundedY = getStationSurfaceY(rx, rz);
+      group.position.set(rx, groundedY, rz);
       group.rotation.y = frame.riderYaw;
       api.switchClip(frame.riderClip);
       api.setArmIK(frame.armIK);
@@ -256,7 +259,7 @@ export const UseScenarios: React.FC = () => {
       const [rx, rz] = resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
         agentId: 'scooter',
         radius: 0.24,
-        ignoreIds: frame.ignoreScooterHitbox ? ['docked_scooter', 'scooter_wall_R'] : [],
+        ignoreIds: frame.ignoreScooterHitbox ? ['docked_scooter'] : [],
         bikeDocked: bike.isParked,
         scooterDocked: frame.clampClosed,
       });
@@ -265,7 +268,8 @@ export const UseScenarios: React.FC = () => {
       LIVE_AGENT_POSITIONS.scooter.z = rz;
       LIVE_AGENT_POSITIONS.scooter.active = frame.riderVisible;
 
-      group.position.set(rx, frame.riderPos[1], rz);
+      const groundedY = getStationSurfaceY(rx, rz);
+      group.position.set(rx, groundedY, rz);
       group.rotation.y = frame.riderYaw;
       api.switchClip(frame.riderClip);
       api.setArmIK(frame.armIK);
@@ -298,7 +302,8 @@ export const UseScenarios: React.FC = () => {
       LIVE_AGENT_POSITIONS.laptop.z = rz;
       LIVE_AGENT_POSITIONS.laptop.active = frame.userVisible;
 
-      group.position.set(rx, frame.userPos[1], rz);
+      const groundedY = getStationSurfaceY(rx, rz);
+      group.position.set(rx, groundedY, rz);
       group.rotation.y = frame.userYaw;
       api.switchClip(frame.userClip);
       api.setArmIK(frame.armIK);
@@ -326,7 +331,8 @@ export const UseScenarios: React.FC = () => {
       LIVE_AGENT_POSITIONS.phone.z = rz;
       LIVE_AGENT_POSITIONS.phone.active = frame.userVisible;
 
-      group.position.set(rx, frame.userPos[1], rz);
+      const groundedY = getStationSurfaceY(rx, rz);
+      group.position.set(rx, groundedY, rz);
       group.rotation.y = frame.userYaw;
       api.switchClip(frame.userClip);
       api.setArmIK(frame.armIK);
@@ -363,7 +369,8 @@ export const UseScenarios: React.FC = () => {
       LIVE_AGENT_POSITIONS.powerbank.z = rz;
       LIVE_AGENT_POSITIONS.powerbank.active = frame.userVisible;
 
-      group.position.set(rx, frame.userPos[1], rz);
+      const groundedY = getStationSurfaceY(rx, rz);
+      group.position.set(rx, groundedY, rz);
       group.rotation.y = frame.userYaw;
       api.switchClip(frame.userClip);
       api.setArmIK(frame.armIK);
@@ -455,25 +462,25 @@ export const UseScenarios: React.FC = () => {
       }
 
       const brickY = THREE.MathUtils.lerp(0.84, 0.335, Math.min(1, lf.wallPlugProgress * 1.15));
-      const brickZ = THREE.MathUtils.lerp(0.48, 0.56, lf.wallPlugProgress);
+      const brickZ = THREE.MathUtils.lerp(0.38, 0.34, lf.wallPlugProgress);
       if (personalBrickRef.current) {
         personalBrickRef.current.visible = wallVisible;
         personalBrickRef.current.position.set(-0.56, brickY, brickZ);
       }
 
       P0.set(-0.20, plugY, plugZ);
-      P1.set(-0.32, plugY - 0.18, plugZ + 0.18);
-      P2.set(-0.48, brickY + 0.12, brickZ - 0.12);
+      P1.set(-0.32, plugY - 0.18, plugZ + 0.12);
+      P2.set(-0.48, brickY + 0.12, brickZ - 0.08);
       P3.set(-0.56, brickY, brickZ);
       updateInstancedCord(personalWallCordRef.current, P0, P1, P2, P3, wallVisible);
       updateInstancedPulses(personalAcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);
 
       P0.set(-0.56, brickY, brickZ);
-      P1.set(-0.68, 0.46, 0.68);
-      const tipX = THREE.MathUtils.lerp(-0.66, -0.84, lf.laptopPlugProgress);
-      const tipY = THREE.MathUtils.lerp(0.88, 1.01, lf.laptopPlugProgress);
-      const tipZ = THREE.MathUtils.lerp(0.76, 0.81, lf.laptopPlugProgress);
-      P2.set(-0.78, 0.78, 0.78);
+      P1.set(-0.70, 0.48, 0.36);
+      const tipX = THREE.MathUtils.lerp(-0.70, -0.92, lf.laptopPlugProgress);
+      const tipY = THREE.MathUtils.lerp(0.92, 1.01, lf.laptopPlugProgress);
+      const tipZ = THREE.MathUtils.lerp(0.42, 0.39, lf.laptopPlugProgress);
+      P2.set(-0.82, 0.80, 0.38);
       P3.set(tipX, tipY, tipZ);
       updateInstancedCord(personalDcCordRef.current, P0, P1, P2, P3, dcVisible);
       updateInstancedPulses(personalDcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);
@@ -613,8 +620,8 @@ export const UseScenarios: React.FC = () => {
       {showLaptopUser && (
         <group>
           <OakChargingStationSet
-            position={[-1.04, 0.31, 1.18]}
-            rotationY={2.66}
+            position={[-1.12, 0.31, 0.78]}
+            rotationY={2.75}
             laptopGroupRef={laptopDeskMeshRef}
             laptopScreenMatRef={laptopScreenMatRef}
           />

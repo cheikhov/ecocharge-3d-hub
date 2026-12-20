@@ -257,12 +257,14 @@ export const ScooterBay: React.FC = () => {
         </mesh>
       </group>
 
-      {/* Solid Architectural Tapered Wedge Roll-In Scooter Ramp */}
+      {/* Solid Architectural Tapered Wedge Roll-In Scooter Ramp + Integrated Right Rider Pedestrian Lane */}
       <ArchitecturalRamp
-        startZ={1.60}
-        runLength={1.18}
+        startZ={1.62}
+        runLength={1.16}
         dropHeight={0.41}
         width={0.64}
+        pedestrianSide="right"
+        pedestrianWidth={0.64}
         statusColor={staticStatusColor}
         glowIntensity={glowIntensity}
       />

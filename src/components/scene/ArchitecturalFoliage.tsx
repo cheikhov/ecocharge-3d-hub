@@ -329,12 +329,11 @@ export const InstancedPlanterFoliage: React.FC = React.memo(() => {
       { pos: [-3.74, 0.41, 0.62], rx: 0.16, ry: 0.13, rz: 0.17, count: 12, s: 0.42 },
       { pos: [-4.18, 0.44, -0.22], rx: 0.19, ry: 0.15, rz: 0.22, count: 14, s: 0.48 },
       { pos: [-4.14, 0.46, -0.96], rx: 0.23, ry: 0.18, rz: 0.24, count: 16, s: 0.52 },
-      // Right Plinth Planter Architectural Shrubs (planter centered at x = +4.04)
-      { pos: [4.14, 0.62, 1.12], rx: 0.17, ry: 0.16, rz: 0.17, count: 14, s: 0.44 },
-      { pos: [3.76, 0.41, 1.24], rx: 0.15, ry: 0.12, rz: 0.15, count: 12, s: 0.40 },
-      { pos: [4.24, 0.43, 0.56], rx: 0.18, ry: 0.14, rz: 0.18, count: 13, s: 0.45 },
-      { pos: [4.18, 0.44, -0.20], rx: 0.19, ry: 0.15, rz: 0.22, count: 14, s: 0.48 },
-      { pos: [4.22, 0.46, -0.92], rx: 0.24, ry: 0.18, rz: 0.24, count: 16, s: 0.54 },
+      // Right Plinth Planter Architectural Shrubs (tucked cleanly on far-right edge x >= 4.24 so Power Bank stairs & entrance are 100% open!)
+      { pos: [4.34, 0.60, 1.18], rx: 0.14, ry: 0.15, rz: 0.14, count: 14, s: 0.40 },
+      { pos: [4.32, 0.42, 0.42], rx: 0.16, ry: 0.13, rz: 0.16, count: 12, s: 0.42 },
+      { pos: [4.22, 0.44, -0.24], rx: 0.19, ry: 0.15, rz: 0.22, count: 14, s: 0.48 },
+      { pos: [4.22, 0.46, -0.94], rx: 0.24, ry: 0.18, rz: 0.24, count: 16, s: 0.54 },
       // EcoTotem Living Green Crown (Totem at [-4.02, 0.31, 0.44], height 1.44 -> y = 1.75)
       { pos: [-4.02, 1.88, 0.44], rx: 0.28, ry: 0.17, rz: 0.16, count: 22, s: 0.48 },
     ];
