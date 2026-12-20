@@ -115,27 +115,27 @@ const CHAPTERS: ExplainerChapter[] = [
     Icon: CreditCard,
     fr: {
       tag: '03 · Borne & Paiement',
-      title: 'Écran Central & Paiement TPE',
+      title: 'Écran Central · Carte, NFC & Espèces',
       summary:
-        'La borne affiche la production solaire en direct. L’usager règle sur le terminal TPE intégré par carte bancaire (Edahabia, CIB, Visa) ou sans contact NFC / QR.',
+        'La borne affiche la production solaire en direct et intègre un terminal 3-en-1 : paiement par carte bancaire (Edahabia, CIB), par smartphone sans contact NFC, ou en espèces (billets et pièces en dinars avec rendu monnaie).',
       highlights: [
-        'Fente carte bancaire lumineuse + lecteur NFC.',
-        'Validation instantanée débloquant prise ou verrou.',
-        'Prises 220 V Schuko et USB rapide protégées IP65.',
+        'Accepteur d’espèces (billets & pièces DA) inclus pour tous.',
+        'Fente carte bancaire Edahabia / CIB + lecteur NFC.',
+        'Choix immédiat de l’appareil à charger (téléphone, PC, vélo, trottinette).',
       ],
-      actionLabel: 'Tester le Terminal TPE',
+      actionLabel: 'Tester Carte / NFC / Espèces',
     },
     ar: {
       tag: '03 · الواجهة والدفع',
-      title: 'الشاشة وجهاز الدفع الإلكتروني',
+      title: 'الشاشة والدفع: بطاقة، هاتف أو كاش',
       summary:
-        'تعرض الواجهة الإنتاج الشمسي مباشرة. يدفع المستعمل بسهولة عبر جهاز الدفع بالبطاقة البنكية (الذهبية، CIB، فيزا) أو بتمرير الهاتف NFC لتفعيل الشحن فوراً.',
+        'تعرض الواجهة الإنتاج الشمسي مباشرة وتدمج جهاز دفع ثلاثي الخيارات: بالبطاقة البنكية (الذهبية، CIB)، أو بتمرير الهاتف NFC، أو نقداً (كاش بالأوراق والقطع النقدية بالدينار الجزائري مع إرجاع الصرف).',
       highlights: [
-        'فتحة مضيئة للبطاقة البنكية وقارئ NFC للهاتف.',
-        'تفعيل فوري للمأخذ أو القفل بعد تأكيد الدفع.',
-        'مأخذ 220 فولت ومنافذ USB مقاومة للعوامل الجوية.',
+        'خيار الدفع نقداً (كاش بالدينار) متاح للجميع بكل سهولة.',
+        'فتحة للبطاقة البنكية الذهبية / CIB وقارئ NFC للهاتف.',
+        'اختيار فوري للجهاز المراد شحنه: هاتف، حاسوب، دراجة أو سكوتر.',
       ],
-      actionLabel: 'تجربة الدفع واختيار الجهاز',
+      actionLabel: 'تجربة الدفع (كاش / بطاقة / NFC)',
     },
   },
   {
@@ -270,11 +270,11 @@ const CHAPTERS: ExplainerChapter[] = [
     Icon: TrendingUp,
     fr: {
       tag: '08 · Modèle économique',
-      title: 'Viabilité & Impact Durable',
+      title: 'Viabilité, Paiement Inclusif & Impact',
       summary:
-        'Accès de base attractif combiné à des services payants (recharge rapide, location Power Banks, mobilité, affichage local) assurant autonomie financière et maintenance.',
+        'Un paiement 100 % inclusif (espèces en dinars, carte Edahabia/CIB et NFC) maximise l’adoption locale, tandis que la recharge rapide, les Power Banks et l’affichage financent la maintenance.',
       highlights: [
-        'Revenus mixtes : sessions NFC/Carte & locations.',
+        'Paiement accessible à tous : cash (DA), carte et NFC.',
         'Affichage local et sponsoring municipal/campus.',
         '100 % solaire, zéro émission, maintenance simple.',
       ],
@@ -282,11 +282,11 @@ const CHAPTERS: ExplainerChapter[] = [
     },
     ar: {
       tag: '08 · النموذج الاقتصادي',
-      title: 'الاستدامة والأثر البيئي',
+      title: 'الاستدامة والدفع الشامل للجميع',
       summary:
-        'نموذج متوازن يجمع بين الخدمة العمومية والمداخيل الذاتية (الشحن السريع، كراء البطاريات، الركن المؤمّن والإشهار المحلي) لتغطية الصيانة والتوسع.',
+        'توفير الدفع نقداً (كاش) إلى جانب البطاقة البنكية وNFC يضمن استفادة الجميع، بينما تغطي خدمات الشحن السريع وكراء البطاريات والإشهار المحلي تكاليف الصيانة والتوسع.',
       highlights: [
-        'مداخيل متنوعة من جلسات الشحن والكراء.',
+        'دفع مرن وشامل: كاش بالدينار، بطاقة بنكية وهاتف NFC.',
         'إعلانات محلية وشراكات مع الجامعات والبلديات.',
         'طاقة شمسية نظيفة 100% وصيانة سهلة.',
       ],

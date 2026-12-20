@@ -32,13 +32,15 @@ SCRIPTS = [
     (
         "03_kiosk",
         "Au centre de la station, la borne interactive affiche la production solaire et l'état de chaque service en direct. "
-        "Pour démarrer une recharge, l'usager règle en toute simplicité sur le terminal de paiement intégré : "
-        "soit en insérant ou en passant sa carte bancaire, comme la carte Edahabia ou C I B, "
-        "soit en approchant son smartphone sans contact. Dès validation, la prise ou le verrou s'active automatiquement.",
+        "Pour démarrer une recharge, l'usager dispose de trois modes de paiement inclusifs sur le terminal intégré : "
+        "en insérant des espèces en dinars, billets ou pièces, avec rendu monnaie automatique, "
+        "en passant sa carte bancaire comme Edahabia ou C I B, "
+        "ou en approchant son smartphone sans contact. Il choisit ensuite directement l'appareil qu'il souhaite charger : téléphone, ordinateur portable, vélo ou trottinette.",
         "في قلب المحطة، تعرض الشاشة التفاعلية إنتاج الطاقة الشمسية وحالة كل خدمة بشكل مباشر. "
-        "لبدء الشحن، يدفع المستعمل بكل بساطة عبر جهاز الدفع المدمج: "
-        "إما باستخدام البطاقة البنكية مثل البطاقة الذهبية أو سي آي بي، "
-        "أو عبر تمرير الهاتف بتقنية الدفع اللاتلامسي. وبمجرد تأكيد الدفع، تتفعّل الخدمة المختارة تلقائياً.",
+        "ولبدء الشحن، توفر المحطة ثلاث طرق دفع مريحة تناسب الجميع: "
+        "الدفع نقداً أي كاش بالأوراق والقطع النقدية بالدينار الجزائري مع إرجاع الصرف تلقائياً، "
+        "أو بالبطاقة البنكية مثل البطاقة الذهبية وسي آي بي، "
+        "أو بتمرير الهاتف بتقنية الدفع اللاتلامسي. بعد ذلك يختار المستعمل الجهاز الذي يريد شحنه: هاتف، حاسوب محمول، دراجة أو سكوتر كهربائي.",
     ),
     (
         "04_bike",
@@ -82,13 +84,13 @@ SCRIPTS = [
     ),
     (
         "08_business",
-        "Enfin, Écocharge repose sur un modèle économique durable et équilibré. "
-        "Un accès de base reste accessible à tous, tandis que la recharge rapide, la location sécurisée de Power Banks, "
-        "le stationnement mobilité et l'affichage local sur l'écran financent la maintenance et le déploiement de nouvelles stations. "
+        "Enfin, Écocharge repose sur un modèle économique durable et accessible à tous. "
+        "Grâce au paiement en espèces en dinars ainsi que par carte bancaire et sans contact, chaque citoyen peut utiliser la station immédiatement, "
+        "tandis que la recharge rapide, la location sécurisée de Power Banks, le stationnement mobilité et l'affichage local financent la maintenance et le déploiement de nouvelles stations. "
         "Une infrastructure propre, silencieuse et utile au quotidien.",
-        "وأخيراً، تعتمد إيكو شارج على نموذج اقتصادي مستدام ومتوازن. "
-        "فهو يجمع بين الخدمة العمومية والمداخيل الذاتية من خلال الشحن السريع، كراء البطاريات المحمولة، الركن المؤمّن والإعلانات المحلية على الشاشة المركزية، "
-        "مما يغطي تكاليف الصيانة ويدعم التوسع في مختلف الأحياء والجامعات. "
+        "وأخيراً، تعتمد إيكو شارج على نموذج اقتصادي مستدام ومتاح للجميع. "
+        "فبفضل إتاحة الدفع نقداً كاش بالدينار الجزائري إلى جانب البطاقة البنكية والهاتف، يمكن لأي مواطن الاستفادة من المحطة فوراً، "
+        "بينما تغطي خدمات الشحن السريع، كراء البطاريات المحمولة، الركن المؤمّن والإعلانات المحلية تكاليف الصيانة وتدعم التوسع في الأحياء والجامعات. "
         "محطة نظيفة، هادئة، وصديقة للبيئة في خدمة الحياة اليومية.",
     ),
 ]

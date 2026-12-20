@@ -306,59 +306,83 @@ export function createCanopyHeaderTextures(lang: Lang): {
   map: THREE.CanvasTexture;
   emissiveMap: THREE.CanvasTexture;
 } {
+  // Exact 24:1 aspect ratio (3072 x 128) matching the 8.40m x 0.35m fascia sign (zero horizontal stretching!)
+  const W = 3072;
+  const H = 128;
   const colorCanvas = document.createElement('canvas');
-  colorCanvas.width = 2048;
-  colorCanvas.height = 256;
+  colorCanvas.width = W;
+  colorCanvas.height = H;
   const ctx = colorCanvas.getContext('2d')!;
 
   const emCanvas = document.createElement('canvas');
-  emCanvas.width = 2048;
-  emCanvas.height = 256;
+  emCanvas.width = W;
+  emCanvas.height = H;
   const ectx = emCanvas.getContext('2d')!;
 
-  // Dark metallic fascia
-  ctx.fillStyle = '#11161c';
-  ctx.fillRect(0, 0, 2048, 256);
+  // Matte architectural obsidian aluminum backing with subtle vertical sheen
+  const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0, '#141b24');
+  bgGrad.addColorStop(0.5, '#0d131a');
+  bgGrad.addColorStop(1, '#090e14');
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
   ectx.fillStyle = '#000000';
-  ectx.fillRect(0, 0, 2048, 256);
+  ectx.fillRect(0, 0, W, H);
 
-  // Subtle green bottom trim line
+  // Subtle top silver hairline + crisp emerald bottom accent bar
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.38)';
+  ctx.fillRect(28, 8, W - 56, 3);
   ctx.fillStyle = '#10b981';
-  ctx.fillRect(24, 240, 2000, 10);
+  ctx.fillRect(28, H - 12, W - 56, 5);
   ectx.fillStyle = '#10b981';
-  ectx.fillRect(24, 240, 2000, 10);
+  ectx.fillRect(28, H - 12, W - 56, 5);
 
-  // Leaf logo on left
-  drawLeaf(ctx, 150, 126, 95, '#22c55e');
-  drawLeaf(ectx, 150, 126, 95, '#22c55e');
+  // Crisp Leaf emblem on left (true 1:1 proportions!)
+  drawLeaf(ctx, 130, 62, 54, '#22c55e');
+  drawLeaf(ectx, 130, 62, 54, '#22c55e');
 
-  // ECO (green) + CHARGE (white)
+  // Un-stretched bold architectural wordmark: ECO (emerald) + CHARGE (pure white)
   const drawTitle = (c: CanvasRenderingContext2D) => {
-    c.font = 'bold 122px Space Grotesk, Inter, Arial, sans-serif';
+    c.font = '800 66px Space Grotesk, Inter, Arial, sans-serif';
     c.textBaseline = 'middle';
     c.textAlign = 'left';
     c.fillStyle = '#22c55e';
-    c.fillText('ECO', 245, 132);
+    c.fillText('ECO', 194, 64);
     const ecoW = c.measureText('ECO').width;
     c.fillStyle = '#ffffff';
-    c.fillText('CHARGE', 245 + ecoW + 4, 132);
+    c.fillText('CHARGE', 194 + ecoW + 2, 64);
   };
   drawTitle(ctx);
   drawTitle(ectx);
 
-  // Right tagline
-  const tagline = lang === 'fr' ? 'Recharge • Sécurisé • Durable' : 'Smart Solar Mobility Hub';
-  ctx.font = '600 44px Inter, Arial, sans-serif';
+  // Subtle vertical divider & solar badge in middle
+  ctx.fillStyle = 'rgba(148, 163, 184, 0.30)';
+  ctx.fillRect(676, 32, 3, 62);
+  ctx.font = '600 28px Inter, Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#94a3b8';
+  const subMid = lang === 'fr' ? 'STATION SOLAIRE AUTONOME · 100% ÉNERGIE PROPRE' : 'AUTONOMOUS SOLAR HUB · 100% CLEAN ENERGY';
+  ctx.fillText(subMid, 712, 64);
+  ectx.font = '600 28px Inter, Arial, sans-serif';
+  ectx.textAlign = 'left';
+  ectx.textBaseline = 'middle';
+  ectx.fillStyle = '#475569';
+  ectx.fillText(subMid, 712, 64);
+
+  // Right tagline pill + icons text
+  const tagline = lang === 'fr' ? 'RECHARGE  •  SÉCURISÉ  •  DURABLE' : 'CHARGE  •  SECURED  •  SUSTAINABLE';
+  ctx.font = '700 32px Inter, Arial, sans-serif';
   ctx.textAlign = 'right';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#e2e8f0';
-  ctx.fillText(tagline, 1965, 132);
+  ctx.fillText(tagline, W - 72, 64);
 
-  ectx.font = '600 44px Inter, Arial, sans-serif';
+  ectx.font = '700 32px Inter, Arial, sans-serif';
   ectx.textAlign = 'right';
   ectx.textBaseline = 'middle';
   ectx.fillStyle = '#94a3b8';
-  ectx.fillText(tagline, 1965, 132);
+  ectx.fillText(tagline, W - 72, 64);
 
   return {
     map: setupTexture(colorCanvas),

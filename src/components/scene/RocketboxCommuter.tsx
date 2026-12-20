@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { useFrame } from '@react-three/fiber';
+import { easing } from 'maath';
 import {
   Avatar,
   AvatarAnimator,
@@ -30,7 +31,7 @@ export type RocketboxClipName =
   | 'phone_text'
   | 'knock_door';
 
-export type RightHandProp = 'none' | 'phone' | 'card' | 'charger';
+export type RightHandProp = 'none' | 'phone' | 'card' | 'cash' | 'charger';
 export type LeftHandProp = 'none' | 'laptop' | 'powerbank';
 
 export interface ArmIKCommand {
@@ -43,6 +44,8 @@ export interface ArmIKCommand {
   /** 0..1 blend weight for left & right arms */
   leftWeight?: number;
   rightWeight?: number;
+  /** Natural forward waist/spine lean (radians, e.g. 0.08 pushing bike up ramp, 0.28 plugging into socket) */
+  torsoLean?: number;
 }
 
 export interface HandPropsCommand {
@@ -128,6 +131,9 @@ const V_BASIS_Z = new THREE.Vector3();
 const V_UP_W = new THREE.Vector3(0, 1, 0);
 const Q_CURL = new THREE.Quaternion();
 const Z_AXIS = new THREE.Vector3(0, 0, 1);
+const V_FWD_W = new THREE.Vector3();
+const V_RIGHT_W = new THREE.Vector3();
+const Q_LEAN_W = new THREE.Quaternion();
 
 /**
  * Orients a Bip01 Hand bone cleanly in world space using an orthonormal basis
@@ -274,6 +280,7 @@ interface AttachedHandMeshes {
   phone: THREE.Group;
   phoneScreenMat: THREE.MeshStandardMaterial;
   card: THREE.Group;
+  cash: THREE.Group;
   charger: THREE.Group;
   laptop: THREE.Group;
   powerBank: THREE.Group;
@@ -331,6 +338,23 @@ function buildHandPropMeshes(): AttachedHandMeshes {
   card.add(cardChip);
   card.visible = false;
 
+  // 2B. Algerian Dinar Banknote (200 DA emerald cash bill pinched cleanly in right hand!)
+  const cash = new THREE.Group();
+  cash.position.set(0.105, 0.018, 0.012);
+  const billBody = new THREE.Mesh(
+    new THREE.BoxGeometry(0.112, 0.002, 0.062),
+    new THREE.MeshStandardMaterial({ color: '#34d399', roughness: 0.65, metalness: 0.06 })
+  );
+  billBody.castShadow = true;
+  cash.add(billBody);
+  const billBand = new THREE.Mesh(
+    new THREE.BoxGeometry(0.014, 0.0026, 0.062),
+    new THREE.MeshStandardMaterial({ color: '#fef08a', roughness: 0.45, metalness: 0.35 })
+  );
+  billBand.position.set(0.022, 0.0002, 0);
+  cash.add(billBand);
+  cash.visible = false;
+
   // 3. Personal Black AC Laptop Charger Brick (cradled neatly inside Bip01 R Hand palm!)
   const charger = new THREE.Group();
   charger.position.set(0.068, 0.028, 0.0);
@@ -381,7 +405,7 @@ function buildHandPropMeshes(): AttachedHandMeshes {
   powerBank.add(pbLed);
   powerBank.visible = false;
 
-  return { phone, phoneScreenMat, card, charger, laptop, powerBank };
+  return { phone, phoneScreenMat, card, cash, charger, laptop, powerBank };
 }
 
 export interface RocketboxCommuterProps {
@@ -421,10 +445,16 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
   const initializedRef = useRef(false);
   const prevPosRef = useRef<{ x: number; z: number; valid: boolean }>({ x: position[0], z: position[2], valid: false });
   const smoothSpeedRef = useRef(0);
+  const smoothTimeScaleRef = useRef(1);
+  const idleHoldTimeRef = useRef(0);
+  const smoothLeanRef = useRef(0);
   const smoothYawRef = useRef(rotationY);
   const yawInitRef = useRef(false);
 
   const bonesRef = useRef<{
+    spine: THREE.Object3D | null;
+    spine1: THREE.Object3D | null;
+    head: THREE.Object3D | null;
     rUpper: THREE.Object3D | null;
     rFore: THREE.Object3D | null;
     rHand: THREE.Object3D | null;
@@ -434,6 +464,9 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
     rFingers: FingerBoneSet;
     lFingers: FingerBoneSet;
   }>({
+    spine: null,
+    spine1: null,
+    head: null,
     rUpper: null,
     rFore: null,
     rHand: null,
@@ -499,6 +532,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
     activeHandPropsRef.current.leftProp = lp;
     meshes.phone.visible = rp === 'phone';
     meshes.card.visible = rp === 'card';
+    meshes.cash.visible = rp === 'cash';
     meshes.charger.visible = rp === 'charger';
     meshes.laptop.visible = lp === 'laptop';
     meshes.powerBank.visible = lp === 'powerbank';
@@ -553,7 +587,10 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
           }
         });
 
-        // Bind exact Bip01 arm & finger bones via normalized name matching (handles GLTFLoader '_' sanitization!)
+        // Bind exact Bip01 spine, head, arm & finger bones via normalized name matching
+        let spine: THREE.Object3D | null = null;
+        let spine1: THREE.Object3D | null = null;
+        let head: THREE.Object3D | null = null;
         let rUpper: THREE.Object3D | null = null;
         let rFore: THREE.Object3D | null = null;
         let rHand: THREE.Object3D | null = null;
@@ -570,7 +607,10 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
         };
         localClone.scene.traverse((obj) => {
           const norm = obj.name.toLowerCase().replace(/[^a-z0-9]/g, '');
-          if (norm === 'bip01rupperarm') rUpper = obj;
+          if (norm === 'bip01spine') spine = obj;
+          else if (norm === 'bip01spine1') spine1 = obj;
+          else if (norm === 'bip01head') head = obj;
+          else if (norm === 'bip01rupperarm') rUpper = obj;
           else if (norm === 'bip01rforearm') rFore = obj;
           else if (norm === 'bip01rhand') rHand = obj;
           else if (norm === 'bip01lupperarm') lUpper = obj;
@@ -587,12 +627,13 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
           else if (norm === 'bip01lfinger01') regFinger(lFingers, obj, 'thumbMid');
           else if (norm === 'bip01lfinger02') regFinger(lFingers, obj, 'thumbTip');
         });
-        bonesRef.current = { rUpper, rFore, rHand, lUpper, lFore, lHand, rFingers, lFingers };
+        bonesRef.current = { spine, spine1, head, rUpper, rFore, rHand, lUpper, lFore, lHand, rFingers, lFingers };
 
         const propMeshes = buildHandPropMeshes();
         if (rHand) {
           (rHand as THREE.Object3D).add(propMeshes.phone);
           (rHand as THREE.Object3D).add(propMeshes.card);
+          (rHand as THREE.Object3D).add(propMeshes.cash);
           (rHand as THREE.Object3D).add(propMeshes.charger);
         }
         if (lHand) {
@@ -644,6 +685,9 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       avatarObjRef.current = null;
       handPropsMeshesRef.current = null;
       bonesRef.current = {
+        spine: null,
+        spine1: null,
+        head: null,
         rUpper: null,
         rFore: null,
         rHand: null,
@@ -698,24 +742,31 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
         smoothSpeedRef.current = THREE.MathUtils.damp(smoothSpeedRef.current, instSpeed, 12, dt);
       }
 
-      // 3. Velocity-coupled walk/idle clip & stride timeScale
+      // 3. Smooth velocity-coupled gait with hysteresis (zero mid-stride stutter or frantic leg pumping!)
       const wantClip = desiredClipRef.current;
       if (wantClip === 'walk' || wantClip === 'stroll') {
-        if (smoothSpeedRef.current < 0.08) {
+        if (smoothSpeedRef.current < 0.05) {
+          idleHoldTimeRef.current += dt;
+        } else {
+          idleHoldTimeRef.current = 0;
+        }
+
+        if (idleHoldTimeRef.current > 0.14) {
           applyClipNow('idle_breathe');
+          easing.damp(smoothTimeScaleRef, 'current', 1.0, 0.14, dt);
         } else {
           applyClipNow(wantClip);
-          if (activeActionRef.current) {
-            // Rocketbox walk mocap natural stride velocity is ~1.18 m/s
-            activeActionRef.current.timeScale = THREE.MathUtils.clamp(
-              smoothSpeedRef.current / 1.18,
-              0.46,
-              1.32
-            );
-          }
+          const refSpeed = wantClip === 'stroll' ? 1.05 : 1.24;
+          const targetScale = THREE.MathUtils.clamp(smoothSpeedRef.current / refSpeed, 0.76, 1.15);
+          easing.damp(smoothTimeScaleRef, 'current', targetScale, 0.16, dt);
+        }
+        if (activeActionRef.current) {
+          activeActionRef.current.timeScale = smoothTimeScaleRef.current;
         }
       } else {
+        idleHoldTimeRef.current = 0;
         applyClipNow(wantClip);
+        easing.damp(smoothTimeScaleRef, 'current', 1.0, 0.14, dt);
         if (activeActionRef.current) {
           activeActionRef.current.timeScale = 1.0;
         }
@@ -726,10 +777,38 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       animatorRef.current.update(dt);
     }
 
-    // Apply smooth procedural 2-Bone Arm IK directly onto Bip01 UpperArm & Forearm AFTER mocap!
+    // Apply natural Spine/Waist Forward Lean + Head Look-Down BEFORE 2-Bone Arm IK so hands physically reach & plug in!
     const bones = bonesRef.current;
     const cmd = ikCmdRef.current;
     if (grp && initializedRef.current && grp.visible) {
+      const yaw = grp.rotation.y;
+      const cosY = Math.cos(yaw);
+      const sinY = Math.sin(yaw);
+
+      // Compute natural forward spine bend around avatar's world-right axis (brings shoulders closer to low sockets!)
+      const wantLean = cmd.torsoLean ?? 0;
+      easing.damp(smoothLeanRef, 'current', wantLean, 0.14, dt);
+      if (smoothLeanRef.current > 0.01 && bones.spine) {
+        V_FWD_W.set(sinY, 0, cosY).normalize();
+        // World-right axis of avatar facing V_FWD_W: right = up × fwd = (cosY, 0, -sinY)
+        // Rotating forward by +angle around (-right) leans torso forward toward +V_FWD_W!
+        V_RIGHT_W.set(cosY, 0, -sinY).normalize();
+        const applyWorldLean = (bone: THREE.Object3D | null, rad: number) => {
+          if (!bone || !bone.parent) return;
+          bone.parent.updateMatrixWorld(true);
+          bone.parent.getWorldQuaternion(Q_PARENT_W);
+          bone.getWorldQuaternion(Q_BONE_W);
+          Q_LEAN_W.setFromAxisAngle(V_RIGHT_W, rad);
+          Q_BONE_W.premultiply(Q_LEAN_W);
+          Q_TARGET_L.copy(Q_PARENT_W).invert().multiply(Q_BONE_W);
+          bone.quaternion.copy(Q_TARGET_L);
+        };
+        applyWorldLean(bones.spine, smoothLeanRef.current * 0.55);
+        applyWorldLean(bones.spine1, smoothLeanRef.current * 0.45);
+        // Gentle downward head glance so commuter watches what their hand is plugging in!
+        applyWorldLean(bones.head, smoothLeanRef.current * 0.35);
+      }
+
       grp.updateMatrixWorld(true);
       const wantL = cmd.leftTargetStation || cmd.leftTargetLocal ? cmd.leftWeight ?? 0.92 : 0;
       const wantR = cmd.rightTargetStation || cmd.rightTargetLocal ? cmd.rightWeight ?? 0.92 : 0;
@@ -737,10 +816,6 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
       rightWRef.current = THREE.MathUtils.damp(rightWRef.current, wantR, 10, dt);
 
       const stationParent = grp.parent;
-      // Natural outward & downward elbow bend directions in world space
-      const yaw = grp.rotation.y;
-      const cosY = Math.cos(yaw);
-      const sinY = Math.sin(yaw);
 
       if (leftWRef.current > 0.02 && bones.lUpper && bones.lFore && bones.lHand) {
         if (cmd.leftTargetStation && stationParent) {
@@ -800,7 +875,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = ({
             orientHandBoneWorld(bones.rHand, V_DES, V_UP_W, rightWRef.current);
           }
           curlHandFingers(bones.rFingers, 0.28, 0.80, 0.62, 0.36);
-        } else if (rightProp === 'card' && rightWRef.current > 0.15) {
+        } else if ((rightProp === 'card' || rightProp === 'cash') && rightWRef.current > 0.15) {
           V_DES.set(0, 1, 0);
           V_CUR.set(-cosY, 0, sinY);
           orientHandBoneWorld(bones.rHand, V_DES, V_CUR, rightWRef.current * 0.85);

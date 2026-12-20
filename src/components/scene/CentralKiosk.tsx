@@ -26,7 +26,9 @@ export const CentralKiosk: React.FC = () => {
   const frontDoorRef = useRef<THREE.Group>(null);
   const payScreenMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const paySlotLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
+  const cashSlotLedMatRef = useRef<THREE.MeshStandardMaterial>(null);
   const insertedCardRef = useRef<THREE.Mesh>(null);
+  const insertedCashRef = useRef<THREE.Mesh>(null);
 
   const isXray = viewMode === 'xray';
 
@@ -82,6 +84,17 @@ export const CentralKiosk: React.FC = () => {
       const depth = LIVE_PAYMENT_STATE.kioskCardInsert;
       insertedCardRef.current.visible = depth > 0.04;
       insertedCardRef.current.position.z = THREE.MathUtils.lerp(0.062, 0.018, depth);
+    }
+    if (insertedCashRef.current) {
+      const cDepth = LIVE_PAYMENT_STATE.kioskCashInsert;
+      insertedCashRef.current.visible = cDepth > 0.04;
+      insertedCashRef.current.position.z = THREE.MathUtils.lerp(0.072, 0.016, cDepth);
+    }
+    if (cashSlotLedMatRef.current) {
+      const isCash = LIVE_PAYMENT_STATE.kioskMethod === 'cash' && LIVE_PAYMENT_STATE.kioskActive;
+      const approved = LIVE_PAYMENT_STATE.kioskApproved;
+      cashSlotLedMatRef.current.emissive.set(approved ? '#22c55e' : isCash ? '#facc15' : '#10b981');
+      cashSlotLedMatRef.current.emissiveIntensity = powerOutage ? 0.06 : isCash || approved ? 2.4 : 1.15;
     }
   });
 
@@ -154,7 +167,7 @@ export const CentralKiosk: React.FC = () => {
           <NfcRadarRing position={[0.165, 1.66, 0.326]} activeBoost={nfcActive} powerOutage={powerOutage} />
         )}
 
-        {/* Dedicated Credit Card (CIB / Edahabia / Visa) & Contactless NFC Payment Terminal (TPE) — Clickable! */}
+        {/* Dedicated 3-in-1 Payment Terminal (Cash DZD Bills/Coins + Credit Card CIB/Edahabia + Contactless NFC) */}
         <group
           position={[0, 1.18, 0.315]}
           onClick={(e) => {
@@ -162,20 +175,52 @@ export const CentralKiosk: React.FC = () => {
             setShowKioskModal(true);
           }}
         >
-          <RoundedBox args={[0.56, 0.145, 0.042]} radius={0.012} smoothness={2} castShadow>
+          <RoundedBox args={[0.74, 0.148, 0.042]} radius={0.012} smoothness={2} castShadow>
             <meshStandardMaterial color="#181f29" metalness={0.82} roughness={0.26} />
           </RoundedBox>
-          <RoundedBox args={[0.54, 0.125, 0.014]} radius={0.008} smoothness={2} position={[0, 0, 0.018]}>
+          <RoundedBox args={[0.72, 0.128, 0.014]} radius={0.008} smoothness={2} position={[0, 0, 0.018]}>
             <meshStandardMaterial color="#94a3b8" metalness={0.9} roughness={0.22} />
           </RoundedBox>
           <mesh position={[0, 0, 0.024]}>
-            <boxGeometry args={[0.515, 0.105, 0.006]} />
+            <boxGeometry args={[0.695, 0.108, 0.006]} />
             <meshStandardMaterial color="#0d131b" roughness={0.35} metalness={0.4} />
           </mesh>
 
-          {/* Left: Live TPE Status Screen */}
-          <mesh position={[-0.16, 0.012, 0.029]}>
-            <planeGeometry args={[0.16, 0.058]} />
+          {/* Far-Left: Cash Acceptor (DZD Banknotes & Coins) */}
+          <group position={[-0.255, 0, 0.027]}>
+            <RoundedBox args={[0.145, 0.088, 0.016]} radius={0.006} smoothness={2}>
+              <meshStandardMaterial color="#1e293b" metalness={0.82} roughness={0.26} />
+            </RoundedBox>
+            {/* Banknote bill-acceptor mouth */}
+            <mesh position={[-0.014, 0.016, 0.009]}>
+              <boxGeometry args={[0.092, 0.012, 0.006]} />
+              <meshStandardMaterial color="#030712" roughness={0.6} />
+            </mesh>
+            <mesh position={[-0.014, 0.028, 0.009]}>
+              <boxGeometry args={[0.092, 0.005, 0.004]} />
+              <meshStandardMaterial
+                ref={cashSlotLedMatRef}
+                color="#10b981"
+                emissive="#10b981"
+                emissiveIntensity={1.15}
+                toneMapped={false}
+              />
+            </mesh>
+            {/* Vertical DZD Coin Slot */}
+            <mesh position={[0.048, -0.004, 0.009]}>
+              <boxGeometry args={[0.008, 0.036, 0.006]} />
+              <meshStandardMaterial color="#020617" roughness={0.5} />
+            </mesh>
+            {/* Animated DZD Banknote inserting during Cash Payment */}
+            <mesh ref={insertedCashRef} position={[-0.014, 0.016, 0.06]} visible={false} castShadow>
+              <boxGeometry args={[0.078, 0.002, 0.068]} />
+              <meshStandardMaterial color="#4ade80" roughness={0.62} metalness={0.08} />
+            </mesh>
+          </group>
+
+          {/* Mid-Left: Live TPE Status Screen & Keypad */}
+          <mesh position={[-0.085, 0.014, 0.029]}>
+            <planeGeometry args={[0.14, 0.054]} />
             <meshStandardMaterial
               ref={payScreenMatRef}
               color="#0f2740"
@@ -184,15 +229,15 @@ export const CentralKiosk: React.FC = () => {
               toneMapped={false}
             />
           </mesh>
-          {[-0.21, -0.175, -0.14, -0.105].map((kx, i) => (
-            <mesh key={i} position={[kx, -0.032, 0.029]}>
-              <boxGeometry args={[0.022, 0.014, 0.004]} />
+          {[-0.135, -0.102, -0.068, -0.035].map((kx, i) => (
+            <mesh key={i} position={[kx, -0.030, 0.029]}>
+              <boxGeometry args={[0.020, 0.014, 0.004]} />
               <meshStandardMaterial color={i === 3 ? '#22c55e' : '#cbd5e1'} roughness={0.35} metalness={0.5} />
             </mesh>
           ))}
 
-          {/* Center: Illuminated Credit Card Slot */}
-          <group position={[0.02, 0, 0.027]}>
+          {/* Mid-Right: Illuminated Credit Card Slot (CIB / Edahabia / Visa) */}
+          <group position={[0.075, 0, 0.027]}>
             <RoundedBox args={[0.125, 0.042, 0.018]} radius={0.005} smoothness={2}>
               <meshStandardMaterial color="#253040" metalness={0.85} roughness={0.24} />
             </RoundedBox>
@@ -217,9 +262,9 @@ export const CentralKiosk: React.FC = () => {
             </mesh>
           </group>
 
-          {/* Right: Contactless NFC Phone / Card Tap Pad */}
-          <group position={[0.18, 0, 0.028]}>
-            <RoundedBox args={[0.115, 0.088, 0.008]} radius={0.008} smoothness={2}>
+          {/* Far-Right: Contactless NFC Phone / Card Tap Pad */}
+          <group position={[0.245, 0, 0.028]}>
+            <RoundedBox args={[0.125, 0.088, 0.008]} radius={0.008} smoothness={2}>
               <meshStandardMaterial color="#162230" roughness={0.2} metalness={0.3} />
             </RoundedBox>
             <mesh position={[0, 0, 0.005]}>

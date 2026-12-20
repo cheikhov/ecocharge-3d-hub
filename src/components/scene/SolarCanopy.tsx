@@ -1,6 +1,6 @@
 import React, { useMemo, useRef } from 'react';
 import * as THREE from 'three';
-import { Line } from '@react-three/drei';
+import { Line, RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { easing } from 'maath';
 import { useStationStore } from '../../store/useStationStore';
@@ -54,16 +54,20 @@ export const SolarCanopy: React.FC = React.memo(() => {
         </>
       )}
 
-      {/* Synchronized Front ECOCHARGE Fascia Graphic & Evening Downlight */}
+      {/* Synchronized Front ECOCHARGE Architectural Signboard (cleanly proud of fascia inset -> zero clipping/glitter!) */}
       <group ref={roofGroupRef}>
-        <mesh position={[0, 3.36, 1.132]}>
-          <planeGeometry args={[8.60, 0.33]} />
+        <RoundedBox args={[8.52, 0.37, 0.024]} radius={0.008} smoothness={2} position={[0, 3.36, 1.142]} castShadow>
+          <meshStandardMaterial color="#10161e" metalness={0.82} roughness={0.28} />
+        </RoundedBox>
+        <mesh position={[0, 3.36, 1.156]}>
+          <planeGeometry args={[8.40, 0.35]} />
           <meshStandardMaterial
             map={headerTex.map}
             emissiveMap={headerTex.emissiveMap}
             emissive="#ffffff"
-            emissiveIntensity={powerOutage ? 0.08 : 1.05}
-            roughness={0.26}
+            emissiveIntensity={powerOutage ? 0.08 : 0.92}
+            roughness={0.32}
+            metalness={0.12}
             polygonOffset
             polygonOffsetFactor={-2}
           />

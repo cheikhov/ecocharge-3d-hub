@@ -88,6 +88,44 @@ export const BasePlinth: React.FC = React.memo(() => {
         <cylinderGeometry args={[0.028, 0.035, 0.05, 8]} />
         <meshStandardMaterial color="#fef3c7" emissive="#f59e0b" emissiveIntensity={lightGlow} toneMapped={false} />
       </mesh>
+
+      {/* Wide Architectural Pedestrian Access Steps — Center Kiosk Promenade (z = 1.70 -> 2.38, zero floating!) */}
+      <group position={[0, 0, 0]}>
+        {/* Upper step (top y = 0.17, span z = 1.70..2.04) */}
+        <RoundedBox args={[2.76, 0.28, 0.36]} radius={0.012} smoothness={2} position={[0, 0.03, 1.88]} castShadow receiveShadow>
+          <meshStandardMaterial color="#cfc8bc" roughness={0.68} metalness={0.06} />
+        </RoundedBox>
+        <mesh position={[0, 0.172, 2.045]}>
+          <boxGeometry args={[2.68, 0.014, 0.014]} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.06 : 1.35} toneMapped={false} />
+        </mesh>
+        {/* Lower step (top y = 0.03, span z = 2.04..2.38) */}
+        <RoundedBox args={[2.84, 0.14, 0.36]} radius={0.012} smoothness={2} position={[0, -0.04, 2.22]} castShadow receiveShadow>
+          <meshStandardMaterial color="#c6bfb2" roughness={0.72} metalness={0.05} />
+        </RoundedBox>
+        <mesh position={[0, 0.032, 2.385]}>
+          <boxGeometry args={[2.76, 0.014, 0.014]} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.06 : 1.35} toneMapped={false} />
+        </mesh>
+      </group>
+
+      {/* Right Pedestrian Access Steps — Power Bank Locker Entrance (x = 3.76, z = 1.70 -> 2.38) */}
+      <group position={[3.76, 0, 0]}>
+        <RoundedBox args={[1.18, 0.28, 0.36]} radius={0.012} smoothness={2} position={[0, 0.03, 1.88]} castShadow receiveShadow>
+          <meshStandardMaterial color="#cfc8bc" roughness={0.68} metalness={0.06} />
+        </RoundedBox>
+        <mesh position={[0, 0.172, 2.045]}>
+          <boxGeometry args={[1.10, 0.014, 0.014]} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.06 : 1.35} toneMapped={false} />
+        </mesh>
+        <RoundedBox args={[1.24, 0.14, 0.36]} radius={0.012} smoothness={2} position={[0, -0.04, 2.22]} castShadow receiveShadow>
+          <meshStandardMaterial color="#c6bfb2" roughness={0.72} metalness={0.05} />
+        </RoundedBox>
+        <mesh position={[0, 0.032, 2.385]}>
+          <boxGeometry args={[1.16, 0.014, 0.014]} />
+          <meshStandardMaterial color="#10b981" emissive="#22c55e" emissiveIntensity={powerOutage ? 0.06 : 1.35} toneMapped={false} />
+        </mesh>
+      </group>
     </group>
   );
 });

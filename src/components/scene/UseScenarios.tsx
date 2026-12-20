@@ -410,6 +410,10 @@ export const UseScenarios: React.FC = () => {
       sf?.cardInsertDepth ?? 0,
       lf?.cardInsertDepth ?? 0
     );
+    LIVE_PAYMENT_STATE.kioskCashInsert = lf?.cashInsertDepth ?? 0;
+    if (lf?.payingAtKiosk) LIVE_PAYMENT_STATE.kioskMethod = 'cash';
+    else if (sf?.payingAtKiosk) LIVE_PAYMENT_STATE.kioskMethod = 'card';
+    else if (bf?.payingAtKiosk || pf?.payingAtKiosk) LIVE_PAYMENT_STATE.kioskMethod = 'nfc';
     LIVE_PAYMENT_STATE.kioskSelectedService = bf?.payingAtKiosk
       ? 'bike'
       : sf?.payingAtKiosk

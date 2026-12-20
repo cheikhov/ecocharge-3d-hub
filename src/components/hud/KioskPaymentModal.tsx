@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Banknote,
   BatteryCharging,
   Bike,
   CheckCircle2,
@@ -13,7 +14,7 @@ import {
 import { useStationStore } from '../../store/useStationStore';
 import { LIVE_PAYMENT_STATE } from '../../utils/collisionHitboxes';
 
-type PayMethod = 'card' | 'nfc';
+type PayMethod = 'card' | 'nfc' | 'cash';
 type ChargeChoice = 'phone' | 'laptop' | 'bike' | 'scooter' | 'powerbank';
 
 export const KioskPaymentModal: React.FC = () => {
@@ -31,6 +32,7 @@ export const KioskPaymentModal: React.FC = () => {
   } = useStationStore();
 
   const [payMethod, setPayMethod] = useState<PayMethod>('card');
+  const [cashAmount, setCashAmount] = useState<number>(100);
   const [step, setStep] = useState<'pay' | 'processing' | 'choose'>('pay');
   const [selectedService, setSelectedService] = useState<ChargeChoice | null>(null);
 
@@ -45,6 +47,7 @@ export const KioskPaymentModal: React.FC = () => {
     LIVE_PAYMENT_STATE.kioskActive = false;
     LIVE_PAYMENT_STATE.kioskApproved = false;
     LIVE_PAYMENT_STATE.kioskCardInsert = 0;
+    LIVE_PAYMENT_STATE.kioskCashInsert = 0;
   };
 
   const handlePayTap = () => {
@@ -53,6 +56,7 @@ export const KioskPaymentModal: React.FC = () => {
     LIVE_PAYMENT_STATE.kioskActive = true;
     LIVE_PAYMENT_STATE.kioskMethod = payMethod;
     LIVE_PAYMENT_STATE.kioskCardInsert = payMethod === 'card' ? 0.92 : 0;
+    LIVE_PAYMENT_STATE.kioskCashInsert = payMethod === 'cash' ? 0.92 : 0;
 
     window.setTimeout(() => {
       LIVE_PAYMENT_STATE.kioskApproved = true;
@@ -71,6 +75,7 @@ export const KioskPaymentModal: React.FC = () => {
       LIVE_PAYMENT_STATE.kioskActive = false;
       LIVE_PAYMENT_STATE.kioskApproved = false;
       LIVE_PAYMENT_STATE.kioskCardInsert = 0;
+      LIVE_PAYMENT_STATE.kioskCashInsert = 0;
 
       if (choice === 'phone') {
         triggerPhoneAnim('outlet');
@@ -154,7 +159,11 @@ export const KioskPaymentModal: React.FC = () => {
         <div className="px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-400/35 flex items-center justify-center">
-              <CreditCard className="w-4 h-4 text-emerald-300" />
+              {payMethod === 'cash' ? (
+                <Banknote className="w-4 h-4 text-emerald-300" />
+              ) : (
+                <CreditCard className="w-4 h-4 text-emerald-300" />
+              )}
             </div>
             <div>
               <h3 className="text-sm font-bold leading-tight">
@@ -166,8 +175,8 @@ export const KioskPaymentModal: React.FC = () => {
                     ? 'Paiement validé · Choisissez votre appareil'
                     : 'Payment approved · Select what to charge'
                   : isFr
-                    ? 'Glissez votre carte ou passez votre téléphone'
-                    : 'Slide your card or tap your phone'}
+                    ? 'Carte bancaire, Smartphone NFC ou Espèces (DA)'
+                    : 'Bank Card, Smartphone NFC, or Cash (DZD)'}
               </p>
             </div>
           </div>
@@ -184,43 +193,58 @@ export const KioskPaymentModal: React.FC = () => {
         <div className="p-5">
           {step === 'pay' && (
             <div className="space-y-4">
-              {/* Toggle Card vs Phone NFC */}
-              <div className="grid grid-cols-2 gap-2">
+              {/* 3 Payment Options: Bank Card | Smartphone NFC | Cash (DZD) */}
+              <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => setPayMethod('card')}
-                  className={`p-3 rounded-2xl border text-left transition-all ${
+                  className={`p-2.5 rounded-2xl border text-left transition-all ${
                     payMethod === 'card'
                       ? 'bg-emerald-500/20 border-emerald-400/50 text-white'
                       : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
                   }`}
                 >
-                  <CreditCard className="w-5 h-5 text-amber-300 mb-1.5" />
-                  <div className="text-xs font-semibold">
-                    {isFr ? 'Carte Bancaire' : 'Credit / Bank Card'}
+                  <CreditCard className="w-4 h-4 text-amber-300 mb-1.5" />
+                  <div className="text-[11.5px] font-semibold leading-tight">
+                    {isFr ? 'Carte' : 'Card'}
                   </div>
-                  <div className="text-[10.5px] text-white/55 mt-0.5">Edahabia · CIB · Visa</div>
+                  <div className="text-[9.5px] text-white/55 mt-0.5">Edahabia · CIB</div>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPayMethod('nfc')}
-                  className={`p-3 rounded-2xl border text-left transition-all ${
+                  className={`p-2.5 rounded-2xl border text-left transition-all ${
                     payMethod === 'nfc'
                       ? 'bg-emerald-500/20 border-emerald-400/50 text-white'
                       : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
                   }`}
                 >
-                  <Nfc className="w-5 h-5 text-sky-300 mb-1.5" />
-                  <div className="text-xs font-semibold">
-                    {isFr ? 'Smartphone NFC' : 'Phone NFC Tap'}
+                  <Nfc className="w-4 h-4 text-sky-300 mb-1.5" />
+                  <div className="text-[11.5px] font-semibold leading-tight">
+                    {isFr ? 'NFC / QR' : 'Phone NFC'}
                   </div>
-                  <div className="text-[10.5px] text-white/55 mt-0.5">Apple / Google Pay · QR</div>
+                  <div className="text-[9.5px] text-white/55 mt-0.5">Sans contact</div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPayMethod('cash')}
+                  className={`p-2.5 rounded-2xl border text-left transition-all ${
+                    payMethod === 'cash'
+                      ? 'bg-emerald-500/20 border-emerald-400/50 text-white'
+                      : 'bg-white/5 border-white/10 text-white/70 hover:bg-white/10'
+                  }`}
+                >
+                  <Banknote className="w-4 h-4 text-emerald-300 mb-1.5" />
+                  <div className="text-[11.5px] font-semibold leading-tight">
+                    {isFr ? 'Espèces' : 'Cash (DZD)'}
+                  </div>
+                  <div className="text-[9.5px] text-white/55 mt-0.5">Billets · Pièces</div>
                 </button>
               </div>
 
               {/* Visual Interactive Reader Slot */}
               <div className="rounded-2xl bg-gradient-to-br from-slate-900 to-slate-950 border border-white/10 p-4 flex flex-col items-center text-center gap-2.5">
-                {payMethod === 'card' ? (
+                {payMethod === 'card' && (
                   <>
                     <div className="w-28 h-16 rounded-xl bg-gradient-to-tr from-amber-500 via-yellow-300 to-amber-400 p-2.5 shadow-lg flex flex-col justify-between text-slate-950">
                       <div className="w-5 h-3.5 rounded-sm bg-amber-100/90 border border-amber-700/40" />
@@ -228,10 +252,43 @@ export const KioskPaymentModal: React.FC = () => {
                     </div>
                     <div className="w-36 h-2 rounded-full bg-sky-400/30 border border-sky-400/60 shadow-[0_0_12px_rgba(56,189,248,0.5)]" />
                   </>
-                ) : (
+                )}
+
+                {payMethod === 'nfc' && (
                   <div className="w-16 h-16 rounded-full bg-sky-500/15 border border-sky-400/40 flex items-center justify-center animate-pulse">
                     <Nfc className="w-8 h-8 text-sky-300" />
                   </div>
+                )}
+
+                {payMethod === 'cash' && (
+                  <>
+                    <div className="w-36 h-16 rounded-xl bg-gradient-to-r from-emerald-700 via-emerald-500 to-teal-600 p-2.5 shadow-lg border border-emerald-300/40 flex flex-col justify-between text-white">
+                      <div className="flex items-center justify-between text-[9px] font-bold opacity-90">
+                        <span>BANK OF ALGERIA</span>
+                        <span>DZD</span>
+                      </div>
+                      <div className="text-lg font-black tracking-tight text-left leading-none">
+                        {cashAmount} DA
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {[50, 100, 200].map((amt) => (
+                        <button
+                          key={amt}
+                          type="button"
+                          onClick={() => setCashAmount(amt)}
+                          className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold border transition-all ${
+                            cashAmount === amt
+                              ? 'bg-emerald-400 text-slate-950 border-emerald-300'
+                              : 'bg-white/5 text-white/75 border-white/15 hover:bg-white/10'
+                          }`}
+                        >
+                          {amt} DA
+                        </button>
+                      ))}
+                    </div>
+                    <div className="w-40 h-2 rounded-full bg-emerald-400/30 border border-emerald-400/60 shadow-[0_0_12px_rgba(52,211,153,0.55)]" />
+                  </>
                 )}
 
                 <button
@@ -244,9 +301,13 @@ export const KioskPaymentModal: React.FC = () => {
                     ? isFr
                       ? 'Insérer / Glisser la carte bancaire'
                       : 'Slide / Insert Bank Card'
-                    : isFr
-                      ? 'Approcher le smartphone (NFC)'
-                      : 'Tap Smartphone on NFC Reader'}
+                    : payMethod === 'nfc'
+                      ? isFr
+                        ? 'Approcher le smartphone (NFC)'
+                        : 'Tap Smartphone on NFC Reader'
+                      : isFr
+                        ? `Insérer ${cashAmount} DA en espèces (monnaie rendue)`
+                        : `Insert ${cashAmount} DA Cash (auto change)`}
                 </button>
               </div>
             </div>
@@ -260,9 +321,13 @@ export const KioskPaymentModal: React.FC = () => {
                   ? isFr
                     ? 'Lecture de la carte sur le TPE…'
                     : 'Reading card on terminal…'
-                  : isFr
-                    ? 'Validation sans contact NFC…'
-                    : 'Validating contactless NFC…'}
+                  : payMethod === 'nfc'
+                    ? isFr
+                      ? 'Validation sans contact NFC…'
+                      : 'Validating contactless NFC…'
+                    : isFr
+                      ? `Vérification du billet de ${cashAmount} DA…`
+                      : `Verifying ${cashAmount} DA banknote…`}
               </div>
             </div>
           )}
@@ -272,9 +337,13 @@ export const KioskPaymentModal: React.FC = () => {
               <div className="flex items-center gap-2 px-3 py-2 rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-xs font-semibold">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
                 <span>
-                  {isFr
-                    ? 'Paiement accepté ! Que souhaitez-vous recharger ?'
-                    : 'Payment approved! What would you like to charge?'}
+                  {payMethod === 'cash'
+                    ? isFr
+                      ? `${cashAmount} DA acceptés ! Choisissez votre appareil`
+                      : `${cashAmount} DA accepted! Select what to charge`
+                    : isFr
+                      ? 'Paiement accepté ! Que souhaitez-vous recharger ?'
+                      : 'Payment approved! What would you like to charge?'}
                 </span>
               </div>
 

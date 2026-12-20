@@ -129,17 +129,18 @@ export const ScooterBay: React.FC = () => {
     const isChargingNow = animateSequence ? choreo.isCharging : scooter.stage === 'charging' && !powerOutage;
 
     TMP_P0.set(-0.235, 0.68, -0.10);
-    const arcLift = Math.sin(plugU * Math.PI) * 0.12;
+    const arcLift = Math.sin(plugU * Math.PI) * 0.11;
     const arcOutZ = Math.sin(plugU * Math.PI) * 0.08;
+    // Plugs directly into lower scooter stem charging port (bay-local y = 0.42 -> station y = 0.72)
     TMP_P3.set(
       THREE.MathUtils.lerp(-0.235, -0.048, plugU),
-      THREE.MathUtils.lerp(0.60, 0.28, plugU) + arcLift,
+      THREE.MathUtils.lerp(0.60, 0.42, plugU) + arcLift,
       THREE.MathUtils.lerp(0.02, -0.14, plugU) + arcOutZ
     );
-    TMP_P1.set(-0.24, 0.40, -0.06);
+    TMP_P1.set(-0.24, 0.42, -0.06);
     TMP_P2.set(
       THREE.MathUtils.lerp(-0.22, -0.14, plugU),
-      THREE.MathUtils.lerp(0.36, 0.24, plugU) + arcLift * 0.45,
+      THREE.MathUtils.lerp(0.38, 0.34, plugU) + arcLift * 0.45,
       THREE.MathUtils.lerp(0.02, -0.10, plugU) + arcOutZ * 0.5
     );
 

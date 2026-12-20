@@ -83,9 +83,10 @@ export const LIVE_AGENT_POSITIONS: Record<
 // Shared 60fps Payment Terminal & Locker Reader live feedback state
 export const LIVE_PAYMENT_STATE = {
   kioskActive: false,
-  kioskMethod: 'nfc' as 'card' | 'nfc',
+  kioskMethod: 'nfc' as 'card' | 'nfc' | 'cash',
   kioskApproved: false,
   kioskCardInsert: 0, // 0..1 depth of card inserted in Kiosk card reader slot
+  kioskCashInsert: 0, // 0..1 depth of DZD banknote inserted into Kiosk cash acceptor
   kioskSelectedService: 'none' as 'none' | 'phone' | 'laptop' | 'bike' | 'scooter' | 'powerbank',
   lockerActive: false,
   lockerApproved: false,
