@@ -6,7 +6,7 @@ import gsap from 'gsap';
 import { useStationStore } from '../../store/useStationStore';
 import { LIVE_PAYMENT_STATE } from '../../utils/collisionHitboxes';
 import { samplePhoneSequence } from '../../utils/stationChoreographies';
-import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
+import { soundFx } from '../../utils/sound';
 import { createPowerBankHeaderTexture, createPcbTexture } from '../../utils/textures';
 
 const PowerBankModule: React.FC<{
@@ -99,6 +99,12 @@ const HeroPowerBankInspector: React.FC<{
   const frontShellRef = useRef<THREE.Group>(null);
   const backShellRef = useRef<THREE.Group>(null);
   const pcbTex = useMemo(() => createPcbTexture(), []);
+
+  useEffect(() => {
+    return () => {
+      pcbTex.dispose();
+    };
+  }, [pcbTex]);
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -224,13 +230,22 @@ export const PowerBankLocker: React.FC = () => {
     powerBankExploded,
     powerBankAnim,
     activeScenario,
+    soundEnabled,
   } = useStationStore();
 
   const headerTex = useMemo(() => createPowerBankHeaderTexture(lang), [lang]);
 
+  useEffect(() => {
+    return () => {
+      headerTex.dispose();
+    };
+  }, [headerTex]);
+
   const doorPivotRef = useRef<THREE.Group>(null);
   const slot0WrapRef = useRef<THREE.Group>(null);
   const lockerReaderLedRef = useRef<THREE.MeshStandardMaterial>(null);
+  const handleLedRef = useRef<THREE.MeshStandardMaterial>(null);
+  const prevDoorOpenRef = useRef(false);
   const [pulseOpen, setPulseOpen] = useState(false);
   const rentedSignature = powerBanks.map((p) => (p.status === 'rented' ? '1' : '0')).join('');
   const prevSigRef = useRef(rentedSignature);
@@ -247,22 +262,41 @@ export const PowerBankLocker: React.FC = () => {
 
   const shouldDoorBeOpen = lockerDoorOpen || inspectingPowerBank || pulseOpen;
 
-  // Synchronize hinged glass locker door (swings WIDE -144° completely clear of Slot #1!) with dedicated Power Bank user!
-  useFrame((_, delta) => {
+  // Synchronize hinged glass locker door DIRECTLY from hand-grab timing in samplePhoneSequence('powerbank'):
+  // Latch unlocks upon card payment approval, but door ONLY swings open once the user's hand grips the
+  // vertical brushed-aluminum handle at station [3.42, 1.18, 0.14], stays open during extract/return,
+  // and swings shut as the user closes it. Writes LIVE_PAYMENT_STATE.lockerDoorAngle (0..1.52 rad).
+  useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const showPb = activeScenario === 'all' || activeScenario === 'phone';
     let choreoDoor = false;
     let slot0Borrowed = false;
+    let latchUnlocked = false;
     if (showPb && powerBankAnim.active) {
       const elapsed = Math.max(0, performance.now() / 1000 - powerBankAnim.startedAt);
       const pFrame = samplePhoneSequence(elapsed, 'powerbank', powerOutage);
       choreoDoor = pFrame.lockerDoorOpen;
       slot0Borrowed = pFrame.slot0Borrowed;
+      latchUnlocked = pFrame.lockerPaymentApproved || pFrame.lockerDoorOpen;
+    }
+
+    const wantOpen = shouldDoorBeOpen || choreoDoor;
+    if (wantOpen !== prevDoorOpenRef.current) {
+      prevDoorOpenRef.current = wantOpen;
+      const enabled = soundEnabled && !powerOutage;
+      if (wantOpen) soundFx.lockerOpen(enabled);
+      else soundFx.lockerClose(enabled);
     }
 
     if (doorPivotRef.current) {
-      const targetRot = shouldDoorBeOpen || choreoDoor ? -Math.PI * 0.80 : 0;
-      doorPivotRef.current.rotation.y = THREE.MathUtils.damp(doorPivotRef.current.rotation.y, targetRot, 11.0, dt);
+      // Swing open to -1.52 rad (~-87 deg): clears Slot #0 cleanly while keeping angle within 0..1.52 rad
+      const targetRot = wantOpen ? -1.52 : 0;
+      doorPivotRef.current.rotation.y = THREE.MathUtils.damp(doorPivotRef.current.rotation.y, targetRot, 8.5, dt);
+      LIVE_PAYMENT_STATE.lockerDoorAngle = THREE.MathUtils.clamp(
+        Math.abs(doorPivotRef.current.rotation.y),
+        0,
+        1.52
+      );
     }
     if (slot0WrapRef.current) {
       slot0WrapRef.current.visible = !slot0Borrowed;
@@ -274,6 +308,13 @@ export const PowerBankLocker: React.FC = () => {
       lockerReaderLedRef.current.emissive.set(approved ? '#22c55e' : '#38bdf8');
       lockerReaderLedRef.current.emissiveIntensity = powerOutage ? 0.08 : approved ? 2.4 : active ? 1.8 : 0.9;
     }
+    if (handleLedRef.current) {
+      const pulse = 1.6 + Math.sin(state.clock.elapsedTime * 6) * 0.45;
+      const isOpen = wantOpen || latchUnlocked;
+      handleLedRef.current.color.set(powerOutage ? '#334155' : isOpen ? '#38bdf8' : '#22c55e');
+      handleLedRef.current.emissive.set(powerOutage ? '#000000' : isOpen ? '#38bdf8' : '#22c55e');
+      handleLedRef.current.emissiveIntensity = powerOutage ? 0.05 : latchUnlocked && !wantOpen ? pulse : 1.75;
+    }
   });
 
   const slotPositions: Array<[number, number, number]> = [
@@ -284,8 +325,6 @@ export const PowerBankLocker: React.FC = () => {
     [0.0, 0.62, 0.03],
     [0.24, 0.62, 0.03],
   ];
-
-  const ledGlow = powerOutage ? 0.06 : 1.75;
 
   return (
     <group position={[3.72, 0.31, -0.18]}>
@@ -378,18 +417,48 @@ export const PowerBankLocker: React.FC = () => {
           <RoundedBox args={[0.84, 0.036, 0.022]} radius={0.008} smoothness={2} position={[0, -0.55, 0.006]}>
             <meshStandardMaterial color="#232a35" metalness={0.85} roughness={0.28} />
           </RoundedBox>
-          <RoundedBox args={[0.035, 0.12, 0.03]} radius={0.008} smoothness={3} position={[0.37, 0, 0.022]}>
-            <meshStandardMaterial color="#2a3340" metalness={0.85} roughness={0.28} />
-          </RoundedBox>
-          <mesh position={[0.37, 0.09, 0.024]}>
-            <sphereGeometry args={[0.012, 10, 10]} />
-            <meshStandardMaterial
-              color={shouldDoorBeOpen ? '#38bdf8' : '#22c55e'}
-              emissive={shouldDoorBeOpen ? '#38bdf8' : '#22c55e'}
-              emissiveIntensity={1.9}
-              toneMapped={false}
-            />
-          </mesh>
+          {/* Vertical Brushed-Aluminum Architectural Pull Handle mounted to Glass Door
+              Handle grip center hits exact station [3.42, 1.18, 0.14] when door is closed!
+              (inner group origin is station [3.72, 1.15, -0.025] -> local [-0.30, +0.03, +0.165]) */}
+          <group position={[-0.30, 0.03, 0]}>
+            {/* Anodized Door-Glass Mounting Flange Plates (flush on front glass face z = +0.007) */}
+            {[-0.095, 0.095].map((sy, idx) => (
+              <group key={idx} position={[0, sy, 0.011]}>
+                <mesh rotation={[Math.PI / 2, 0, 0]}>
+                  <cylinderGeometry args={[0.016, 0.018, 0.008, 16]} />
+                  <meshStandardMaterial color="#1e2530" metalness={0.82} roughness={0.28} />
+                </mesh>
+                {/* Brushed Aluminum Standoff Arm connecting glass door out to handle grip bar at z = +0.165 */}
+                <mesh position={[0, 0, 0.077]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+                  <cylinderGeometry args={[0.0085, 0.0095, 0.154, 14]} />
+                  <meshStandardMaterial color="#b0bac6" metalness={0.92} roughness={0.20} />
+                </mesh>
+              </group>
+            ))}
+            {/* Vertical Brushed-Aluminum Cylindrical Grip Bar (center at station [3.42, 1.18, 0.14]) */}
+            <mesh position={[0, 0, 0.165]} castShadow>
+              <cylinderGeometry args={[0.012, 0.012, 0.25, 18]} />
+              <meshStandardMaterial color="#cbd5e1" metalness={0.92} roughness={0.18} />
+            </mesh>
+            {/* Chamfered Handle End Caps */}
+            {[-0.128, 0.128].map((ey, idx) => (
+              <mesh key={idx} position={[0, ey, 0.165]}>
+                <sphereGeometry args={[0.012, 12, 10]} />
+                <meshStandardMaterial color="#94a3b8" metalness={0.92} roughness={0.22} />
+              </mesh>
+            ))}
+            {/* Integrated Magnetic Latch Lock-Status LED */}
+            <mesh position={[0, 0.142, 0.165]}>
+              <sphereGeometry args={[0.009, 12, 10]} />
+              <meshStandardMaterial
+                ref={handleLedRef}
+                color={shouldDoorBeOpen ? '#38bdf8' : '#22c55e'}
+                emissive={shouldDoorBeOpen ? '#38bdf8' : '#22c55e'}
+                emissiveIntensity={1.75}
+                toneMapped={false}
+              />
+            </mesh>
+          </group>
         </group>
       </group>
     </group>

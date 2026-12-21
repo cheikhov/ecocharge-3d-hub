@@ -16,6 +16,7 @@ import {
   samplePhoneSequence,
   sampleScooterSequence,
 } from '../../utils/stationChoreographies';
+import { soundFx, type FootstepSurface } from '../../utils/sound';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { CommuterFrameAPI, RocketboxCommuter } from './RocketboxCommuter';
 
@@ -35,6 +36,28 @@ const S_TMP = new THREE.Vector3(1, 1, 1);
 const M_TMP = new THREE.Matrix4();
 const HAND_L_W = new THREE.Vector3();
 const HAND_R_W = new THREE.Vector3();
+const PHONE_PORT_W = new THREE.Vector3();
+const PHONE_DIR_W = new THREE.Vector3();
+const C_LAPTOP_CHARGING = new THREE.Color('#38bdf8');
+const C_LAPTOP_IDLE = new THREE.Color('#1e293b');
+const CORD_EPS = 1e-4;
+
+// Exact CentralKiosk hardware port faces (in Station Local Space)
+const SCHUKO_PORT_POS = { x: -0.22, y: 0.72, z: 0.14 } as const;
+const USB_C_PORT_POS = { x: 0.22, y: 0.90, z: 0.14 } as const;
+// Exact smartphone bottom USB-C port inside Bip01 R Hand local axes (matches RocketboxCommuter.tsx phone prop)
+const PHONE_BOTTOM_PORT_LOCAL = new THREE.Vector3(0.068, 0.022, -0.056);
+const PHONE_BOTTOM_TANGENT_LOCAL = new THREE.Vector3(0.068, 0.022, -0.175);
+const STEP_STRIDE_METERS = 0.68;
+
+function classifyFootstepSurface(sx: number, sz: number): FootstepSurface {
+  if (sz <= 1.70 && sz >= -1.72 && Math.abs(sx) <= 4.66) return 'deck';
+  if (sz > 1.70 && sz < 2.90) {
+    if ((sx >= -3.44 && sx <= -2.02) || (sx >= 2.00 && sx <= 3.38)) return 'ramp';
+    return 'deck';
+  }
+  return 'plaza';
+}
 
 function evalCubic(
   p0: THREE.Vector3,
@@ -65,6 +88,33 @@ function updateInstancedCord(
   if (!mesh) return;
   mesh.visible = visible;
   if (!visible) return;
+  const ud = mesh.userData;
+  let last: Float64Array | undefined = ud.__lastCord;
+  if (!last) {
+    last = new Float64Array(12);
+    last[0] = NaN;
+    ud.__lastCord = last;
+  } else if (
+    Math.abs(last[0] - p0.x) < CORD_EPS &&
+    Math.abs(last[1] - p0.y) < CORD_EPS &&
+    Math.abs(last[2] - p0.z) < CORD_EPS &&
+    Math.abs(last[3] - p1.x) < CORD_EPS &&
+    Math.abs(last[4] - p1.y) < CORD_EPS &&
+    Math.abs(last[5] - p1.z) < CORD_EPS &&
+    Math.abs(last[6] - p2.x) < CORD_EPS &&
+    Math.abs(last[7] - p2.y) < CORD_EPS &&
+    Math.abs(last[8] - p2.z) < CORD_EPS &&
+    Math.abs(last[9] - p3.x) < CORD_EPS &&
+    Math.abs(last[10] - p3.y) < CORD_EPS &&
+    Math.abs(last[11] - p3.z) < CORD_EPS
+  ) {
+    return;
+  }
+  last[0] = p0.x; last[1] = p0.y; last[2] = p0.z;
+  last[3] = p1.x; last[4] = p1.y; last[5] = p1.z;
+  last[6] = p2.x; last[7] = p2.y; last[8] = p2.z;
+  last[9] = p3.x; last[10] = p3.y; last[11] = p3.z;
+
   for (let i = 0; i < CORD_SEGS; i++) {
     evalCubic(p0, p1, p2, p3, i / CORD_SEGS, V_A);
     evalCubic(p0, p1, p2, p3, (i + 1) / CORD_SEGS, V_B);
@@ -107,7 +157,7 @@ const OakChargingStationSet: React.FC<{
   rotationY: number;
   laptopGroupRef: React.RefObject<THREE.Group>;
   laptopScreenMatRef: React.RefObject<THREE.MeshStandardMaterial>;
-}> = ({ position, rotationY, laptopGroupRef, laptopScreenMatRef }) => {
+}> = React.memo(({ position, rotationY, laptopGroupRef, laptopScreenMatRef }) => {
   const anodizedPbr = useAnodizedBrushedMetalPbr(1, 1);
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
@@ -175,7 +225,7 @@ const OakChargingStationSet: React.FC<{
       </group>
     </group>
   );
-};
+});
 
 const BIKE_SPAWN: [number, number, number] = [-10.8, -0.11, 3.84];
 const SCOOTER_SPAWN: [number, number, number] = [10.8, -0.11, 3.82];
@@ -196,6 +246,7 @@ export const UseScenarios: React.FC = React.memo(() => {
     phoneAnim,
     powerBankAnim,
     explodeAmount,
+    soundEnabled,
   } = useStationStore();
   const bikeIsParked = bike.isParked;
   const scooterIsParked = scooter.isParked;
@@ -219,6 +270,7 @@ export const UseScenarios: React.FC = React.memo(() => {
 
   // Phone user's USB cable (Mode 1) & live hand-to-hand Power Bank cord (Mode 2) refs
   const phoneUsbPlugRef = useRef<THREE.Group>(null);
+  const phoneUsbPhoneTipRef = useRef<THREE.Group>(null);
   const phoneUsbCordRef = useRef<THREE.InstancedMesh>(null);
   const phoneUsbPulsesRef = useRef<THREE.InstancedMesh>(null);
   const phonePbCordRef = useRef<THREE.InstancedMesh>(null);
@@ -228,6 +280,27 @@ export const UseScenarios: React.FC = React.memo(() => {
   const laptopApiRef = useRef<CommuterFrameAPI | null>(null);
   const phoneApiRef = useRef<CommuterFrameAPI | null>(null);
   const pbApiRef = useRef<CommuterFrameAPI | null>(null);
+  const phoneRHandBoneRef = useRef<THREE.Object3D | null>(null);
+  const phoneGroupRef = useRef<THREE.Group | null>(null);
+
+  // Per-frame sampled choreography cache so sample*Sequence runs once per active avatar per frame
+  const bikeFrameRef = useRef<ReturnType<typeof sampleBikeSequence> | null>(null);
+  const scooterFrameRef = useRef<ReturnType<typeof sampleScooterSequence> | null>(null);
+  const laptopFrameRef = useRef<ReturnType<typeof sampleLaptopSequence> | null>(null);
+  const phoneFrameRef = useRef<ReturnType<typeof samplePhoneSequence> | null>(null);
+  const pbFrameRef = useRef<ReturnType<typeof samplePhoneSequence> | null>(null);
+  const lastLaptopChargingRef = useRef<boolean | null>(null);
+
+  // Zero-GC footstep, plug-in & payment SFX edge-tracking refs
+  const agentPrevXZRef = useRef(new Float32Array(10)); // 5 agents * [x, z]
+  const agentHasPrevRef = useRef(new Uint8Array(5));
+  const agentStepDistRef = useRef(new Float32Array(5));
+  const prevKioskStageRef = useRef<'idle' | 'active' | 'processing' | 'approved'>('idle');
+  const prevLockerActiveRef = useRef(false);
+  const prevLockerApprovedRef = useRef(false);
+  const prevWallPluggedRef = useRef(false);
+  const prevDcPluggedRef = useRef(false);
+  const prevUsbPluggedRef = useRef(false);
 
   // 1. Bike Rider 60fps driver — Hitbox-resolved + Handlebar IK + NFC Payment + Hands-On Plug-In!
   const animateBikeRider = useCallback(
@@ -235,6 +308,7 @@ export const UseScenarios: React.FC = React.memo(() => {
       bikeApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - bikeAnim.startedAt);
       const frame = sampleBikeSequence(elapsed, bikeAnim.mode, bikeIsParked, powerOutage);
+      bikeFrameRef.current = frame;
       group.visible = frame.riderVisible;
 
       const [rx, rz] = resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
@@ -270,6 +344,7 @@ export const UseScenarios: React.FC = React.memo(() => {
       scooterApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - scooterAnim.startedAt);
       const frame = sampleScooterSequence(elapsed, scooterAnim.mode, scooterIsParked, powerOutage);
+      scooterFrameRef.current = frame;
       group.visible = frame.riderVisible;
 
       const [rx, rz] = resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
@@ -304,6 +379,7 @@ export const UseScenarios: React.FC = React.memo(() => {
       laptopApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - laptopAnim.startedAt);
       const frame = sampleLaptopSequence(elapsed, laptopAnim.mode, powerOutage);
+      laptopFrameRef.current = frame;
       group.visible = frame.userVisible;
 
       const [rx, rz] = frame.ignoreStoolHitbox
@@ -333,8 +409,10 @@ export const UseScenarios: React.FC = React.memo(() => {
   const animatePhoneUser = useCallback(
     (group: THREE.Group, api: CommuterFrameAPI) => {
       phoneApiRef.current = api;
+      phoneGroupRef.current = group;
       const elapsed = Math.max(0, performance.now() / 1000 - phoneAnim.startedAt);
       const frame = samplePhoneSequence(elapsed, 'outlet', powerOutage);
+      phoneFrameRef.current = frame;
       group.visible = frame.userVisible;
 
       const [rx, rz] = resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
@@ -368,11 +446,13 @@ export const UseScenarios: React.FC = React.memo(() => {
       pbApiRef.current = api;
       if (!powerBankAnim.active) {
         group.visible = false;
+        pbFrameRef.current = null;
         LIVE_AGENT_POSITIONS.powerbank.active = false;
         return;
       }
       const elapsed = Math.max(0, performance.now() / 1000 - powerBankAnim.startedAt);
       const frame = samplePhoneSequence(elapsed, 'powerbank', powerOutage);
+      pbFrameRef.current = frame;
       group.visible = frame.userVisible;
 
       const [rx, rz] = resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
@@ -401,35 +481,56 @@ export const UseScenarios: React.FC = React.memo(() => {
   );
 
   // Synchronized 60fps props, dynamic personal cords & live Payment Terminal aggregation!
-  useFrame((state) => {
+  useFrame((state, delta) => {
+    const dt = Math.min(Math.max(delta, 0.001), 0.1);
     const nowSec = performance.now() / 1000;
     const pulseT = state.clock.elapsedTime;
-    const kioskFrontZ = 0.125 + explodeAmount * 0.85;
+    const kioskFrontZ = SCHUKO_PORT_POS.z + explodeAmount * 0.85;
+    const sfxEnabled = soundEnabled && !powerOutage;
 
     // Aggregate Payment Terminal & Locker Reader active/approved status across all 4 users
+    // Reuse frames sampled by each avatar's animate* callback to halve sample*Sequence calls per frame.
     const bf = showBikeUser
-      ? sampleBikeSequence(Math.max(0, nowSec - bikeAnim.startedAt), bikeAnim.mode, bikeIsParked, powerOutage)
+      ? (bikeFrameRef.current ??
+        sampleBikeSequence(Math.max(0, nowSec - bikeAnim.startedAt), bikeAnim.mode, bikeIsParked, powerOutage))
       : null;
     const sf = showScooterUser
-      ? sampleScooterSequence(Math.max(0, nowSec - scooterAnim.startedAt), scooterAnim.mode, scooterIsParked, powerOutage)
+      ? (scooterFrameRef.current ??
+        sampleScooterSequence(Math.max(0, nowSec - scooterAnim.startedAt), scooterAnim.mode, scooterIsParked, powerOutage))
       : null;
     const lf = showLaptopUser
-      ? sampleLaptopSequence(Math.max(0, nowSec - laptopAnim.startedAt), laptopAnim.mode, powerOutage)
+      ? (laptopFrameRef.current ??
+        sampleLaptopSequence(Math.max(0, nowSec - laptopAnim.startedAt), laptopAnim.mode, powerOutage))
       : null;
     const pf = showPhoneUser
-      ? samplePhoneSequence(Math.max(0, nowSec - phoneAnim.startedAt), 'outlet', powerOutage)
+      ? (phoneFrameRef.current ??
+        samplePhoneSequence(Math.max(0, nowSec - phoneAnim.startedAt), 'outlet', powerOutage))
       : null;
     const pbf =
       showPhoneUser && powerBankAnim.active
-        ? samplePhoneSequence(Math.max(0, nowSec - powerBankAnim.startedAt), 'powerbank', powerOutage)
+        ? (pbFrameRef.current ??
+          samplePhoneSequence(Math.max(0, nowSec - powerBankAnim.startedAt), 'powerbank', powerOutage))
         : null;
+    if (!showBikeUser) bikeFrameRef.current = null;
+    if (!showScooterUser) scooterFrameRef.current = null;
+    if (!showLaptopUser) laptopFrameRef.current = null;
+    if (!showPhoneUser) {
+      phoneFrameRef.current = null;
+      pbFrameRef.current = null;
+      phoneRHandBoneRef.current = null;
+      phoneGroupRef.current = null;
+    } else if (!powerBankAnim.active) {
+      pbFrameRef.current = null;
+    }
 
-    LIVE_PAYMENT_STATE.kioskActive = Boolean(
+    const kioskActive = Boolean(
       bf?.payingAtKiosk || sf?.payingAtKiosk || lf?.payingAtKiosk || pf?.payingAtKiosk
     );
-    LIVE_PAYMENT_STATE.kioskApproved = Boolean(
+    const kioskApproved = Boolean(
       bf?.paymentApproved || sf?.paymentApproved || lf?.paymentApproved || pf?.paymentApproved
     );
+    LIVE_PAYMENT_STATE.kioskActive = kioskActive;
+    LIVE_PAYMENT_STATE.kioskApproved = kioskApproved;
     LIVE_PAYMENT_STATE.kioskCardInsert = Math.max(
       sf?.cardInsertDepth ?? 0,
       lf?.cardInsertDepth ?? 0
@@ -447,8 +548,86 @@ export const UseScenarios: React.FC = React.memo(() => {
           : pf?.payingAtKiosk
             ? 'phone'
             : 'none';
-    LIVE_PAYMENT_STATE.lockerActive = Boolean(pbf?.payingAtLocker);
-    LIVE_PAYMENT_STATE.lockerApproved = Boolean(pbf?.lockerPaymentApproved);
+
+    const nextStage: 'idle' | 'active' | 'processing' | 'approved' = kioskApproved
+      ? 'approved'
+      : kioskActive
+        ? LIVE_PAYMENT_STATE.kioskCardInsert > 0.25 || LIVE_PAYMENT_STATE.kioskCashInsert > 0.25
+          ? 'processing'
+          : 'active'
+        : 'idle';
+    LIVE_PAYMENT_STATE.kioskPaymentStage = nextStage;
+    LIVE_PAYMENT_STATE.kioskPaymentLabel =
+      nextStage === 'approved'
+        ? 'PAIEMENT ACCEPTÉ ✓ · RECHARGE EN COURS'
+        : nextStage === 'idle'
+          ? ''
+          : 'LECTURE EN COURS...';
+
+    LIVE_PAYMENT_STATE.schukoFlapTarget = lf && lf.wallPlugProgress > 0.02 ? 1 : 0;
+    LIVE_PAYMENT_STATE.usbPortActive = Boolean(pf && pf.usbCharging);
+
+    const lockerActive = Boolean(pbf?.payingAtLocker);
+    const lockerApproved = Boolean(pbf?.lockerPaymentApproved);
+    LIVE_PAYMENT_STATE.lockerActive = lockerActive;
+    LIVE_PAYMENT_STATE.lockerApproved = lockerApproved;
+
+    // Edge-triggered Kiosk & Locker payment SFX
+    if (nextStage !== prevKioskStageRef.current) {
+      if (nextStage === 'approved') {
+        soundFx.paymentApproved(sfxEnabled);
+      } else if (nextStage === 'active' || (nextStage === 'processing' && prevKioskStageRef.current === 'idle')) {
+        soundFx.paymentTap(LIVE_PAYMENT_STATE.kioskMethod, sfxEnabled);
+      }
+      prevKioskStageRef.current = nextStage;
+    }
+    if (lockerActive && !prevLockerActiveRef.current) {
+      soundFx.paymentTap('card', sfxEnabled);
+    }
+    prevLockerActiveRef.current = lockerActive;
+    if (lockerApproved && !prevLockerApprovedRef.current) {
+      soundFx.paymentApproved(sfxEnabled);
+    }
+    prevLockerApprovedRef.current = lockerApproved;
+
+    // Zero-GC footstep SFX across all 5 commuters when walking/strolling stride crosses threshold
+    const prevXZ = agentPrevXZRef.current;
+    const hasPrev = agentHasPrevRef.current;
+    const stepAcc = agentStepDistRef.current;
+    const updateAgentStep = (idx: number, active: boolean, x: number, z: number, clip: string) => {
+      const base = idx * 2;
+      if (!active) {
+        hasPrev[idx] = 0;
+        stepAcc[idx] = 0;
+        return;
+      }
+      if (!hasPrev[idx]) {
+        prevXZ[base] = x;
+        prevXZ[base + 1] = z;
+        hasPrev[idx] = 1;
+        return;
+      }
+      const dist = Math.hypot(x - prevXZ[base], z - prevXZ[base + 1]);
+      prevXZ[base] = x;
+      prevXZ[base + 1] = z;
+      if (dist > 0.8) {
+        stepAcc[idx] = 0;
+        return;
+      }
+      const speed = dist / dt;
+      if (clip !== 'sit_chair_idle' && speed >= 0.34 && speed <= 2.4) {
+        stepAcc[idx] += dist;
+        if (stepAcc[idx] >= STEP_STRIDE_METERS) {
+          stepAcc[idx] -= STEP_STRIDE_METERS;
+          soundFx.step(classifyFootstepSurface(x, z), sfxEnabled);
+        }
+      }
+    };
+    updateAgentStep(0, Boolean(bf?.riderVisible), LIVE_AGENT_POSITIONS.bike.x, LIVE_AGENT_POSITIONS.bike.z, bf?.riderClip ?? 'idle_breathe');
+    updateAgentStep(1, Boolean(sf?.riderVisible), LIVE_AGENT_POSITIONS.scooter.x, LIVE_AGENT_POSITIONS.scooter.z, sf?.riderClip ?? 'idle_breathe');
+    updateAgentStep(2, Boolean(lf?.userVisible), LIVE_AGENT_POSITIONS.laptop.x, LIVE_AGENT_POSITIONS.laptop.z, lf?.userClip ?? 'idle_breathe');
+    updateAgentStep(3, Boolean(pf?.userVisible), LIVE_AGENT_POSITIONS.phone.x, LIVE_AGENT_POSITIONS.phone.z, pf?.userClip ?? 'idle_breathe');
+    updateAgentStep(4, Boolean(pbf?.userVisible), LIVE_AGENT_POSITIONS.powerbank.x, LIVE_AGENT_POSITIONS.powerbank.z, pbf?.userClip ?? 'idle_breathe');
 
     if (!showBikeUser) {
       LIVE_AGENT_POSITIONS.bike.active = false;
@@ -500,26 +679,44 @@ export const UseScenarios: React.FC = React.memo(() => {
       }
     }
 
-    // --- A. Laptop User's Personal Charger — SCHUKO PLUG & DC JACK PHYSICALLY HELD IN HIS RIGHT HAND! ---
+    // --- A. Laptop User's Personal Charger — SCHUKO PLUG SEATS SQUARELY INTO station [-0.22, 0.72, 0.14]! ---
     if (lf) {
       if (laptopDeskMeshRef.current) {
         laptopDeskMeshRef.current.visible = lf.laptopOnDesk;
       }
-      if (laptopScreenMatRef.current) {
-        laptopScreenMatRef.current.emissive.set(lf.isCharging ? '#38bdf8' : '#1e293b');
+      if (laptopScreenMatRef.current && lastLaptopChargingRef.current !== lf.isCharging) {
+        lastLaptopChargingRef.current = lf.isCharging;
+        laptopScreenMatRef.current.emissive.copy(lf.isCharging ? C_LAPTOP_CHARGING : C_LAPTOP_IDLE);
         laptopScreenMatRef.current.emissiveIntensity = lf.isCharging ? 1.25 : 0.25;
+      }
+
+      // Edge-triggered plug/unplug SFX for wall Schuko & laptop DC jack
+      if (lf.wallPlugProgress >= 0.97 && !prevWallPluggedRef.current) {
+        prevWallPluggedRef.current = true;
+        soundFx.plugIn(sfxEnabled);
+      } else if (lf.wallPlugProgress < 0.15 && prevWallPluggedRef.current) {
+        prevWallPluggedRef.current = false;
+        soundFx.unplug(sfxEnabled);
+      }
+      if (lf.laptopPlugProgress >= 0.97 && !prevDcPluggedRef.current) {
+        prevDcPluggedRef.current = true;
+        soundFx.plugIn(sfxEnabled);
+      } else if (lf.laptopPlugProgress < 0.15 && prevDcPluggedRef.current) {
+        prevDcPluggedRef.current = false;
+        soundFx.unplug(sfxEnabled);
       }
 
       const wallVisible = lf.wallPlugProgress > 0.04;
       const dcVisible = lf.laptopPlugProgress > 0.04;
 
-      let plugX = -0.20;
-      let plugY = THREE.MathUtils.lerp(0.90, 0.80, lf.wallPlugProgress);
-      let plugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.22, kioskFrontZ + 0.02, lf.wallPlugProgress);
+      // Exact recessed Type-F Schuko plug target: pins enter straight along -Z into [-0.22, 0.72, 0.14]
+      let plugX: number = SCHUKO_PORT_POS.x;
+      let plugY = THREE.MathUtils.lerp(0.84, SCHUKO_PORT_POS.y, lf.wallPlugProgress);
+      let plugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.22, kioskFrontZ, lf.wallPlugProgress);
       if (lf.wallPlugProgress > 0.01 && lf.wallPlugProgress < 0.99 && LIVE_HAND_POSITIONS.laptopRightValid) {
         const lock =
           THREE.MathUtils.smoothstep(lf.wallPlugProgress, 0.01, 0.14) *
-          (1 - THREE.MathUtils.smoothstep(lf.wallPlugProgress, 0.88, 0.99));
+          (1 - THREE.MathUtils.smoothstep(lf.wallPlugProgress, 0.86, 0.99));
         plugX = THREE.MathUtils.lerp(plugX, LIVE_HAND_POSITIONS.laptopRight.x, lock);
         plugY = THREE.MathUtils.lerp(plugY, LIVE_HAND_POSITIONS.laptopRight.y, lock);
         plugZ = THREE.MathUtils.lerp(plugZ, LIVE_HAND_POSITIONS.laptopRight.z, lock);
@@ -529,15 +726,16 @@ export const UseScenarios: React.FC = React.memo(() => {
         personalSchukoPlugRef.current.position.set(plugX, plugY, plugZ);
       }
 
-      const brickY = THREE.MathUtils.lerp(0.84, 0.335, Math.min(1, lf.wallPlugProgress * 1.15));
+      const brickY = THREE.MathUtils.lerp(0.82, 0.335, Math.min(1, lf.wallPlugProgress * 1.15));
       const brickZ = THREE.MathUtils.lerp(0.38, 0.34, lf.wallPlugProgress);
       if (personalBrickRef.current) {
         personalBrickRef.current.visible = wallVisible;
         personalBrickRef.current.position.set(-0.56, brickY, brickZ);
       }
 
-      P0.set(plugX, plugY, plugZ);
-      P1.set(-0.32, plugY - 0.18, plugZ + 0.12);
+      // Cord exits cleanly from back strain-relief boot of molded Schuko plug (+Z = +0.056)
+      P0.set(plugX, plugY, plugZ + 0.056);
+      P1.set(plugX - 0.10, plugY - 0.14, plugZ + 0.16);
       P2.set(-0.48, brickY + 0.12, brickZ - 0.08);
       P3.set(-0.56, brickY, brickZ);
       updateInstancedCord(personalWallCordRef.current, P0, P1, P2, P3, wallVisible);
@@ -566,16 +764,24 @@ export const UseScenarios: React.FC = React.memo(() => {
       updateInstancedPulses(personalDcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);
     }
 
-    // --- B. Phone USB User's Cable — USB PLUG PHYSICALLY HELD IN HER LEFT HAND WHILE INSERTING INTO KIOSK! ---
+    // --- B. Phone USB-C Cable — P0 LOCKED INTO station [+0.22, 0.90, 0.14], P3 LOCKED INTO BOTTOM OF HELD PHONE! ---
     if (pf && rootRef.current) {
+      if (pf.usbPlugProgress >= 0.97 && !prevUsbPluggedRef.current) {
+        prevUsbPluggedRef.current = true;
+        soundFx.plugIn(sfxEnabled);
+      } else if (pf.usbPlugProgress < 0.15 && prevUsbPluggedRef.current) {
+        prevUsbPluggedRef.current = false;
+        soundFx.unplug(sfxEnabled);
+      }
+
       const usbVis = pf.usbPlugProgress > 0.04;
-      let uPlugX = 0.20;
-      let uPlugY = THREE.MathUtils.lerp(0.90, 0.80, pf.usbPlugProgress);
-      let uPlugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.20, kioskFrontZ + 0.02, pf.usbPlugProgress);
+      let uPlugX: number = USB_C_PORT_POS.x;
+      let uPlugY = THREE.MathUtils.lerp(0.96, USB_C_PORT_POS.y, pf.usbPlugProgress);
+      let uPlugZ = THREE.MathUtils.lerp(kioskFrontZ + 0.20, kioskFrontZ, pf.usbPlugProgress);
       if (pf.usbPlugProgress > 0.01 && pf.usbPlugProgress < 0.99 && LIVE_HAND_POSITIONS.phoneLeftValid) {
         const lock =
           THREE.MathUtils.smoothstep(pf.usbPlugProgress, 0.01, 0.14) *
-          (1 - THREE.MathUtils.smoothstep(pf.usbPlugProgress, 0.88, 0.99));
+          (1 - THREE.MathUtils.smoothstep(pf.usbPlugProgress, 0.86, 0.99));
         uPlugX = THREE.MathUtils.lerp(uPlugX, LIVE_HAND_POSITIONS.phoneLeft.x, lock);
         uPlugY = THREE.MathUtils.lerp(uPlugY, LIVE_HAND_POSITIONS.phoneLeft.y, lock);
         uPlugZ = THREE.MathUtils.lerp(uPlugZ, LIVE_HAND_POSITIONS.phoneLeft.z, lock);
@@ -586,19 +792,50 @@ export const UseScenarios: React.FC = React.memo(() => {
         phoneUsbPlugRef.current.position.set(uPlugX, uPlugY, uPlugZ);
       }
 
-      let hasRHand = false;
-      if (phoneApiRef.current && phoneApiRef.current.getRightHandWorld(HAND_R_W)) {
-        rootRef.current.worldToLocal(HAND_R_W);
-        hasRHand = true;
-      }
-      if (!hasRHand) {
-        HAND_R_W.set(pf.userPos[0] - 0.1, pf.userPos[1] + 1.08, pf.userPos[2] - 0.22);
+      // Cache Bip01 R Hand bone once so P3 welds precisely into the smartphone's bottom USB-C port!
+      if (!phoneRHandBoneRef.current && phoneGroupRef.current) {
+        const found = phoneGroupRef.current.getObjectByName('Bip01 R Hand');
+        if (found) phoneRHandBoneRef.current = found;
       }
 
-      P0.set(uPlugX, uPlugY, uPlugZ);
-      P1.set(0.24, 0.66, uPlugZ + 0.20);
-      P2.set(HAND_R_W.x - 0.04, HAND_R_W.y - 0.18, HAND_R_W.z - 0.14);
-      P3.copy(HAND_R_W);
+      let hasPhonePort = false;
+      if (phoneRHandBoneRef.current) {
+        PHONE_PORT_W.copy(PHONE_BOTTOM_PORT_LOCAL);
+        phoneRHandBoneRef.current.localToWorld(PHONE_PORT_W);
+        rootRef.current.worldToLocal(PHONE_PORT_W);
+
+        PHONE_DIR_W.copy(PHONE_BOTTOM_TANGENT_LOCAL);
+        phoneRHandBoneRef.current.localToWorld(PHONE_DIR_W);
+        rootRef.current.worldToLocal(PHONE_DIR_W);
+        hasPhonePort = true;
+      } else if (phoneApiRef.current && phoneApiRef.current.getRightHandWorld(HAND_R_W)) {
+        rootRef.current.worldToLocal(HAND_R_W);
+        PHONE_PORT_W.set(HAND_R_W.x, HAND_R_W.y - 0.072, HAND_R_W.z);
+        PHONE_DIR_W.set(HAND_R_W.x, HAND_R_W.y - 0.19, HAND_R_W.z);
+        hasPhonePort = true;
+      }
+
+      if (!hasPhonePort) {
+        PHONE_PORT_W.set(pf.userPos[0] - 0.1, pf.userPos[1] + 1.02, pf.userPos[2] - 0.22);
+        PHONE_DIR_W.set(pf.userPos[0] - 0.1, pf.userPos[1] + 0.90, pf.userPos[2] - 0.22);
+      }
+
+      // Molded white USB-C plug boot sitting right inside the smartphone's bottom USB-C edge
+      if (phoneUsbPhoneTipRef.current) {
+        phoneUsbPhoneTipRef.current.visible = usbVis;
+        phoneUsbPhoneTipRef.current.position.copy(PHONE_PORT_W);
+        V_DIR.subVectors(PHONE_DIR_W, PHONE_PORT_W);
+        if (V_DIR.lengthSq() > 1e-6) {
+          V_DIR.normalize();
+          phoneUsbPhoneTipRef.current.quaternion.setFromUnitVectors(V_UP, V_DIR);
+        }
+      }
+
+      // P0 starts squarely at the USB-C plug rear boot (+Z = +0.036); P3 ends at phone bottom port!
+      P0.set(uPlugX, uPlugY, uPlugZ + 0.036);
+      P1.set(uPlugX, uPlugY - 0.12, uPlugZ + 0.20);
+      P2.copy(PHONE_DIR_W);
+      P3.copy(PHONE_PORT_W);
       updateInstancedCord(phoneUsbCordRef.current, P0, P1, P2, P3, usbVis);
       updateInstancedPulses(phoneUsbPulsesRef.current, P0, P1, P2, P3, pf.usbCharging, pulseT);
     }
@@ -611,8 +848,12 @@ export const UseScenarios: React.FC = React.memo(() => {
         rootRef.current.worldToLocal(HAND_L_W);
         rootRef.current.worldToLocal(HAND_R_W);
         P0.copy(HAND_L_W);
-        P1.copy(HAND_L_W).lerp(HAND_R_W, 0.33).add(new THREE.Vector3(0, -0.09, 0.04));
-        P2.copy(HAND_L_W).lerp(HAND_R_W, 0.67).add(new THREE.Vector3(0, -0.09, 0.04));
+        P1.copy(HAND_L_W).lerp(HAND_R_W, 0.33);
+        P1.y -= 0.09;
+        P1.z += 0.04;
+        P2.copy(HAND_L_W).lerp(HAND_R_W, 0.67);
+        P2.y -= 0.09;
+        P2.z += 0.04;
         P3.copy(HAND_R_W);
         updateInstancedCord(phonePbCordRef.current, P0, P1, P2, P3, true);
         updateInstancedPulses(phonePbPulsesRef.current, P0, P1, P2, P3, true, pulseT);
@@ -666,11 +907,28 @@ export const UseScenarios: React.FC = React.memo(() => {
             fallback={null}
           />
 
-          {/* Mode 1: Personal USB Plug & Cable connected to Kiosk USB port -> R Hand Phone */}
+          {/* Mode 1: Molded USB-C Plug (Kiosk Port Face) + Phone Bottom USB-C Tip + Cable */}
           <group ref={phoneUsbPlugRef} visible={false}>
-            <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-              <boxGeometry args={[0.028, 0.048, 0.018]} />
-              <meshStandardMaterial color="#f1f5f9" roughness={0.35} />
+            {/* Brushed metallic USB-C blade entering kiosk slot along -Z */}
+            <mesh position={[0, 0, -0.002]} castShadow>
+              <boxGeometry args={[0.024, 0.008, 0.012]} />
+              <meshStandardMaterial color="#cbd5e1" metalness={0.92} roughness={0.2} />
+            </mesh>
+            {/* Molded white/slate USB-C grip housing */}
+            <RoundedBox args={[0.028, 0.016, 0.032]} radius={0.004} smoothness={2} position={[0, 0, 0.016]} castShadow>
+              <meshStandardMaterial color="#e2e8f0" roughness={0.32} metalness={0.12} />
+            </RoundedBox>
+            {/* Strain relief boot facing +Z where cord P0 attaches */}
+            <mesh position={[0, 0, 0.034]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.0065, 0.0085, 0.012, 10]} />
+              <meshStandardMaterial color="#cbd5e1" roughness={0.45} />
+            </mesh>
+          </group>
+          {/* Matching Phone-End Molded USB-C Boot welded into bottom edge of smartphone */}
+          <group ref={phoneUsbPhoneTipRef} visible={false}>
+            <mesh position={[0, 0.010, 0]}>
+              <boxGeometry args={[0.014, 0.020, 0.008]} />
+              <meshStandardMaterial color="#f1f5f9" roughness={0.32} />
             </mesh>
           </group>
           <instancedMesh ref={phoneUsbCordRef} args={[undefined, undefined, CORD_SEGS]} visible={false}>
@@ -725,10 +983,24 @@ export const UseScenarios: React.FC = React.memo(() => {
             fallback={null}
           />
 
+          {/* Molded European Type-F Schuko Plug (twin pins enter recessed socket at [-0.22, 0.72, 0.14]) */}
           <group ref={personalSchukoPlugRef} visible={false}>
-            <mesh rotation={[Math.PI / 2, 0, 0]} castShadow>
-              <cylinderGeometry args={[0.022, 0.024, 0.055, 12]} />
-              <meshStandardMaterial color="#151a22" roughness={0.42} metalness={0.35} />
+            {/* Twin Round Brass/Nickel Pins facing -Z straight into ±0.0095m holes */}
+            {[-0.0095, 0.0095].map((px, i) => (
+              <mesh key={i} position={[px, 0, -0.008]} rotation={[Math.PI / 2, 0, 0]}>
+                <cylinderGeometry args={[0.0032, 0.0032, 0.022, 12]} />
+                <meshStandardMaterial color="#e2e8f0" metalness={0.94} roughness={0.18} />
+              </mesh>
+            ))}
+            {/* Cylindrical Schuko Grip Body seated flush in recessed well */}
+            <mesh position={[0, 0, 0.022]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+              <cylinderGeometry args={[0.020, 0.022, 0.044, 18]} />
+              <meshStandardMaterial color="#151a22" roughness={0.44} metalness={0.28} />
+            </mesh>
+            {/* Molded Strain-Relief Collar & Boot facing +Z */}
+            <mesh position={[0, 0, 0.050]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.008, 0.013, 0.018, 12]} />
+              <meshStandardMaterial color="#11161d" roughness={0.55} />
             </mesh>
           </group>
           <group ref={personalDcPlugRef} visible={false}>

@@ -51,7 +51,7 @@ export const HOTSPOTS: HotspotSpec[] = [
     subtitle: { fr: '4 Panneaux Monocristallins', en: '4 Monocrystalline Panels' },
     badge: { fr: 'Production Solaire', en: 'Solar Generation' },
     description: {
-      fr: "Toiture inclinée à haut rendement alimentant l'ensemble de la station via le régulateur MPPT. Intègre un éclairage LED chaud automatique au crépuscule et un ruban LED émeraude périmétrique.",
+      fr: "Toiture inclinée à haut rendement alimentant l'ensemble du hub solaire via le régulateur MPPT. Intègre un éclairage LED chaud automatique au crépuscule et un ruban LED émeraude périmétrique.",
       en: 'High-efficiency sloped canopy powering the entire hub via the MPPT controller. Features automatic dusk warm-white downlights and an emerald LED perimeter strip.',
     },
     specs: [
@@ -69,8 +69,8 @@ export const HOTSPOTS: HotspotSpec[] = [
     subtitle: { fr: 'Interface Tactile, NFC, QR & Alimentation', en: 'Digital Display, NFC, QR & Outlets' },
     badge: { fr: 'Multi-Équipements', en: 'Multi-Device' },
     description: {
-      fr: "Cœur interactif de la station regroupant l'écran d'accueil, le lecteur NFC, le QR Code d'identification et les sorties protégées USB-A/USB-C et prise 220 V (via onduleur).",
-      en: 'Interactive heart of the station housing the welcome screen, NFC reader, QR code scanner, and protected USB-A/USB-C fast ports plus 220V AC outlet (via inverter).',
+      fr: "Cœur interactif d’EcoCharge regroupant l'écran d'accueil, le lecteur NFC, le QR Code d'identification et les sorties protégées USB-A/USB-C et prise 220 V (via onduleur).",
+      en: 'Interactive heart of EcoCharge housing the welcome screen, NFC reader, QR code scanner, and protected USB-A/USB-C fast ports plus 220V AC outlet (via inverter).',
     },
     specs: [
       { label: { fr: 'Sortie AC', en: 'AC Output' }, value: { fr: 'Prise 220 V Type-E (Onduleur Pur Sinus)', en: '220V Type-E Outlet (Pure Sine Inverter)' } },
@@ -141,8 +141,8 @@ export const HOTSPOTS: HotspotSpec[] = [
     subtitle: { fr: 'Signalétique Pédagogique & Végétalisation', en: 'Eco Signage & Urban Greenery' },
     badge: { fr: 'Éco-Conception', en: 'Eco-Design' },
     description: {
-      fr: 'Totem rétroéclairé mettant en avant les trois piliers de la station (Énergie Solaire, Stockage Intelligent, Pour une ville verte), intégré dans un bac végétalisé urbain.',
-      en: 'Backlit totem highlighting the station’s three core pillars (Solar Energy, Smart Storage, For a Green City), integrated into an urban greenery planter.',
+      fr: 'Totem rétroéclairé mettant en avant les trois piliers d’EcoCharge (Énergie Solaire, Stockage Intelligent, Pour une ville verte), intégré dans un bac végétalisé urbain.',
+      en: 'Backlit totem highlighting EcoCharge’s three core pillars (Solar Energy, Smart Storage, For a Green City), integrated into an urban greenery planter.',
     },
     specs: [
       { label: { fr: 'Signalétique', en: 'Signage' }, value: { fr: 'Face rétroéclairée LED basse conso', en: 'Low-power backlit LED faceplate' } },
@@ -183,14 +183,14 @@ export const HOTSPOTS: HotspotSpec[] = [
       { label: { fr: 'Dalle & Conso', en: 'Display & Power' }, value: { fr: '75" Portrait QLED 3 500 nits (< 85 W moy.)', en: '75" Portrait QLED 3,500 nits (< 85 W avg)' } },
       { label: { fr: 'Hébergement', en: 'Ad Hosting' }, value: { fr: 'Cloud CDN + Sync 4G LTE + Cache SSD Local', en: 'Cloud CDN + 4G LTE Sync + Edge SSD Cache' } },
       { label: { fr: 'Capacité Régie', en: 'Ad Slots' }, value: { fr: 'Rotation dynamique 4–8 annonceurs / boucle', en: 'Dynamic 4–8 sponsor loop + live override' } },
-      { label: { fr: 'Revenus Estimés', en: 'Est. Revenue' }, value: { fr: '120 000 – 180 000 DA / mois / station', en: '120,000 – 180,000 DZD / month / hub' } },
+      { label: { fr: 'Revenus Estimés', en: 'Est. Revenue' }, value: { fr: '120 000 – 180 000 DA / mois / hub', en: '120,000 – 180,000 DZD / month / hub' } },
     ],
   },
 ];
 
 export const TEXT = {
   fr: {
-    brandSubtitle: 'Jumeau Numérique 3D • Station Solaire Intelligente',
+    brandSubtitle: 'Jumeau Numérique 3D • Hub Solaire Intelligent',
     solarLabel: 'Solaire',
     batteryLabel: 'Batterie LiFePO4',
     loadLabel: 'Consommation',
@@ -235,13 +235,13 @@ export const TEXT = {
     },
     scenarios: {
       title: 'Scénarios d’usage en direct',
-      subtitle: 'Observez chaque usager interagir avec la station ECOCHARGE.',
+      subtitle: 'Observez chaque usager interagir avec le hub solaire ECOCHARGE.',
       all: 'Plaza Active',
       allDesc: 'Tous les usagers actifs autour du hub urbain.',
       none: 'Maquette Seule',
       noneDesc: 'Vue architecturale pure sans personnages.',
       bike: 'Vélo Électrique',
-      bikeDesc: 'Stationnement rail, verrouillage auto & badge NFC.',
+      bikeDesc: 'Arrimage sur rail, verrouillage auto & badge NFC.',
       scooter: 'Trottinette',
       scooterDesc: 'Scan QR Code sur la borne et recharge rapide.',
       phone: 'Téléphone USB-C',
@@ -330,7 +330,7 @@ export const TEXT = {
       stream2Slider: 'Locations / jour',
       stream2Unit: '2,50 € / location',
       stream3Title: '3. Publicité Digitale & Panneaux',
-      stream3Desc: 'Affichage sponsorisé sur l’écran central et les flancs de la station.',
+      stream3Desc: 'Affichage sponsorisé sur l’écran central et les flancs du pavillon solaire.',
       stream3Slider: 'Campagnes locales actives',
       stream3Unit: '180 € / mois / annonceur',
       stream4Title: '4. Abonnements & Partenariats B2B',
@@ -489,7 +489,7 @@ export const TEXT = {
       stream2Slider: 'Rentals / day',
       stream2Unit: '€2.50 / rental',
       stream3Title: '3. Digital Screen & Panel Ads',
-      stream3Desc: 'Sponsored visuals on the central kiosk display and station side panels.',
+      stream3Desc: 'Sponsored visuals on the central kiosk display and EcoCharge side panels.',
       stream3Slider: 'Active local advertisers',
       stream3Unit: '€180 / mo / sponsor',
       stream4Title: '4. B2B & Municipal Subscriptions',

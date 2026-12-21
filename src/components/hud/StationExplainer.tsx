@@ -3,6 +3,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  Download,
   Maximize2,
   Minimize2,
   MonitorPlay,
@@ -19,6 +20,7 @@ import { ExplainerLang, STORY_CHAPTERS } from '../../utils/cinematicStory';
 export const StationExplainer: React.FC = () => {
   const {
     setPitchMode,
+    setCinematicMode,
     setActivePreset,
     setViewMode,
     setShowDimensions,
@@ -158,6 +160,12 @@ export const StationExplainer: React.FC = () => {
     setPitchMode(false);
   };
 
+  const handleExportMp4 = () => {
+    stopAudio();
+    setPitchMode(false);
+    setCinematicMode(true);
+  };
+
   const handleChapterAction = () => {
     if (chapter.id === 'kiosk') {
       setShowKioskModal(true);
@@ -226,6 +234,15 @@ export const StationExplainer: React.FC = () => {
           className="p-1 rounded-full text-white/75 hover:text-white disabled:opacity-30"
         >
           {isRtl ? <ChevronLeft className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
+        </button>
+        <button
+          type="button"
+          onClick={handleExportMp4}
+          title={expLang === 'ar' ? 'تسجيل وتحميل فيديو MP4' : 'Télécharger MP4 (Mode Cinéma)'}
+          aria-label={expLang === 'ar' ? 'تحميل فيديو MP4' : 'Télécharger MP4'}
+          className="p-1 rounded-full text-sky-300 hover:text-sky-200"
+        >
+          <Download className="w-3.5 h-3.5" />
         </button>
         <button
           type="button"
@@ -373,6 +390,16 @@ export const StationExplainer: React.FC = () => {
             <span>{copy.actionLabel}</span>
           </button>
         )}
+
+        <button
+          type="button"
+          onClick={handleExportMp4}
+          title={expLang === 'ar' ? 'تسجيل وتحميل فيديو MP4 بجودة عالية' : 'Lancer le Mode Cinéma et télécharger la vidéo MP4'}
+          className="w-full py-1.5 px-3 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-sky-200 text-[11px] font-semibold flex items-center justify-center gap-1.5 transition-all"
+        >
+          <Download className="w-3 h-3" />
+          <span>{expLang === 'ar' ? 'تحميل فيديو MP4' : 'Télécharger MP4'}</span>
+        </button>
       </div>
 
       <div className="px-3 py-2 bg-white/5 border-t border-white/10 flex items-center justify-between gap-2">

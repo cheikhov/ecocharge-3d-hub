@@ -6,10 +6,63 @@ import {
   Avatar,
   AvatarAnimator,
   ClipSet,
+  clipInfo,
   clipSkeletonFor,
   loadAvatar,
   loadClipSet,
 } from 'rocketbox-threejs';
+
+// Verified native root-motion speeds (m/s) parsed directly from public/models/avatars/rocketbox-anims-*.glb
+const CLIP_NATIVE_SPEEDS: Record<'male' | 'female', { stroll: number; walk: number }> = {
+  male: { stroll: 0.693, walk: 1.012 },
+  female: { stroll: 0.926, walk: 1.214 },
+};
+
+function isLocomotionClip(clip: RocketboxClipName): boolean {
+  return clip === 'walk' || clip === 'stroll';
+}
+
+function clipHasLegTracks(clip: THREE.AnimationClip): boolean {
+  for (let i = 0; i < clip.tracks.length; i++) {
+    const n = clip.tracks[i].name.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (n.includes('bip01lthigh') || n.includes('bip01rthigh')) return true;
+  }
+  return false;
+}
+
+function resolveClipWithFallback(
+  clipSet: ClipSet,
+  avatar: Avatar,
+  requested: RocketboxClipName
+): { clip: THREE.AnimationClip | undefined; resolvedName: RocketboxClipName } {
+  if (isLocomotionClip(requested)) {
+    const primary = clipSet.clipFor(requested, avatar);
+    if (primary) return { clip: primary, resolvedName: requested };
+    const altName: RocketboxClipName = requested === 'stroll' ? 'walk' : 'stroll';
+    const alt = clipSet.clipFor(altName, avatar);
+    if (alt) return { clip: alt, resolvedName: altName };
+  } else {
+    const direct = clipSet.clipFor(requested, avatar);
+    if (direct) return { clip: direct, resolvedName: requested };
+  }
+  const breathe = clipSet.clipFor('idle_breathe', avatar);
+  if (breathe) return { clip: breathe, resolvedName: 'idle_breathe' };
+  const idle = clipSet.clipFor('idle', avatar);
+  return { clip: idle, resolvedName: 'idle' };
+}
+
+function pickOptimalLocomotionClip(
+  speed: number,
+  current: RocketboxClipName,
+  skeleton: 'male' | 'female'
+): 'stroll' | 'walk' {
+  const strollSpeed = CLIP_NATIVE_SPEEDS[skeleton].stroll;
+  // Hysteresis prevents clip flickering around the stroll/walk transition speed
+  if (current === 'walk') {
+    return speed < strollSpeed * 1.02 ? 'stroll' : 'walk';
+  }
+  return speed > strollSpeed * 1.20 ? 'walk' : 'stroll';
+}
 
 export type RocketboxAvatarId =
   | 'Male_Adult_04'
@@ -446,12 +499,20 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
   const avatarObjRef = useRef<Avatar | null>(null);
   const currentClipRef = useRef<RocketboxClipName>(clipName);
   const desiredClipRef = useRef<RocketboxClipName>(clipName);
+  const skeletonRef = useRef<'male' | 'female'>(avatarId.startsWith('Female') ? 'female' : 'male');
+  const activeClipNativeSpeedRef = useRef<number>(
+    avatarId.startsWith('Female') ? CLIP_NATIVE_SPEEDS.female.walk : CLIP_NATIVE_SPEEDS.male.walk
+  );
+  const activeClipHasLegTracksRef = useRef(true);
   const initializedRef = useRef(false);
   const prevPosRef = useRef<{ x: number; y: number; z: number; valid: boolean }>({ x: position[0], y: position[1], z: position[2], valid: false });
   const smoothSpeedRef = useRef(0);
   const smoothClimbVyRef = useRef(0);
   const smoothTimeScaleRef = useRef(1);
+  const smoothDirSignRef = useRef<1 | -1>(1);
+  const gaitPhaseRef = useRef(0);
   const idleHoldTimeRef = useRef(0);
+  const walkOverrideActiveRef = useRef(false);
   const smoothLeanRef = useRef(0);
   const smoothCrouchRef = useRef(0);
   const smoothHeadTurnRef = useRef(0);
@@ -511,34 +572,55 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
   const leftWRef = useRef(0);
   const rightWRef = useRef(0);
 
-  const applyClipNow = useCallback((nextClip: RocketboxClipName) => {
-    if (currentClipRef.current === nextClip) return;
+  const applyClipNow = useCallback((nextClip: RocketboxClipName, initialTimeScale?: number) => {
+    if (currentClipRef.current === nextClip && activeActionRef.current) return;
     const animator = animatorRef.current;
     const clipSet = clipSetRef.current;
     const avatar = avatarObjRef.current;
     if (!animator || !clipSet || !avatar) return;
-    const clip =
-      clipSet.clipFor(nextClip, avatar) ??
-      clipSet.clipFor('idle_breathe', avatar) ??
-      clipSet.clipFor('idle', avatar);
-    if (clip) {
-      const action = animator.play(clip, { loop: true, fade: 0.28 });
-      if (action) {
-        // Ping-pong short idle_breathe clip so there is ZERO end-to-start loop snap every 2.7 seconds!
-        if (nextClip === 'idle_breathe') {
-          action.setLoop(THREE.LoopPingPong, Infinity);
-          action.timeScale = 0.72;
-        } else if (nextClip === 'sit_chair_idle') {
-          action.setLoop(THREE.LoopPingPong, Infinity);
-          action.timeScale = 0.65;
-        } else {
-          action.setLoop(THREE.LoopRepeat, Infinity);
-          action.timeScale = 1.0;
+
+    const { clip, resolvedName } = resolveClipWithFallback(clipSet, avatar, nextClip);
+    if (!clip) return;
+    if (currentClipRef.current === resolvedName && activeActionRef.current) return;
+
+    const prevName = currentClipRef.current;
+    const prevAction = activeActionRef.current;
+    const prevPhase =
+      isLocomotionClip(prevName) && prevAction
+        ? ((prevAction.time % Math.max(prevAction.getClip().duration, 0.1)) + Math.max(prevAction.getClip().duration, 0.1)) %
+          Math.max(prevAction.getClip().duration, 0.1) /
+          Math.max(prevAction.getClip().duration, 0.1)
+        : null;
+
+    const nativeSpeed =
+      clipInfo(clip)?.speed ??
+      (resolvedName === 'stroll'
+        ? CLIP_NATIVE_SPEEDS[skeletonRef.current].stroll
+        : CLIP_NATIVE_SPEEDS[skeletonRef.current].walk);
+    activeClipNativeSpeedRef.current = nativeSpeed > 0.1 ? nativeSpeed : 1.0;
+    activeClipHasLegTracksRef.current = isLocomotionClip(resolvedName) ? clipHasLegTracks(clip) : true;
+
+    const fadeDur = isLocomotionClip(prevName) && isLocomotionClip(resolvedName) ? 0.22 : isLocomotionClip(resolvedName) ? 0.18 : 0.28;
+    const action = animator.play(clip, { loop: true, fade: fadeDur });
+    if (action) {
+      // Ping-pong short idle_breathe/sit clips so there is ZERO end-to-start loop snap!
+      if (resolvedName === 'idle_breathe') {
+        action.setLoop(THREE.LoopPingPong, Infinity);
+        action.timeScale = initialTimeScale ?? 0.72;
+      } else if (resolvedName === 'sit_chair_idle') {
+        action.setLoop(THREE.LoopPingPong, Infinity);
+        action.timeScale = initialTimeScale ?? 0.65;
+      } else {
+        action.setLoop(THREE.LoopRepeat, Infinity);
+        // Align normalized stride phase when blending stroll <-> walk so feet never stutter mid-stride
+        if (prevPhase !== null && isLocomotionClip(resolvedName) && clip.duration > 0.1) {
+          action.time = prevPhase * clip.duration;
         }
-        activeActionRef.current = action;
+        action.timeScale = initialTimeScale ?? 1.0;
       }
-      currentClipRef.current = nextClip;
+      activeActionRef.current = action;
     }
+    currentClipRef.current = resolvedName;
   }, []);
 
   const switchClip = useCallback((nextClip: RocketboxClipName) => {
@@ -703,22 +785,43 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         handPropsMeshesRef.current = propMeshes;
 
         const detected = clipSkeletonFor(localClone) ?? (avatarId.startsWith('Female') ? 'female' : 'male');
+        skeletonRef.current = detected;
         const clipSet = await getCachedClipSet(detected);
         if (!alive) {
           localClone.dispose();
           return;
         }
 
-        const animator = new AvatarAnimator(localClone, { inPlace: true, fade: 0.22 });
-        const initialClip =
-          clipSet.clipFor(clipName, localClone) ??
-          clipSet.clipFor('idle_breathe', localClone) ??
-          clipSet.clipFor('idle', localClone);
+        const animator = new AvatarAnimator(localClone, { inPlace: true, fade: 0.20 });
+        const startClipName = desiredClipRef.current || clipName;
+        const { clip: initialClip, resolvedName: initialResolved } = resolveClipWithFallback(
+          clipSet,
+          localClone,
+          startClipName
+        );
         if (initialClip) {
+          const nativeSpeed =
+            clipInfo(initialClip)?.speed ??
+            (initialResolved === 'stroll'
+              ? CLIP_NATIVE_SPEEDS[detected].stroll
+              : CLIP_NATIVE_SPEEDS[detected].walk);
+          activeClipNativeSpeedRef.current = nativeSpeed > 0.1 ? nativeSpeed : 1.0;
+          activeClipHasLegTracksRef.current = isLocomotionClip(initialResolved) ? clipHasLegTracks(initialClip) : true;
+
           const action = animator.play(initialClip, { loop: true, fade: 0 });
           if (action) {
-            if (timeOffset > 0) {
-              action.time = timeOffset % Math.max(initialClip.duration, 0.1);
+            if (initialResolved === 'idle_breathe') {
+              action.setLoop(THREE.LoopPingPong, Infinity);
+              action.timeScale = 0.72;
+            } else if (initialResolved === 'sit_chair_idle') {
+              action.setLoop(THREE.LoopPingPong, Infinity);
+              action.timeScale = 0.65;
+            } else {
+              action.setLoop(THREE.LoopRepeat, Infinity);
+              action.timeScale = 1.0;
+            }
+            if (timeOffset > 0 && initialClip.duration > 0.1) {
+              action.time = timeOffset % initialClip.duration;
             }
             activeActionRef.current = action;
           }
@@ -728,8 +831,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         animatorRef.current = animator;
         clipSetRef.current = clipSet;
         avatarObjRef.current = localClone;
-        currentClipRef.current = clipName;
-        desiredClipRef.current = clipName;
+        currentClipRef.current = initialResolved;
         initializedRef.current = true;
         setInstance(localClone);
       } catch (err) {
@@ -787,7 +889,10 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
   }, [onFrameUpdate, position, rotationY, instance]);
 
   useFrame((state, delta) => {
-    const dt = Math.min(delta, 0.05);
+    const rawDt = Math.max(delta, 0.001);
+    const dt = Math.min(rawDt, 0.05);
+    // Keep wall-clock choreography & mixer playback locked 1:1 even during FPS dips on integrated GPUs
+    const animDt = Math.min(rawDt, 0.12);
     const grp = groupRef.current;
 
     if (onFrameUpdate && grp) {
@@ -805,11 +910,14 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         grp.rotation.y = smoothYawRef.current;
       }
 
-      // 2. Measure true horizontal ground velocity + vertical climb velocity (zero moonwalking, natural step climbing!)
+      // 2. Measure true wall-clock horizontal ground velocity, direction & climb velocity
       if (!prevPosRef.current.valid || !grp.visible) {
         prevPosRef.current = { x: grp.position.x, y: grp.position.y, z: grp.position.z, valid: grp.visible };
         smoothSpeedRef.current = 0;
         smoothClimbVyRef.current = 0;
+        smoothDirSignRef.current = 1;
+        idleHoldTimeRef.current = 0;
+        walkOverrideActiveRef.current = false;
       } else {
         const dx = grp.position.x - prevPosRef.current.x;
         const dy = grp.position.y - prevPosRef.current.y;
@@ -819,30 +927,95 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         prevPosRef.current.y = grp.position.y;
         prevPosRef.current.z = grp.position.z;
 
-        // Ignore sudden teleports (e.g., animation replay reset > 1.2m in one frame)
-        const instSpeed = stepDist > 1.2 ? smoothSpeedRef.current : stepDist / Math.max(dt, 0.004);
-        const instVy = stepDist > 1.2 ? 0 : dy / Math.max(dt, 0.004);
-        smoothSpeedRef.current = THREE.MathUtils.damp(smoothSpeedRef.current, instSpeed, 12, dt);
-        smoothClimbVyRef.current = THREE.MathUtils.damp(smoothClimbVyRef.current, instVy, 10, dt);
+        // Divide by true frame elapsed (capped at 0.25s) so UseScenarios' performance.now() motion matches 1:1
+        const measDt = Math.min(rawDt, 0.25);
+        // Ignore sudden teleports (e.g., animation replay reset > 1.5m in one frame)
+        const isTeleport = stepDist > 1.5;
+        const instSpeed = isTeleport ? smoothSpeedRef.current : Math.min(stepDist / measDt, 3.2);
+        const instVy = isTeleport ? 0 : dy / measDt;
+        const speedLambda = instSpeed > smoothSpeedRef.current && smoothSpeedRef.current < 0.12 ? 18 : 13;
+        smoothSpeedRef.current = THREE.MathUtils.damp(smoothSpeedRef.current, instSpeed, speedLambda, animDt);
+        smoothClimbVyRef.current = THREE.MathUtils.damp(smoothClimbVyRef.current, instVy, 10, animDt);
+
+        // Reverse-step detection (hysteresis) so backing a bike/scooter down a ramp NEVER moonwalks
+        if (!isTeleport && stepDist > 0.002 && smoothSpeedRef.current > 0.12) {
+          const fwdX = Math.sin(smoothYawRef.current);
+          const fwdZ = Math.cos(smoothYawRef.current);
+          const forwardDot = (dx * fwdX + dz * fwdZ) / stepDist;
+          if (smoothDirSignRef.current === 1 && forwardDot < -0.35) {
+            smoothDirSignRef.current = -1;
+          } else if (smoothDirSignRef.current === -1 && forwardDot > -0.15) {
+            smoothDirSignRef.current = 1;
+          }
+        }
       }
 
-      // 3. Smooth velocity-coupled gait with hysteresis (zero mid-stride stutter or frantic leg pumping!)
+      // 3. True ground-matched locomotion selection & exact stride-speed timeScale coupling
       const wantClip = desiredClipRef.current;
-      if (wantClip === 'walk' || wantClip === 'stroll') {
-        if (smoothSpeedRef.current < 0.05) {
-          idleHoldTimeRef.current += dt;
+      const isCrouching = (ikCmdRef.current.crouch ?? 0) > 0.12;
+      const isStandingIdle = wantClip === 'idle_breathe' || wantClip === 'idle';
+      const wantsLoco = isLocomotionClip(wantClip);
+
+      // Automatically engage walking when a standing-idle commuter is genuinely translating (e.g. step-in/step-back)
+      if (isStandingIdle && !isCrouching) {
+        if (smoothSpeedRef.current > 0.24) {
+          walkOverrideActiveRef.current = true;
+        } else if (smoothSpeedRef.current < 0.10) {
+          walkOverrideActiveRef.current = false;
+        }
+      } else {
+        walkOverrideActiveRef.current = false;
+      }
+
+      const driveLocomotion = wantsLoco || walkOverrideActiveRef.current;
+      if (driveLocomotion && !isCrouching) {
+        if (smoothSpeedRef.current < 0.04) {
+          idleHoldTimeRef.current += animDt;
         } else {
           idleHoldTimeRef.current = 0;
         }
 
-        if (idleHoldTimeRef.current > 0.14) {
-          applyClipNow('idle_breathe');
-          easing.damp(smoothTimeScaleRef, 'current', 0.72, 0.16, dt);
+        if (idleHoldTimeRef.current > 0.18) {
+          applyClipNow('idle_breathe', 0.72);
+          easing.damp(smoothTimeScaleRef, 'current', 0.72, 0.14, animDt);
         } else {
-          applyClipNow(wantClip);
-          const refSpeed = wantClip === 'stroll' ? 1.05 : 1.24;
-          const targetScale = THREE.MathUtils.clamp(smoothSpeedRef.current / refSpeed, 0.76, 1.15);
-          easing.damp(smoothTimeScaleRef, 'current', targetScale, 0.16, dt);
+          const optimalClip = pickOptimalLocomotionClip(
+            smoothSpeedRef.current,
+            currentClipRef.current,
+            skeletonRef.current
+          );
+          const wasLocomotion = isLocomotionClip(currentClipRef.current);
+          const effectiveScale = Math.max(scale, 0.2);
+
+          // Switch to optimal stride clip first so activeClipNativeSpeedRef matches the actual clip playing
+          if (currentClipRef.current !== optimalClip) {
+            const targetNative =
+              optimalClip === 'stroll'
+                ? CLIP_NATIVE_SPEEDS[skeletonRef.current].stroll
+                : CLIP_NATIVE_SPEEDS[skeletonRef.current].walk;
+            const initialSpeed = Math.max(smoothSpeedRef.current, 0.35);
+            const initScale =
+              THREE.MathUtils.clamp(initialSpeed / Math.max(targetNative * effectiveScale, 0.25), 0.42, 1.95) *
+              smoothDirSignRef.current;
+            applyClipNow(optimalClip, initScale);
+            if (!wasLocomotion) {
+              smoothTimeScaleRef.current = initScale;
+            }
+          }
+
+          // Exact foot-to-ground coupling using clip's true GLB root-motion speed (zero sliding / zero skating!)
+          const clipNative = Math.max(activeClipNativeSpeedRef.current * effectiveScale, 0.25);
+          const rawRatio = smoothSpeedRef.current / clipNative;
+          const targetMag = THREE.MathUtils.clamp(rawRatio, 0.40, 1.95);
+          const targetScale = targetMag * smoothDirSignRef.current;
+          if (!wasLocomotion || Math.sign(smoothTimeScaleRef.current) !== Math.sign(targetScale)) {
+            smoothTimeScaleRef.current = targetScale;
+          } else {
+            easing.damp(smoothTimeScaleRef, 'current', targetScale, 0.08, animDt);
+          }
+
+          // Advance procedural fallback phase only if the GLB clip ever lacked leg tracks
+          gaitPhaseRef.current += animDt * Math.abs(smoothTimeScaleRef.current) * Math.PI * 1.65 * smoothDirSignRef.current;
         }
         if (activeActionRef.current) {
           activeActionRef.current.timeScale = smoothTimeScaleRef.current;
@@ -851,7 +1024,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         idleHoldTimeRef.current = 0;
         applyClipNow(wantClip);
         const idleScale = wantClip === 'idle_breathe' ? 0.72 : wantClip === 'sit_chair_idle' ? 0.65 : 1.0;
-        easing.damp(smoothTimeScaleRef, 'current', idleScale, 0.16, dt);
+        easing.damp(smoothTimeScaleRef, 'current', idleScale, 0.14, animDt);
         if (activeActionRef.current) {
           activeActionRef.current.timeScale = smoothTimeScaleRef.current;
         }
@@ -859,7 +1032,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
     }
 
     if (animatorRef.current && initializedRef.current) {
-      animatorRef.current.update(dt);
+      animatorRef.current.update(animDt);
     }
 
     // Apply natural Spine/Waist Forward Lean + Head Look-Down BEFORE 2-Bone Arm IK so hands physically reach & plug in!
@@ -919,6 +1092,22 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         applyWorldPitch(bones.rThigh, -cTheta);
         applyWorldPitch(bones.rCalf, 2 * cTheta);
         applyWorldPitch(bones.rFoot, -cTheta);
+      } else if (
+        isLocomotionClip(currentClipRef.current) &&
+        !activeClipHasLegTracksRef.current &&
+        smoothSpeedRef.current > 0.08
+      ) {
+        // Procedural leg swing safety ONLY if a GLB clip lacks leg rotation tracks
+        const amp = THREE.MathUtils.clamp(smoothSpeedRef.current * 0.34, 0.18, 0.48);
+        const ph = gaitPhaseRef.current;
+        const lSwing = Math.sin(ph) * amp;
+        const rSwing = -lSwing;
+        const lKnee = Math.max(0, Math.cos(ph)) * amp * 0.85;
+        const rKnee = Math.max(0, -Math.cos(ph)) * amp * 0.85;
+        applyWorldPitch(bones.lThigh, -lSwing);
+        applyWorldPitch(bones.lCalf, lKnee);
+        applyWorldPitch(bones.rThigh, -rSwing);
+        applyWorldPitch(bones.rCalf, rKnee);
       }
 
       // 2. Natural forward waist/spine bend + downward head look toward socket!
@@ -1033,11 +1222,6 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
       }
     }
   });
-
-  const innerPos = useMemo<[number, number, number]>(
-    () => (clipName === 'sit_chair_idle' ? [0, 0.01, -0.09] : [0, 0, 0]),
-    [clipName]
-  );
 
   if (!instance) {
     return <>{fallback}</>;

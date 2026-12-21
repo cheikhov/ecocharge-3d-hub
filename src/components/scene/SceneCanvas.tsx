@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Environment, Lightformer, OrbitControls, PerformanceMonitor, useProgress } from '@react-three/drei';
@@ -253,6 +253,12 @@ export const SceneCanvas: React.FC = () => {
   }, [avatarsReady, gltfActive, gltfProgress, curtainDismissed, replayAllArrivals]);
 
   const overcastEnvTex = useMemo(() => createOvercastUrbanHdriTexture(), []);
+  useEffect(() => {
+    return () => {
+      overcastEnvTex.dispose();
+    };
+  }, [overcastEnvTex]);
+
   const skyPalette = useMemo(
     () => computeSkyPalette(sunRatio, powerOutage),
     [sunRatio, powerOutage]
@@ -263,35 +269,50 @@ export const SceneCanvas: React.FC = () => {
   const ambientIntensity = powerOutage ? 0.12 : 0.14 + sunRatio * 0.12;
   const hemiIntensity = powerOutage ? 0.18 : 0.30 + sunRatio * 0.34;
   const sunColor = sunRatio < 0.25 ? '#93c5fd' : sunRatio < 0.58 ? '#ffd086' : '#ffefd2';
-  const sunPos: [number, number, number] = [
-    -2.5 + sunRatio * 10.5,
-    4.8 + sunRatio * 6.5,
-    8.2,
-  ];
+  const sunPos = useMemo<[number, number, number]>(
+    () => [-2.5 + sunRatio * 10.5, 4.8 + sunRatio * 6.5, 8.2],
+    [sunRatio]
+  );
 
   const dpr: number | [number, number] = isEco ? 1 : qualityMode === 'balanced' ? [1, 1.25] : [1, 1.5];
-  const shadowSize = isEco ? 512 : 2048;
+  const shadowSize = isEco ? 512 : qualityMode === 'balanced' ? 1024 : 2048;
+
+  const cameraConfig = useMemo(
+    () => ({ position: [0.35, 2.22, 11.45] as [number, number, number], fov: 40, near: 0.1, far: 95 }),
+    []
+  );
+  // preserveDrawingBuffer is intentionally kept true for crisp MP4/frame capture in CinematicModeOverlay.
+  // antialias is disabled because EffectComposer (multisampling={0}) handles !isEco offscreen and eco disables MSAA.
+  const glConfig = useMemo(
+    () => ({
+      antialias: false,
+      preserveDrawingBuffer: true,
+      powerPreference: 'high-performance' as const,
+      toneMapping: THREE.ACESFilmicToneMapping,
+      toneMappingExposure: 0.96,
+    }),
+    []
+  );
+  const handleCreated = useCallback(({ gl }: { gl: THREE.WebGLRenderer }) => {
+    gl.toneMapping = THREE.ACESFilmicToneMapping;
+    gl.toneMappingExposure = 0.96;
+  }, []);
+  const handlePointerMissed = useCallback(() => setSelectedHotspot(null), [setSelectedHotspot]);
+  const handlePerfDecline = useCallback(() => {
+    if (qualityMode !== 'eco') setQualityMode('eco');
+  }, [qualityMode, setQualityMode]);
 
   return (
     <div className="absolute inset-0 w-full h-full">
       <Canvas
         shadows={isEco ? false : 'soft'}
         dpr={dpr}
-        camera={{ position: [0.35, 2.22, 11.45], fov: 40, near: 0.1, far: 95 }}
-        gl={{
-          antialias: !isEco,
-          preserveDrawingBuffer: true,
-          powerPreference: 'high-performance',
-          toneMapping: THREE.ACESFilmicToneMapping,
-          toneMappingExposure: 0.96,
-        }}
-        onCreated={({ gl }) => {
-          gl.toneMapping = THREE.ACESFilmicToneMapping;
-          gl.toneMappingExposure = 0.96;
-        }}
-        onPointerMissed={() => setSelectedHotspot(null)}
+        camera={cameraConfig}
+        gl={glConfig}
+        onCreated={handleCreated}
+        onPointerMissed={handlePointerMissed}
       >
-        <PerformanceMonitor onDecline={() => setQualityMode('eco')} />
+        <PerformanceMonitor onDecline={handlePerfDecline} />
         <color attach="background" args={[skyPalette.horizonHex]} />
         <fog attach="fog" args={[skyPalette.horizonHex, 25, 64]} />
 
@@ -328,7 +349,7 @@ export const SceneCanvas: React.FC = () => {
         {/* Lightweight 256px Sunlit Algerian Mediterranean HDRI Environment Map (baked once at startup, frames={1}) */}
         <Environment resolution={256} frames={1}>
           <mesh scale={[-1, 1, 1]}>
-            <sphereGeometry args={[24, 32, 20]} />
+            <sphereGeometry args={[24, 24, 16]} />
             <meshBasicMaterial map={overcastEnvTex} side={THREE.BackSide} toneMapped={false} />
           </mesh>
           <Lightformer
@@ -382,7 +403,7 @@ export const SceneCanvas: React.FC = () => {
               luminanceThreshold={1.1}
               luminanceSmoothing={0.16}
               intensity={0.42}
-              levels={4}
+              levels={qualityMode === 'high' ? 4 : 3}
             />
           </EffectComposer>
         )}

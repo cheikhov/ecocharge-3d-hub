@@ -1,9 +1,15 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { BookOpen, Cpu, CreditCard, Eye, Film, Layers, Leaf, MonitorPlay, Sparkles } from 'lucide-react';
 import { TEXT } from '../../i18n/translations';
 import { useStationStore, ViewMode } from '../../store/useStationStore';
 
-export const TopBar: React.FC = () => {
+const VIEW_MODE_ITEMS = [
+  { id: 'normal' as ViewMode, labelKey: 'viewNormal' as const, Icon: Eye },
+  { id: 'exploded' as ViewMode, labelKey: 'viewExploded' as const, Icon: Layers },
+  { id: 'xray' as ViewMode, labelKey: 'viewXray' as const, Icon: Cpu },
+] as const;
+
+export const TopBar: React.FC = React.memo(() => {
   const {
     lang,
     setLang,
@@ -23,18 +29,47 @@ export const TopBar: React.FC = () => {
     setActivePreset,
   } = useStationStore();
 
+  const handleViewChange = useCallback(
+    (mode: ViewMode) => {
+      setViewMode(mode);
+      if (mode === 'xray' || mode === 'exploded') {
+        setActivePreset('electronics');
+      } else {
+        setActivePreset('overview');
+      }
+    },
+    [setActivePreset, setViewMode]
+  );
+
+  const handlePayClick = useCallback(() => {
+    setActivePreset('kiosk');
+    setShowKioskModal(true);
+  }, [setActivePreset, setShowKioskModal]);
+
+  const handleAdClick = useCallback(() => {
+    setActivePreset('ecomedia');
+    setShowAdModal(true);
+  }, [setActivePreset, setShowAdModal]);
+
+  const handlePitchToggle = useCallback(() => {
+    setPitchMode(!pitchMode);
+  }, [pitchMode, setPitchMode]);
+
+  const handleCinemaClick = useCallback(() => {
+    setPitchMode(false);
+    setCinematicMode(true);
+  }, [setCinematicMode, setPitchMode]);
+
+  const handleBusinessClick = useCallback(() => {
+    setShowBusinessModal(true);
+  }, [setShowBusinessModal]);
+
+  const handleLangFr = useCallback(() => setLang('fr'), [setLang]);
+  const handleLangEn = useCallback(() => setLang('en'), [setLang]);
+
   if (cinematicMode) return null;
 
   const t = TEXT[lang];
-
-  const handleViewChange = (mode: ViewMode) => {
-    setViewMode(mode);
-    if (mode === 'xray' || mode === 'exploded') {
-      setActivePreset('electronics');
-    } else {
-      setActivePreset('overview');
-    }
-  };
 
   return (
     <header className="pointer-events-none fixed top-4 left-4 right-4 z-30 flex items-center justify-between gap-3">
@@ -54,7 +89,7 @@ export const TopBar: React.FC = () => {
                   : 'bg-emerald-400'
             }`}
           />
-          <span className="hidden md:inline text-[11px] font-medium text-white/60">
+          <span className="hidden md:inline text-[11px] font-medium tabular-nums text-white/60">
             {(solarWatts / 1000).toFixed(2)} kW · {Math.round(batterySoc)}%
           </span>
         </div>
@@ -62,13 +97,7 @@ export const TopBar: React.FC = () => {
 
       {/* Center Compact View Switcher */}
       <div className="pointer-events-auto apple-glass rounded-full p-1 flex items-center gap-0.5 shrink-0">
-        {(
-          [
-            { id: 'normal' as ViewMode, label: t.viewNormal, Icon: Eye },
-            { id: 'exploded' as ViewMode, label: t.viewExploded, Icon: Layers },
-            { id: 'xray' as ViewMode, label: t.viewXray, Icon: Cpu },
-          ] as const
-        ).map(({ id, label, Icon }) => {
+        {VIEW_MODE_ITEMS.map(({ id, labelKey, Icon }) => {
           const active = viewMode === id;
           return (
             <button
@@ -82,7 +111,7 @@ export const TopBar: React.FC = () => {
               }`}
             >
               <Icon className="w-3.5 h-3.5 shrink-0" />
-              <span className="hidden sm:inline">{label}</span>
+              <span className="hidden sm:inline">{t[labelKey]}</span>
             </button>
           );
         })}
@@ -92,10 +121,7 @@ export const TopBar: React.FC = () => {
       <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
         <button
           type="button"
-          onClick={() => {
-            setActivePreset('kiosk');
-            setShowKioskModal(true);
-          }}
+          onClick={handlePayClick}
           className="apple-glass rounded-full px-3 py-2 text-xs font-semibold text-sky-200 hover:text-white hover:bg-sky-500/20 border border-sky-400/30 flex items-center gap-1.5 whitespace-nowrap transition-all"
         >
           <CreditCard className="w-3.5 h-3.5 text-sky-300 shrink-0" />
@@ -104,10 +130,7 @@ export const TopBar: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => {
-            setActivePreset('ecomedia');
-            setShowAdModal(true);
-          }}
+          onClick={handleAdClick}
           className="apple-glass rounded-full px-3 py-2 text-xs font-semibold text-amber-200 hover:text-white hover:bg-amber-500/20 border border-amber-400/35 flex items-center gap-1.5 whitespace-nowrap transition-all"
         >
           <MonitorPlay className="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -116,7 +139,7 @@ export const TopBar: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setPitchMode(!pitchMode)}
+          onClick={handlePitchToggle}
           className={`rounded-full px-3 py-2 text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap transition-all shadow-lg ${
             pitchMode
               ? 'bg-emerald-400 text-slate-950'
@@ -136,10 +159,7 @@ export const TopBar: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => {
-            setPitchMode(false);
-            setCinematicMode(true);
-          }}
+          onClick={handleCinemaClick}
           className="apple-glass rounded-full px-3 py-2 text-xs font-semibold bg-rose-500/18 hover:bg-rose-500/30 text-rose-100 border border-rose-400/40 flex items-center gap-1.5 whitespace-nowrap transition-all shadow-lg"
         >
           <Film className="w-3.5 h-3.5 text-rose-300 shrink-0" />
@@ -148,7 +168,7 @@ export const TopBar: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setShowBusinessModal(true)}
+          onClick={handleBusinessClick}
           className="apple-glass rounded-full px-3 py-2 text-xs font-medium text-white/80 hover:text-white hover:bg-white/15 flex items-center gap-1.5 whitespace-nowrap transition-all"
         >
           <BookOpen className="w-3.5 h-3.5 text-amber-300 shrink-0" />
@@ -158,7 +178,7 @@ export const TopBar: React.FC = () => {
         <div className="apple-glass rounded-full p-1 flex items-center">
           <button
             type="button"
-            onClick={() => setLang('fr')}
+            onClick={handleLangFr}
             className={`px-2 py-1 rounded-full text-[11px] font-semibold transition-all ${
               lang === 'fr' ? 'bg-white text-slate-950' : 'text-white/65 hover:text-white'
             }`}
@@ -167,7 +187,7 @@ export const TopBar: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => setLang('en')}
+            onClick={handleLangEn}
             className={`px-2 py-1 rounded-full text-[11px] font-semibold transition-all ${
               lang === 'en' ? 'bg-white text-slate-950' : 'text-white/65 hover:text-white'
             }`}
@@ -178,4 +198,4 @@ export const TopBar: React.FC = () => {
       </div>
     </header>
   );
-};
+});

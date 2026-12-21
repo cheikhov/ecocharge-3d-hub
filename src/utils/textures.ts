@@ -605,6 +605,15 @@ export function createPcbTexture(): THREE.CanvasTexture {
   return setupTexture(canvas);
 }
 
+export interface KioskPaymentOverlayParams {
+  lang: Lang;
+  stage: 'idle' | 'active' | 'processing' | 'approved';
+  method: 'card' | 'nfc' | 'cash';
+  service: 'none' | 'phone' | 'laptop' | 'bike' | 'scooter' | 'powerbank';
+  pulse?: number; // 0..1 gentle pulse phase
+  powerOutage?: boolean;
+}
+
 export interface KioskDrawParams {
   lang: Lang;
   solarWatts: number;
@@ -613,6 +622,392 @@ export interface KioskDrawParams {
   scooter: VehicleState;
   powerOutage: boolean;
   tamperAlarm: boolean;
+  payment?: KioskPaymentOverlayParams;
+}
+
+function drawServiceIcon(
+  ctx: CanvasRenderingContext2D,
+  service: KioskPaymentOverlayParams['service'],
+  cx: number,
+  cy: number,
+  color: string,
+  scale = 1
+) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale, scale);
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  if (service === 'phone' || service === 'powerbank') {
+    drawRoundedRect(ctx, -16, -25, 32, 50, 6);
+    ctx.stroke();
+    ctx.fillRect(-4, 17, 8, 3.5);
+  } else if (service === 'laptop') {
+    drawRoundedRect(ctx, -24, -19, 48, 31, 4);
+    ctx.stroke();
+    ctx.fillRect(-30, 14, 60, 5);
+  } else if (service === 'bike') {
+    ctx.beginPath();
+    ctx.arc(-19, 10, 12, 0, Math.PI * 2);
+    ctx.arc(19, 10, 12, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-19, 10);
+    ctx.lineTo(-4, -11);
+    ctx.lineTo(14, -11);
+    ctx.lineTo(19, 10);
+    ctx.moveTo(-4, -11);
+    ctx.lineTo(2, 10);
+    ctx.stroke();
+  } else if (service === 'scooter') {
+    ctx.beginPath();
+    ctx.arc(-17, 13, 8.5, 0, Math.PI * 2);
+    ctx.arc(17, 13, 8.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-17, 9);
+    ctx.lineTo(12, 9);
+    ctx.lineTo(17, -18);
+    ctx.lineTo(7, -18);
+    ctx.stroke();
+  } else {
+    // Generic lightning charge emblem
+    ctx.beginPath();
+    ctx.moveTo(4, -22);
+    ctx.lineTo(-14, 2);
+    ctx.lineTo(0, 2);
+    ctx.lineTo(-5, 22);
+    ctx.lineTo(14, -2);
+    ctx.lineTo(0, -2);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function getServiceLabel(service: KioskPaymentOverlayParams['service'], lang: Lang): string {
+  if (service === 'bike') return lang === 'fr' ? 'Vélo électrique' : 'E-Bike';
+  if (service === 'scooter') return lang === 'fr' ? 'Trottinette' : 'E-Scooter';
+  if (service === 'laptop') return lang === 'fr' ? 'PC Portable · 220V' : 'Laptop · 220V';
+  if (service === 'phone') return lang === 'fr' ? 'Téléphone · USB-C' : 'Phone · USB-C';
+  if (service === 'powerbank') return lang === 'fr' ? 'Power Bank' : 'Power Bank';
+  return lang === 'fr' ? 'Recharge' : 'Charging';
+}
+
+function getMethodLabel(method: KioskPaymentOverlayParams['method'], lang: Lang): string {
+  if (method === 'card') return lang === 'fr' ? 'CARTE CIB / EDAHABIA' : 'CARD PAYMENT';
+  if (method === 'cash') return lang === 'fr' ? 'ESPÈCES · DZD (DA)' : 'CASH · DZD (DA)';
+  return lang === 'fr' ? 'NFC SANS CONTACT' : 'CONTACTLESS NFC';
+}
+
+function drawPaymentCardOnContext(ctx: CanvasRenderingContext2D, w: number, params: KioskPaymentOverlayParams) {
+  const { lang, stage, method, service } = params;
+  if (stage === 'idle') return;
+
+  const isApproved = stage === 'approved';
+  const pulse = Math.max(0, Math.min(1, params.pulse ?? 0.5));
+  const isCash = method === 'cash';
+
+  const cardX = 28;
+  const cardY = 264;
+  const cardW = w - 56;
+  const cardH = 312;
+
+  // Frosted dark glass backdrop covering the 2x2 tiles cleanly while keeping header & QR visible
+  ctx.save();
+  ctx.fillStyle = isApproved ? 'rgba(4, 28, 19, 0.94)' : 'rgba(11, 18, 30, 0.94)';
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 24);
+  ctx.fill();
+
+  const accentHex = isApproved ? '#22c55e' : isCash ? '#f59e0b' : '#38bdf8';
+  const accentSoft = isApproved
+    ? 'rgba(34, 197, 94, 0.20)'
+    : isCash
+      ? `rgba(245, 158, 11, ${0.14 + pulse * 0.14})`
+      : `rgba(56, 189, 248, ${0.14 + pulse * 0.14})`;
+
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = isApproved ? 5 : 3.5 + pulse * 2;
+  drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 24);
+  ctx.stroke();
+
+  // Top method pill
+  ctx.fillStyle = accentSoft;
+  drawRoundedRect(ctx, w / 2 - 156, cardY + 20, 312, 38, 19);
+  ctx.fill();
+  ctx.strokeStyle = accentHex;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.font = 'bold 18px Inter, Arial, sans-serif';
+  ctx.fillStyle = isApproved ? '#86efac' : isCash ? '#fde68a' : '#bae6fd';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(getMethodLabel(method, lang), w / 2, cardY + 39);
+
+  // Center badge: Checkmark circle on approved, animated pulse ring + service icon when reading
+  const iconCx = w / 2;
+  const iconCy = cardY + 132;
+  if (isApproved) {
+    ctx.fillStyle = '#16a34a';
+    ctx.beginPath();
+    ctx.arc(iconCx, iconCy, 46, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#bbf7d0';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(iconCx, iconCy, 46, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Crisp checkmark
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 8;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(iconCx - 20, iconCy + 2);
+    ctx.lineTo(iconCx - 5, iconCy + 17);
+    ctx.lineTo(iconCx + 22, iconCy - 14);
+    ctx.stroke();
+  } else {
+    // Pulsing outer ring
+    ctx.strokeStyle = isCash
+      ? `rgba(251, 191, 36, ${0.35 + pulse * 0.5})`
+      : `rgba(56, 189, 248, ${0.35 + pulse * 0.5})`;
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(iconCx, iconCy, 42 + pulse * 10, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.fillStyle = accentSoft;
+    ctx.beginPath();
+    ctx.arc(iconCx, iconCy, 38, 0, Math.PI * 2);
+    ctx.fill();
+    drawServiceIcon(ctx, service, iconCx, iconCy, '#f8fafc', 0.92);
+  }
+
+  // Main headline
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (isApproved) {
+    ctx.fillStyle = '#4ade80';
+    ctx.font = 'bold 28px Space Grotesk, Inter, Arial, sans-serif';
+    ctx.fillText(lang === 'fr' ? 'PAIEMENT ACCEPTÉ ✓' : 'PAYMENT APPROVED ✓', w / 2, cardY + 210);
+
+    // Emerald confirmation sub-banner
+    ctx.fillStyle = '#15803d';
+    drawRoundedRect(ctx, cardX + 26, cardY + 240, cardW - 52, 50, 14);
+    ctx.fill();
+    ctx.fillStyle = '#ecfdf5';
+    ctx.font = 'bold 21px Inter, Arial, sans-serif';
+    ctx.fillText(
+      lang === 'fr' ? 'RECHARGE EN COURS' : 'CHARGING IN PROGRESS',
+      w / 2,
+      cardY + 265
+    );
+  } else {
+    ctx.fillStyle = isCash ? '#fcd34d' : '#7dd3fc';
+    ctx.font = 'bold 26px Space Grotesk, Inter, Arial, sans-serif';
+    ctx.fillText(lang === 'fr' ? 'LECTURE EN COURS...' : 'READING PAYMENT...', w / 2, cardY + 206);
+
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 19px Inter, Arial, sans-serif';
+    ctx.fillText(getServiceLabel(service, lang), w / 2, cardY + 236);
+
+    // Animated slim progress bar
+    const barW = cardW - 96;
+    const barX = cardX + 48;
+    const barY = cardY + 262;
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.25)';
+    drawRoundedRect(ctx, barX, barY, barW, 12, 6);
+    ctx.fill();
+
+    const segW = barW * 0.42;
+    const travel = barW - segW;
+    ctx.fillStyle = accentHex;
+    drawRoundedRect(ctx, barX + travel * pulse, barY, segW, 12, 6);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Lightweight transparent overlay canvas (512x900) drawn on top of the main kiosk OLED screen
+ * ONLY when a live payment is active/approved — avoids redrawing the entire OLED scene every frame!
+ */
+export function drawKioskPaymentOverlay(canvas: HTMLCanvasElement, params: KioskPaymentOverlayParams) {
+  const ctx = canvas.getContext('2d')!;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (params.stage === 'idle' || params.powerOutage) return;
+  drawPaymentCardOnContext(ctx, canvas.width, params);
+}
+
+/**
+ * Crisp 256x96 mini TPE terminal display updated dynamically on payment state changes.
+ */
+export function drawKioskTpeScreen(
+  canvas: HTMLCanvasElement,
+  params: { lang: Lang; stage: 'idle' | 'active' | 'processing' | 'approved'; method: 'card' | 'nfc' | 'cash'; powerOutage: boolean }
+) {
+  const ctx = canvas.getContext('2d')!;
+  const w = canvas.width;
+  const h = canvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  if (params.powerOutage) {
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, w, h);
+    return;
+  }
+
+  const isApproved = params.stage === 'approved';
+  const isActive = params.stage === 'active' || params.stage === 'processing';
+  const isCash = params.method === 'cash';
+
+  ctx.fillStyle = isApproved ? '#052e16' : isActive ? (isCash ? '#451a03' : '#082f49') : '#0b1e33';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = isApproved ? '#22c55e' : isActive ? (isCash ? '#f59e0b' : '#38bdf8') : '#0284c7';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, w - 4, h - 4);
+
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (isApproved) {
+    ctx.fillStyle = '#4ade80';
+    ctx.font = 'bold 26px Inter, Arial, sans-serif';
+    ctx.fillText(params.lang === 'fr' ? 'ACCEPTÉ ✓' : 'APPROVED ✓', w / 2, h * 0.40);
+    ctx.fillStyle = '#bbf7d0';
+    ctx.font = '600 15px Inter, Arial, sans-serif';
+    ctx.fillText(params.lang === 'fr' ? 'RECHARGE EN COURS' : 'CHARGING READY', w / 2, h * 0.72);
+  } else if (isActive) {
+    ctx.fillStyle = isCash ? '#fcd34d' : '#7dd3fc';
+    ctx.font = 'bold 24px Inter, Arial, sans-serif';
+    ctx.fillText(params.lang === 'fr' ? 'LECTURE...' : 'READING...', w / 2, h * 0.40);
+    ctx.fillStyle = '#e2e8f0';
+    ctx.font = '600 15px Inter, Arial, sans-serif';
+    const m =
+      params.method === 'cash'
+        ? params.lang === 'fr' ? 'ESPÈCES DA' : 'CASH DZD'
+        : params.method === 'card'
+          ? params.lang === 'fr' ? 'CARTE CIB' : 'CARD'
+          : 'NFC';
+    ctx.fillText(m, w / 2, h * 0.72);
+  } else {
+    ctx.fillStyle = '#7dd3fc';
+    ctx.font = 'bold 22px Inter, Arial, sans-serif';
+    ctx.fillText(params.lang === 'fr' ? 'PRÊT • PAIEMENT' : 'READY • PAY', w / 2, h * 0.38);
+    ctx.fillStyle = '#94a3b8';
+    ctx.font = '600 14px Inter, Arial, sans-serif';
+    ctx.fillText('NFC · CIB · DA', w / 2, h * 0.70);
+  }
+}
+
+/**
+ * Brushed anodized faceplate legend for the right-side USB-C PD 30W / USB-A charging module.
+ */
+export function createUsbModuleLabelTexture(lang: Lang): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  // Matte satin brushed aluminum base
+  const g = ctx.createLinearGradient(0, 0, 512, 512);
+  g.addColorStop(0, '#cfd6de');
+  g.addColorStop(0.5, '#b8c2ce');
+  g.addColorStop(1, '#c6cfd9');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle horizontal brushed lines
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  for (let y = 0; y < 512; y += 3) {
+    ctx.fillRect(0, y, 512, 1);
+  }
+
+  // Border inset groove
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.35)';
+  ctx.lineWidth = 6;
+  drawRoundedRect(ctx, 18, 18, 476, 476, 32);
+  ctx.stroke();
+
+  // Top header badge
+  ctx.fillStyle = '#0f172a';
+  drawRoundedRect(ctx, 76, 44, 360, 58, 14);
+  ctx.fill();
+  ctx.fillStyle = '#34d399';
+  ctx.font = 'bold 28px Inter, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('USB-C PD 30W', 256, 74);
+
+  // Tiny lightning glyph beside header
+  ctx.fillStyle = '#4ade80';
+  ctx.beginPath();
+  ctx.moveTo(108, 56);
+  ctx.lineTo(94, 75);
+  ctx.lineTo(104, 75);
+  ctx.lineTo(100, 92);
+  ctx.lineTo(116, 72);
+  ctx.lineTo(106, 72);
+  ctx.closePath();
+  ctx.fill();
+
+  // Subtle guide text between USB-C slot (y=256) and USB-A slot (y=380)
+  ctx.fillStyle = '#1e293b';
+  ctx.font = 'bold 20px Inter, Arial, sans-serif';
+  ctx.fillText('USB-A QC 3.0 · 18W', 256, 336);
+
+  // Bottom IP54 rating
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 18px JetBrains Mono, monospace';
+  ctx.fillText(lang === 'fr' ? '5V/9V/12V • IP54' : '5V/9V/12V • IP54', 256, 468);
+
+  return setupTexture(canvas);
+}
+
+/**
+ * Crisp faceplate markings for the left-side recessed European Type-F Schuko 220V outlet.
+ */
+export function createSchukoLabelTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+
+  const g = ctx.createLinearGradient(0, 0, 512, 512);
+  g.addColorStop(0, '#2a323d');
+  g.addColorStop(0.5, '#20262f');
+  g.addColorStop(1, '#2d3642');
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle hairline brushed grain
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  for (let y = 0; y < 512; y += 3) {
+    ctx.fillRect(0, y, 512, 1);
+  }
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.30)';
+  ctx.lineWidth = 6;
+  drawRoundedRect(ctx, 18, 18, 476, 476, 28);
+  ctx.stroke();
+
+  ctx.fillStyle = '#e2e8f0';
+  ctx.font = 'bold 28px Inter, Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('220V AC · 16A', 256, 56);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 18px JetBrains Mono, monospace';
+  ctx.fillText('SCHUKO TYPE-F · IP54', 256, 462);
+
+  return setupTexture(canvas);
 }
 
 export function drawKioskScreen(canvas: HTMLCanvasElement, params: KioskDrawParams) {
@@ -821,6 +1216,11 @@ export function drawKioskScreen(canvas: HTMLCanvasElement, params: KioskDrawPara
       w / 2,
       footY + 74
     );
+  }
+
+  // Optional inline payment card overlay when caller supplies live payment state directly
+  if (params.payment && params.payment.stage !== 'idle' && !params.powerOutage && !params.tamperAlarm) {
+    drawPaymentCardOnContext(ctx, w, params.payment);
   }
 }
 

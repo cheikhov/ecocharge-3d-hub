@@ -126,12 +126,29 @@ const StationModelInner = React.forwardRef<StationSubMeshHandle | null, StationM
 
         if (!(obj as THREE.Mesh).isMesh) return;
         const mesh = obj as THREE.Mesh;
+
+        // Hide legacy blocky kiosk outlet/hood meshes replaced by CentralKiosk's
+        // realistic recessed Type-F Schuko & USB-C PD modules (prevents z-fighting/poke-through)
+        if (
+          nm.startsWith('Kiosk_Schuko_') ||
+          nm.startsWith('Kiosk_USB_') ||
+          nm.startsWith('Kiosk_Outlet_')
+        ) {
+          mesh.visible = false;
+          mesh.castShadow = false;
+          mesh.receiveShadow = false;
+          return;
+        }
+
         mesh.castShadow = true;
         mesh.receiveShadow = true;
 
         if (nm.startsWith('Solar_Panel_Cell_')) {
           solarPanels.push(mesh);
         }
+
+        const isPlinthMesh =
+          nm.startsWith('Plinth_') || nm.startsWith('Planter_');
 
         const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
         const clonedMats = mats.map((m) => {
@@ -150,18 +167,57 @@ const StationModelInner = React.forwardRef<StationSubMeshHandle | null, StationM
                 emeraldLeds.push(c);
               }
             } else {
-              // Calibrated HDRI reflections across solar cells, brushed metal, glass, and concrete
-              if (
-                c.name.includes('Solar') ||
-                c.name.includes('Silver') ||
-                c.name.includes('Stainless') ||
-                c.name.includes('Glass')
-              ) {
-                c.envMapIntensity = 1.55;
-              } else if (c.metalness > 0.35) {
-                c.envMapIntensity = 1.25;
+              // Harmonize Station_Plinth materials so the GLB plinth body merges seamlessly
+              // with BasePlinth & ArchitecturalRamp as one sleek architectural concrete/slate slab
+              if (isPlinthMesh) {
+                if (c.name.includes('Precast_Limestone_Plinth') || nm === 'Plinth_Concrete') {
+                  c.map = null;
+                  c.normalMap = null;
+                  c.roughnessMap = null;
+                  c.color.set('#47505c');
+                  c.roughness = 0.88;
+                  c.metalness = 0.04;
+                  c.envMapIntensity = 0.36;
+                  c.needsUpdate = true;
+                } else if (c.name.includes('Algerian_Zellige_Trim') || nm.startsWith('Planter_Zellige_')) {
+                  c.map = null;
+                  c.normalMap = null;
+                  c.roughnessMap = null;
+                  c.color.set('#252c35');
+                  c.roughness = 0.34;
+                  c.metalness = 0.72;
+                  c.envMapIntensity = 0.95;
+                  c.needsUpdate = true;
+                } else if (c.name.includes('Anodized_Dark_Metal')) {
+                  c.map = null;
+                  c.color.set('#252c35');
+                  c.roughness = 0.34;
+                  c.metalness = 0.74;
+                  c.envMapIntensity = 1.0;
+                  c.needsUpdate = true;
+                } else if (c.name.includes('Brushed_Aluminum_Silver')) {
+                  c.color.set('#8f9aa8');
+                  c.roughness = 0.28;
+                  c.metalness = 0.82;
+                  c.envMapIntensity = 1.2;
+                  c.needsUpdate = true;
+                } else {
+                  c.envMapIntensity = c.metalness > 0.35 ? 1.15 : 0.45;
+                }
               } else {
-                c.envMapIntensity = 0.62;
+                // Calibrated HDRI reflections across solar cells, brushed metal, glass, and concrete
+                if (
+                  c.name.includes('Solar') ||
+                  c.name.includes('Silver') ||
+                  c.name.includes('Stainless') ||
+                  c.name.includes('Glass')
+                ) {
+                  c.envMapIntensity = 1.55;
+                } else if (c.metalness > 0.35) {
+                  c.envMapIntensity = 1.25;
+                } else {
+                  c.envMapIntensity = 0.62;
+                }
               }
               structuralMats.push(c);
             }

@@ -1,9 +1,10 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
 import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
 import { LIVE_HAND_POSITIONS } from '../../utils/collisionHitboxes';
+import { soundFx } from '../../utils/sound';
 import { sampleBikeSequence } from '../../utils/stationChoreographies';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
@@ -52,7 +53,7 @@ const C_ALARM = new THREE.Color('#ef4444');
 const C_OUTAGE = new THREE.Color('#f59e0b');
 
 export const BikeBay: React.FC = React.memo(() => {
-  const { lang, bike, bikeAnim, activeScenario, powerOutage, tamperAlarm } = useStationStore();
+  const { lang, bike, bikeAnim, activeScenario, powerOutage, tamperAlarm, soundEnabled } = useStationStore();
   const bikeIsParked = bike.isParked;
   const bikeClampClosed = bike.clampClosed;
   const bikeStage = bike.stage;
@@ -77,7 +78,17 @@ export const BikeBay: React.FC = React.memo(() => {
   const holsterRingMatRef = useRef<THREE.MeshStandardMaterial>(null);
 
   const settleTimer = useRef(1);
+  const prevPosRef = useRef(new THREE.Vector3());
+  const hasPrevPosRef = useRef(false);
+  const prevStageRef = useRef<string>(bikeStage);
+  const prevPlugURef = useRef<number>(bikeStage === 'charging' ? 1 : 0);
   const animateSequence = (activeScenario === 'all' || activeScenario === 'bike') && bikeIsParked;
+
+  useEffect(() => {
+    return () => {
+      soundFx.vehicleRoll('bike', 0, false);
+    };
+  }, []);
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
@@ -148,6 +159,18 @@ export const BikeBay: React.FC = React.memo(() => {
           chassisRef.current.position.y = THREE.MathUtils.damp(chassisRef.current.position.y, 0, 10, dt);
         }
       }
+
+      // Subtle continuous wheel/electric rolling foley during arrival & departure (silent when parked or hidden)
+      let rollSpeed = 0;
+      if (hasPrevPosRef.current && bikeGroupRef.current.visible && dt > 1e-4) {
+        const dist = prevPosRef.current.distanceTo(bikeGroupRef.current.position);
+        if (dist < 0.8) {
+          rollSpeed = dist / dt;
+        }
+      }
+      prevPosRef.current.copy(bikeGroupRef.current.position);
+      hasPrevPosRef.current = true;
+      soundFx.vehicleRoll('bike', rollSpeed, soundEnabled && bikeGroupRef.current.visible && !powerOutage);
     }
 
     // 3. Articulated Charging Cable & Plug Connector — PHYSICALLY LOCKED INSIDE BIKE USER'S RIGHT HAND WHILE PLUGGING IN!
@@ -221,6 +244,22 @@ export const BikeBay: React.FC = React.memo(() => {
 
     // 5. Dynamic Bay LEDs, Holster Ring & E-Bike Battery LED Bar
     const liveStage = animateSequence ? choreo.bayStage : bikeStage;
+
+    // Edge-triggered foley on stage & plug-in/unplug transitions (never repeats per frame)
+    if (liveStage !== prevStageRef.current) {
+      if (liveStage === 'detected') {
+        soundFx.detect(soundEnabled);
+      } else if (liveStage === 'locked') {
+        soundFx.lock(soundEnabled);
+      }
+      prevStageRef.current = liveStage;
+    }
+    if (prevPlugURef.current < 0.97 && plugU >= 0.97) {
+      soundFx.plugIn(soundEnabled);
+    } else if (prevPlugURef.current >= 0.15 && plugU < 0.15) {
+      soundFx.unplug(soundEnabled);
+    }
+    prevPlugURef.current = plugU;
     const activeColor = tamperAlarm
       ? C_ALARM
       : powerOutage && shouldClamp

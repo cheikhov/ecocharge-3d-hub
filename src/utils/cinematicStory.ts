@@ -51,7 +51,7 @@ export const STORY_CHAPTERS: StoryChapter[] = [
       tag: '01 · Vue d’ensemble',
       title: 'Pavillon Solaire Urbain Autonome',
       summary:
-        'Station multifonctionnelle 100 % solaire (9,20 m × 3,40 m) conçue pour les quartiers, campus et places algériennes, réunissant 5 services de recharge et le totem EcoMedia™ sous un même toit ombragé.',
+        'Hub multifonctionnel 100 % solaire (9,20 m × 3,40 m) conçu pour les quartiers, campus et places algériennes, réunissant 5 services de recharge et le totem EcoMedia™ sous un même toit ombragé.',
       subtitle:
         'Pavillon solaire autonome de 9,20 m réunissant 5 services de recharge et le totem publicitaire EcoMedia™ au cœur d’un quartier algérien.',
       highlights: [
@@ -62,11 +62,11 @@ export const STORY_CHAPTERS: StoryChapter[] = [
     },
     ar: {
       tag: '01 · نظرة عامة',
-      title: 'محطة شحن شمسية حضرية مستقلة',
+      title: 'منصة شحن شمسية حضرية مستقلة',
       summary:
-        'محطة شحن متعددة الخدمات تعمل بالطاقة الشمسية 100% (9.20 م × 3.40 م) للأحياء والجامعات الجزائرية، تجمع 5 خدمات شحن مع شاشة إيكو ميديا الإعلانية تحت سقف مظلل.',
+        'منصة شحن متعددة الخدمات تعمل بالطاقة الشمسية 100% (9.20 م × 3.40 م) للأحياء والجامعات الجزائرية، تجمع 5 خدمات شحن مع شاشة إيكو ميديا الإعلانية تحت سقف مظلل.',
       subtitle:
-        'محطة شمسية مستقلة بعرض 9.20 متر تجمع خمس خدمات شحن أساسية وشاشة إيكو ميديا الذكية في قلب الأحياء الجزائرية.',
+        'منصة شمسية مستقلة بعرض 9.20 متر تجمع خمس خدمات شحن أساسية وشاشة إيكو ميديا الذكية في قلب الأحياء الجزائرية.',
       highlights: [
         '6 ألواح شمسية (2.4 كيلوواط) للظل والكهرباء النظيفة.',
         'سلالم حجرية طبيعية ومنحدرات سلسة للدراجات والسكوتر.',
@@ -292,13 +292,13 @@ export const STORY_CHAPTERS: StoryChapter[] = [
       tag: '08 · EcoMedia™ & Pubs',
       title: 'Totem DOOH 75" & Hébergement Cloud-Edge 4G',
       summary:
-        'Placé sur l’aile droite sans encombrer la station, le totem solaire EcoMedia™ diffuse des campagnes hébergées sur Cloud CDN, synchronisées en 4G LTE et stockées sur SSD local 32 Go — remplaçables en un clic.',
+        'Placé sur l’aile droite sans encombrer les passages, le totem solaire EcoMedia™ diffuse des campagnes hébergées sur Cloud CDN, synchronisées en 4G LTE et stockées sur SSD local 32 Go — remplaçables en un clic.',
       subtitle:
         'Totem publicitaire solaire EcoMedia™ 75" : hébergement Cloud 4G avec cache SSD local 32 Go et remplacement instantané des affiches pour générer des revenus mensuels.',
       highlights: [
         'Hébergement EcoMedia Cloud + Sync 4G LTE + Cache SSD 32 Go.',
         'Remplacement ou import d’affiche PNG/JPG en direct en 1 clic.',
-        'Génère ~150 000 DA/mois (4 annonceurs) autofinançant la station.',
+        'Génère ~150 000 DA/mois (4 annonceurs) autofinançant le hub solaire.',
       ],
       actionLabel: 'Remplacer / Gérer les Pubs',
     },
@@ -312,7 +312,7 @@ export const STORY_CHAPTERS: StoryChapter[] = [
       highlights: [
         'استضافة سحابية آمنة + مزامنة 4G LTE + ذاكرة محلية 32GB.',
         'استبدال الإعلان أو رفع صورة جديدة مباشرة بضغطة زر.',
-        'توليد حوالي 150,000 دج شهرياً لتمويل صيانة وتشغيل المحطة.',
+        'توليد حوالي 150,000 دج شهرياً لتمويل صيانة وتشغيل المنصة الشمسية.',
       ],
       actionLabel: 'استبدال وإدارة الإعلانات',
     },

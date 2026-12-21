@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
+import { useThree } from '@react-three/fiber';
 import { AdCampaign, useStationStore } from '../../store/useStationStore';
 import { NORMAL_MED, NORMAL_SUBTLE, useAnodizedBrushedMetalPbr, useCachedImagePbrSet } from '../../utils/pbrMaps';
 
@@ -245,6 +246,9 @@ function drawEcoMediaPoster(
   }
 }
 
+const SIDE_FIN_X = [-0.474, 0.474] as const;
+const LOUVER_Y = [-0.03, 0, 0.03] as const;
+
 /**
  * EcoMedia™ Smart 75" Portrait DOOH Digital Ad Totem
  * Visibly integrated onto the station's right architectural wing (x = +4.88, z = 0.58)
@@ -297,10 +301,22 @@ export const EcoMediaTotem: React.FC = React.memo(() => {
     };
   }, [activeCampaign?.imageDataUrl]);
 
+  const maxAnisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
+  const screenCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const screenTex = useMemo(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 900;
     canvas.height = 1440;
+    screenCanvasRef.current = canvas;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(4, maxAnisotropy);
+    return tex;
+  }, [maxAnisotropy]);
+
+  useEffect(() => {
+    const canvas = screenCanvasRef.current;
+    if (!canvas) return;
     drawEcoMediaPoster(
       canvas,
       activeCampaign,
@@ -309,12 +325,23 @@ export const EcoMediaTotem: React.FC = React.memo(() => {
       activeIndex,
       adCampaigns.length
     );
-    const tex = new THREE.CanvasTexture(canvas);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
-    tex.needsUpdate = true;
-    return tex;
-  }, [activeCampaign, activeIndex, adCampaigns.length, lang, loadedImg]);
+    screenTex.needsUpdate = true;
+  }, [activeCampaign, activeIndex, adCampaigns.length, lang, loadedImg, screenTex]);
+
+  useEffect(() => {
+    return () => {
+      screenTex.dispose();
+    };
+  }, [screenTex]);
+
+  const handleTotemClick = useCallback(
+    (e: { stopPropagation: () => void }) => {
+      e.stopPropagation();
+      setActivePreset('ecomedia');
+      setShowAdModal(true);
+    },
+    [setActivePreset, setShowAdModal]
+  );
 
   const isXray = viewMode === 'xray';
   const explodeX = explodeAmount * 0.65;
@@ -365,11 +392,7 @@ export const EcoMediaTotem: React.FC = React.memo(() => {
       {/* Main Anodized Obsidian 75" Portrait DOOH Monolith Body */}
       <group
         position={[0, 1.38, 0]}
-        onClick={(e) => {
-          e.stopPropagation();
-          setActivePreset('ecomedia');
-          setShowAdModal(true);
-        }}
+        onClick={handleTotemClick}
       >
         <RoundedBox args={[0.94, 2.04, 0.14]} radius={0.032} smoothness={3} castShadow receiveShadow>
           <meshStandardMaterial
@@ -386,7 +409,7 @@ export const EcoMediaTotem: React.FC = React.memo(() => {
         </RoundedBox>
 
         {/* Subtle Recessed Emerald Side Status Fin */}
-        {[-0.474, 0.474].map((sx, idx) => (
+        {SIDE_FIN_X.map((sx, idx) => (
           <mesh key={idx} position={[sx, 0, 0]}>
             <boxGeometry args={[0.010, 1.82, 0.036]} />
             <meshStandardMaterial
@@ -439,7 +462,7 @@ export const EcoMediaTotem: React.FC = React.memo(() => {
           <RoundedBox args={[0.80, 0.15, 0.010]} radius={0.01} smoothness={2}>
             <meshStandardMaterial color="#101722" metalness={0.78} roughness={0.32} />
           </RoundedBox>
-          {[-0.03, 0, 0.03].map((ly, i) => (
+          {LOUVER_Y.map((ly, i) => (
             <mesh key={i} position={[0, ly, 0.006]}>
               <boxGeometry args={[0.58, 0.008, 0.004]} />
               <meshStandardMaterial color="#283344" metalness={0.85} roughness={0.3} />

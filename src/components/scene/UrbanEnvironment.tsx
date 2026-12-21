@@ -1,7 +1,7 @@
-import React, { useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import * as THREE from 'three';
 import { RoundedBox } from '@react-three/drei';
-import { useFrame } from '@react-three/fiber';
+import { useThree } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
 import {
   NORMAL_MED,
@@ -106,7 +106,7 @@ const SKY_FRAG = /* glsl */ `
   }
 `;
 
-function createCycleLaneTexture(): THREE.CanvasTexture {
+function createCycleLaneTexture(maxAnisotropy: number): THREE.CanvasTexture {
   const w = 1024;
   const h = 256;
   const canvas = document.createElement('canvas');
@@ -161,7 +161,7 @@ function createCycleLaneTexture(): THREE.CanvasTexture {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = Math.min(4, maxAnisotropy);
   tex.wrapS = THREE.RepeatWrapping;
   tex.repeat.set(3, 1);
   return tex;
@@ -177,24 +177,33 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
   const zelligeSidePbr = useAlgerianZelligePbr(1, 9);
   const outerAsphaltPbr = useDarkAsphaltPlazaPbr('/textures/asphalt_albedo.jpg', 12, 2);
   const metalPbr = useAnodizedBrushedMetalPbr(1, 1);
-  const cycleTex = useMemo(() => createCycleLaneTexture(), []);
+  const maxAnisotropy = useThree((s) => s.gl.capabilities.getMaxAnisotropy());
+  const cycleTex = useMemo(() => createCycleLaneTexture(maxAnisotropy), [maxAnisotropy]);
+
+  useEffect(() => {
+    return () => {
+      cycleTex.dispose();
+    };
+  }, [cycleTex]);
 
   const sunRatio = sunIntensity / 100;
   const palette = useMemo(() => computeSkyPalette(sunRatio, powerOutage), [sunRatio, powerOutage]);
 
   const skyUniforms = useMemo(
     () => ({
-      uZenithColor: { value: new THREE.Color('#2b71c6') },
-      uMidColor: { value: new THREE.Color('#79b8ee') },
-      uHorizonColor: { value: new THREE.Color('#f4e8d5') },
-      uBottomColor: { value: new THREE.Color('#e1cfb8') },
-      uSunDir: { value: new THREE.Vector3(7.5, 10.5, 8.2) },
-      uSunStrength: { value: 1.0 },
+      uZenithColor: { value: new THREE.Color(palette.zenithHex) },
+      uMidColor: { value: new THREE.Color(palette.midHex) },
+      uHorizonColor: { value: new THREE.Color(palette.horizonHex) },
+      uBottomColor: { value: new THREE.Color(palette.bottomHex) },
+      uSunDir: { value: new THREE.Vector3(-2.5 + sunRatio * 10.5, 4.8 + sunRatio * 6.5, 8.2) },
+      uSunStrength: { value: powerOutage ? 0.0 : sunRatio },
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     []
   );
 
-  useFrame(() => {
+  // Update sky uniforms only when sun intensity or power outage actually changes (zero per-frame work)
+  useEffect(() => {
     if (!skyMatRef.current) return;
     skyMatRef.current.uniforms.uZenithColor.value.set(palette.zenithHex);
     skyMatRef.current.uniforms.uMidColor.value.set(palette.midHex);
@@ -202,7 +211,7 @@ export const UrbanEnvironment: React.FC = React.memo(() => {
     skyMatRef.current.uniforms.uBottomColor.value.set(palette.bottomHex);
     skyMatRef.current.uniforms.uSunDir.value.set(-2.5 + sunRatio * 10.5, 4.8 + sunRatio * 6.5, 8.2);
     skyMatRef.current.uniforms.uSunStrength.value = powerOutage ? 0.0 : sunRatio;
-  });
+  }, [palette, sunRatio, powerOutage]);
 
   return (
     <group>

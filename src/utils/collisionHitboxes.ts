@@ -105,15 +105,22 @@ export const LIVE_HAND_POSITIONS = {
 };
 
 // Shared 60fps Payment Terminal & Locker Reader live feedback state
+export type KioskPaymentStage = 'idle' | 'active' | 'processing' | 'approved';
+
 export const LIVE_PAYMENT_STATE = {
   kioskActive: false,
   kioskMethod: 'nfc' as 'card' | 'nfc' | 'cash',
+  kioskPaymentStage: 'idle' as KioskPaymentStage,
+  kioskPaymentLabel: '' as string,
   kioskApproved: false,
   kioskCardInsert: 0, // 0..1 depth of card inserted in Kiosk card reader slot
   kioskCashInsert: 0, // 0..1 depth of DZD banknote inserted into Kiosk cash acceptor
   kioskSelectedService: 'none' as 'none' | 'phone' | 'laptop' | 'bike' | 'scooter' | 'powerbank',
+  schukoFlapTarget: 0, // 0 = closed IP54 protective flap, 1 = flipped UP for Type-F Schuko plug
+  usbPortActive: false, // true when phone USB-C PD 30W plug is engaging/charging
   lockerActive: false,
   lockerApproved: false,
+  lockerDoorAngle: 0, // 0..1.52 rad (0 = closed, 1.52 = fully open clear of Slot #0)
 };
 
 function pushOutOfAabb(x: number, z: number, radius: number, box: AabbHitbox): [number, number] {

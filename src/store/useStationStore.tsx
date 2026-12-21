@@ -39,7 +39,7 @@ export const PITCH_STEPS: PitchStepSpec[] = [
     badge: { fr: 'Étape 1 · Maquette & Gabarit', en: 'Step 1 · Concept & Footprint' },
     bullets: {
       fr: [
-        'Station solaire multifonctionnelle (7,00 m × 2,80 m × 3,55 m) pour parcs, campus et gares.',
+        'Hub solaire multifonctionnel (7,00 m × 2,80 m × 3,55 m) pour parcs, campus et gares.',
         'Regroupe 5 services : USB, prises 220 V, baies vélo & trottinette, casier Power Banks et écran central.',
         'Maquette conceptuelle : les puissances et capacités réelles sont dimensionnées selon le site.',
       ],
@@ -192,7 +192,7 @@ export const INITIAL_AD_CAMPAIGNS: AdCampaign[] = [
     categoryEn: 'Telecom & Smart City',
     headlineFr: 'La 5G Propulsée par le Soleil',
     headlineEn: '5G Powered by Algerian Sunshine',
-    sublineFr: 'Forfaits Étudiants & Campus Connectés · Wi-Fi Gratuit autour des stations ECOCHARGE',
+    sublineFr: 'Forfaits Étudiants & Campus Connectés · Wi-Fi Gratuit autour des hubs ECOCHARGE',
     sublineEn: 'Student & Smart-Campus Plans · Free Wi-Fi zone around ECOCHARGE solar hubs',
     ctaFr: 'Scannez · 10 Go Offerts',
     ctaEn: 'Scan · 10 GB Bonus',
