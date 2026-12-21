@@ -16,6 +16,8 @@ export interface CaptureInfo {
   bitrateBps: number;
   bitrateMbps: string;
   profileLabel: string;
+  sampleRate: number;
+  audioKbps: number;
 }
 
 export interface RecordedVideoResult {
@@ -36,11 +38,23 @@ export interface RecordedVideoResult {
   error?: string;
 }
 
+export interface ScheduledPlaybackHandle {
+  ok: boolean;
+  durationSec: number;
+}
+
 interface BufferedChunk {
   data: Uint8Array;
   type: 'key' | 'delta';
   timestamp: number;
   duration: number;
+}
+
+interface ScheduledAudioClip {
+  buffer: AudioBuffer;
+  startSample: number;
+  endSample: number;
+  gain: number;
 }
 
 interface DimensionTier {
@@ -52,31 +66,30 @@ const MIN_VALID_BLOB_BYTES = 10_000;
 const DEFAULT_WIDTH = 1280;
 const DEFAULT_HEIGHT = 720;
 const VIDEO_FPS = 30;
-const MAX_CAPTURE_WIDTH = 2560;
-const MAX_CAPTURE_HEIGHT = 1440;
+// Cap at 1920×1080 to keep strict H.264 High@L4.1 compatibility (universal Windows Media Player support)
+const MAX_CAPTURE_WIDTH = 1920;
+const MAX_CAPTURE_HEIGHT = 1080;
 const MIN_VIDEO_BITRATE_BPS = 6_600_000; // ~6.6 Mbps floor for 720p
-const MAX_VIDEO_BITRATE_BPS = 20_000_000; // 20 Mbps cap for 1440p
-const AUDIO_BITRATE_PREFERRED_BPS = 256_000;
-const AUDIO_BITRATE_FALLBACK_BPS = 128_000;
+const MAX_VIDEO_BITRATE_BPS = 14_000_000; // ~12 Mbps @ 1080p, safely inside Level 4.1 limits
+const AUDIO_BITRATE_CANDIDATES = [256_000, 192_000, 128_000] as const;
 const MAX_VIDEO_QUEUE_SIZE = 12;
 const ENCODER_FLUSH_TIMEOUT_MS = 10_000;
+const AAC_FRAME_SAMPLES = 1024;
+const PREFERRED_SAMPLE_RATE = 48_000;
 
 const H264_PROFILE_CANDIDATES: ReadonlyArray<{ codec: string; label: string }> = [
-  // High Profile (best visual fidelity & sharp WebGL edges/text)
-  { codec: 'avc1.640033', label: 'H.264 High' }, // Level 5.1 (up to 4K)
-  { codec: 'avc1.640032', label: 'H.264 High' }, // Level 5.0 (up to 1440p30)
-  { codec: 'avc1.64002a', label: 'H.264 High' }, // Level 4.2 (1080p60)
-  { codec: 'avc1.640028', label: 'H.264 High' }, // Level 4.0 (1080p30)
-  { codec: 'avc1.640020', label: 'H.264 High' }, // Level 3.2 (720p60)
-  // Main Profile fallback
-  { codec: 'avc1.4d0032', label: 'H.264 Main' },
-  { codec: 'avc1.4d002a', label: 'H.264 Main' },
-  { codec: 'avc1.4d0028', label: 'H.264 Main' },
-  { codec: 'avc1.4d0020', label: 'H.264 Main' },
-  // Baseline Profile widest compatibility fallback
-  { codec: 'avc1.420028', label: 'H.264 Baseline' },
-  { codec: 'avc1.42001f', label: 'H.264 Baseline' },
-  { codec: 'avc1.42E01E', label: 'H.264 Baseline' },
+  // High Profile <= Level 4.1 (universal Windows Media Player / Movies & TV / QuickTime compatibility!)
+  { codec: 'avc1.640029', label: 'H.264 High@L4.1' },
+  { codec: 'avc1.640028', label: 'H.264 High@L4.0' },
+  { codec: 'avc1.640020', label: 'H.264 High@L3.2' },
+  // Main Profile <= Level 4.1 fallback
+  { codec: 'avc1.4d0029', label: 'H.264 Main@L4.1' },
+  { codec: 'avc1.4d0028', label: 'H.264 Main@L4.0' },
+  { codec: 'avc1.4d0020', label: 'H.264 Main@L3.2' },
+  // Baseline Profile <= Level 4.0 widest fallback
+  { codec: 'avc1.420028', label: 'H.264 Baseline@L4.0' },
+  { codec: 'avc1.42001f', label: 'H.264 Baseline@L3.1' },
+  { codec: 'avc1.42E01E', label: 'H.264 Baseline@L3.0' },
 ];
 
 function toEven(n: number): number {
@@ -102,13 +115,11 @@ function buildDimensionTiers(srcW: number, srcH: number): DimensionTier[] {
   const baseW = srcW >= 320 ? srcW : DEFAULT_WIDTH;
   const baseH = srcH >= 240 ? srcH : DEFAULT_HEIGHT;
   const rawTiers: DimensionTier[] = [
-    // 1. Exact native canvas resolution capped at 2560×1440 (1:1 aspect-preserving)
+    // 1. Native aspect-preserving resolution capped at 1920×1080 (strict H.264 Level <= 4.1)
     fitEvenDimensions(baseW, baseH, MAX_CAPTURE_WIDTH, MAX_CAPTURE_HEIGHT),
-    // 2. 1080p aspect-preserving fallback
-    fitEvenDimensions(baseW, baseH, 1920, 1080),
-    // 3. 720p aspect-preserving fallback
+    // 2. 720p aspect-preserving fallback
     fitEvenDimensions(baseW, baseH, 1280, 720),
-    // 4. Hard standard HD fallback
+    // 3. Hard standard HD fallback
     { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT },
   ];
 
@@ -128,7 +139,6 @@ function buildDimensionTiers(srcW: number, srcH: number): DimensionTier[] {
  * Pixel-scaled bitrate for crisp, visually lossless live 3D WebGL edges & typography:
  * - 1280×720 @ 30fps -> ~6.6 Mbps
  * - 1920×1080 @ 30fps -> ~12.0 Mbps
- * - 2560×1440 @ 30fps -> ~20.0 Mbps (capped)
  */
 function computeVideoBitrateBps(width: number, height: number, fps: number): number {
   const raw = Math.round(width * height * 5.8 * (fps / 30));
@@ -259,11 +269,15 @@ export async function validateVideoBlob(
 }
 
 /**
- * Native-Resolution High-Profile H.264/AAC MP4 Cinema Recorder.
- * Automatically probes the live WebGL canvas backing resolution (up to 2560×1440,
- * zero arbitrary 720p downscale), picks H.264 High Profile with pixel-scaled VBR bitrate
- * (~6.6 Mbps @ 720p, ~12 Mbps @ 1080p, up to 20 Mbps @ 1440p) + 256 kbps stereo audio,
- * scales burned-in overlays proportionally, and muxes into a fast-start ISO BMFF `.mp4`.
+ * Native-Resolution High-Profile (<= L4.1) H.264/AAC-LC MP4 Cinema Recorder
+ * with deterministic sample-accurate `t = 0.000s` audio-video synchronization!
+ *
+ * Instead of fragile `createMediaElementSource` + `ScriptProcessorNode` (which silently
+ * drops the first 20–30s whenever AudioContext is suspended or MP3 buffers slowly), this
+ * recorder pre-decodes chapter MP3s into `AudioBuffer`s, plays them live via
+ * `AudioBufferSourceNode`, and tracks every clip's exact `[startSample, endSample]` on
+ * the monotonic capture timeline. On finalize, it deterministically mixes & encodes the
+ * exact stereo 48 kHz AAC-LC PCM stream starting at `timestamp = 0` (`t = 0.000000s`).
  */
 export class Mp4CinemaRecorder {
   private width = DEFAULT_WIDTH;
@@ -272,8 +286,8 @@ export class Mp4CinemaRecorder {
   private readonly frameIntervalMs = 1000 / VIDEO_FPS;
   private readonly frameDurationUs = Math.round(1_000_000 / VIDEO_FPS);
   private videoBitrateBps = MIN_VIDEO_BITRATE_BPS;
-  private audioBitrateBps = AUDIO_BITRATE_PREFERRED_BPS;
-  private profileLabel = 'H.264 High';
+  private audioBitrateBps = AUDIO_BITRATE_CANDIDATES[0] as number;
+  private profileLabel = 'H.264 High@L4.1';
 
   private compCanvas: HTMLCanvasElement;
   private compCtx: CanvasRenderingContext2D;
@@ -284,16 +298,22 @@ export class Mp4CinemaRecorder {
   private audioCtx: AudioContext | null = null;
   private mixDest: MediaStreamAudioDestinationNode | null = null;
   private masterGain: GainNode | null = null;
-  private silentSink: GainNode | null = null;
-  private scriptNode: ScriptProcessorNode | null = null;
-  private currentAudioSource: MediaElementAudioSourceNode | null = null;
-  private audioPlanarBuf: Float32Array<ArrayBuffer> | null = null;
-  private sampleRate = 48_000;
+  private keepaliveOsc: OscillatorNode | null = null;
+  private keepaliveGain: GainNode | null = null;
+  private activeSource: AudioBufferSourceNode | null = null;
+  private activeClip: ScheduledAudioClip | null = null;
+  private sampleRate = PREFERRED_SAMPLE_RATE;
+
+  // Decoded MP3 buffer cache + deterministic sample-accurate clip timeline
+  private decodedCache = new Map<string, AudioBuffer>();
+  private inflightDecodes = new Map<string, Promise<AudioBuffer | null>>();
+  private scheduledClips: ScheduledAudioClip[] = [];
 
   private videoEncoder: VideoEncoder | null = null;
   private audioEncoder: AudioEncoder | null = null;
-  private useWebCodecs = false;
+  private chosenAudioConfig: AudioEncoderConfig | null = null;
   private chosenAudioMuxCodec: 'aac' | 'opus' | null = null;
+  private useWebCodecs = false;
 
   private videoChunks: BufferedChunk[] = [];
   private videoMeta: EncodedVideoChunkMetadata | undefined;
@@ -315,7 +335,7 @@ export class Mp4CinemaRecorder {
   private lastCapturePerfMs = 0;
   private lastVideoTsUs = -1;
   private frameCount = 0;
-  private audioSampleCount = 0;
+  private isPrepared = false;
   private isRecording = false;
   private aborted = false;
 
@@ -351,7 +371,25 @@ export class Mp4CinemaRecorder {
       bitrateBps: this.videoBitrateBps,
       bitrateMbps: (this.videoBitrateBps / 1_000_000).toFixed(1),
       profileLabel: this.profileLabel,
+      sampleRate: this.sampleRate,
+      audioKbps: Math.round(this.audioBitrateBps / 1000),
     };
+  }
+
+  public isAudioContextRunning(): boolean {
+    return Boolean(this.audioCtx && this.audioCtx.state === 'running');
+  }
+
+  public async resumeAudioContext(): Promise<boolean> {
+    const ctx = this.audioCtx;
+    if (!ctx) return false;
+    if (ctx.state === 'running') return true;
+    try {
+      await ctx.resume();
+      return (ctx as AudioContext).state === 'running';
+    } catch {
+      return false;
+    }
   }
 
   private configureCanvasSurface(width: number, height: number) {
@@ -405,27 +443,169 @@ export class Mp4CinemaRecorder {
     }
   }
 
-  /** Connects an HTMLAudioElement so its voiceover plays through speakers AND records cleanly. */
-  public attachAudioElement(el: HTMLAudioElement) {
-    if (!this.audioCtx || !this.masterGain || this.aborted) return;
-    if (this.audioCtx.state === 'suspended') {
-      this.audioCtx.resume().catch(() => {});
-    }
-    if (this.currentAudioSource) {
+  /**
+   * Initializes (and unlocks) the Web Audio context and decodes an MP3 into an
+   * `AudioBuffer` matching `this.sampleRate` (48 kHz stereo when available).
+   * Falls back to `OfflineAudioContext` decoding so MP4 narration works even if
+   * the live AudioContext is suspended by browser autoplay policy.
+   */
+  public async preloadChapterAudio(url: string): Promise<AudioBuffer | null> {
+    if (this.aborted) return null;
+    const cached = this.decodedCache.get(url);
+    if (cached) return cached;
+
+    const inflight = this.inflightDecodes.get(url);
+    if (inflight) return inflight;
+
+    const task = (async () => {
       try {
-        this.currentAudioSource.disconnect();
-      } catch {
-        // noop
+        const res = await fetch(url, { cache: 'force-cache' });
+        if (!res.ok) return null;
+        const raw = await res.arrayBuffer();
+        if (this.aborted || raw.byteLength < 64) return null;
+
+        let decoded: AudioBuffer | null = null;
+        if (this.audioCtx && this.audioCtx.state !== 'closed') {
+          try {
+            // slice(0) prevents detaching raw buffer if we need fallback decoding
+            decoded = await this.audioCtx.decodeAudioData(raw.slice(0));
+          } catch {
+            decoded = null;
+          }
+        }
+        if (!decoded) {
+          const OfflineCtx =
+            window.OfflineAudioContext ||
+            (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext })
+              .webkitOfflineAudioContext;
+          if (OfflineCtx) {
+            const offline = new OfflineCtx(2, 1, this.sampleRate);
+            decoded = await offline.decodeAudioData(raw.slice(0));
+          }
+        }
+        if (decoded && !this.aborted) {
+          this.decodedCache.set(url, decoded);
+        }
+        return decoded;
+      } catch (err) {
+        console.warn('Chapter audio preload failed:', url, err);
+        return null;
+      } finally {
+        this.inflightDecodes.delete(url);
       }
-      this.currentAudioSource = null;
+    })();
+
+    this.inflightDecodes.set(url, task);
+    return task;
+  }
+
+  /** Stops any currently playing chapter narration and clamps its recorded end sample cleanly. */
+  public stopCurrentChapterAudio(): void {
+    if (this.activeSource) {
+      try {
+        this.activeSource.onended = null;
+        this.activeSource.stop();
+        this.activeSource.disconnect();
+      } catch {
+        // Already stopped
+      }
+      this.activeSource = null;
     }
-    try {
-      const src = this.audioCtx.createMediaElementSource(el);
-      src.connect(this.masterGain);
-      this.currentAudioSource = src;
-    } catch {
-      // Element already connected or disallowed
+    if (this.activeClip && this.isRecording && this.startPerfMs > 0) {
+      const elapsedSec = Math.max(0, (performance.now() - this.startPerfMs) / 1000);
+      const stopSample = Math.round(elapsedSec * this.sampleRate);
+      if (stopSample < this.activeClip.endSample) {
+        this.activeClip.endSample = Math.max(this.activeClip.startSample, stopSample);
+      }
     }
+    this.activeClip = null;
+  }
+
+  /**
+   * Starts playing a decoded chapter MP3 through the user's speakers AND schedules
+   * its exact sample-accurate range `[startSample, endSample]` on the MP4 audio timeline.
+   * For Chapter 0 started immediately after `beginCapture()`, `startAtZero = true`
+   * locks sample 0 strictly to video frame 0 (`t = 0.000000s`).
+   */
+  public async playChapterAudio(
+    url: string,
+    opts: {
+      volume?: number;
+      startAtZero?: boolean;
+      onEnded?: () => void;
+    } = {}
+  ): Promise<ScheduledPlaybackHandle> {
+    this.stopCurrentChapterAudio();
+    if (this.aborted) return { ok: false, durationSec: 0 };
+
+    const buffer = await this.preloadChapterAudio(url);
+    if (!buffer || this.aborted) {
+      return { ok: false, durationSec: 0 };
+    }
+
+    const volume = opts.volume ?? 0.96;
+    const elapsedSec =
+      opts.startAtZero || this.startPerfMs <= 0
+        ? 0
+        : Math.max(0, (performance.now() - this.startPerfMs) / 1000);
+    const startSample = Math.round(elapsedSec * this.sampleRate);
+    const clipSamples = Math.round(buffer.duration * this.sampleRate);
+    const clip: ScheduledAudioClip = {
+      buffer,
+      startSample,
+      endSample: startSample + clipSamples,
+      gain: volume,
+    };
+    this.scheduledClips.push(clip);
+    this.activeClip = clip;
+
+    // Live speaker playback (and MediaRecorder fallback bus)
+    if (this.audioCtx && this.masterGain && this.audioCtx.state !== 'closed') {
+      if (this.audioCtx.state === 'suspended') {
+        this.audioCtx.resume().catch(() => {});
+      }
+      try {
+        const src = this.audioCtx.createBufferSource();
+        src.buffer = buffer;
+        const g = this.audioCtx.createGain();
+        g.gain.value = volume;
+        src.connect(g);
+        g.connect(this.masterGain);
+        src.onended = () => {
+          if (this.activeSource === src) {
+            this.activeSource = null;
+          }
+          if (this.activeClip === clip) {
+            this.activeClip = null;
+          }
+          try {
+            src.disconnect();
+            g.disconnect();
+          } catch {
+            // noop
+          }
+          opts.onEnded?.();
+        };
+        src.start(0);
+        this.activeSource = src;
+        return { ok: true, durationSec: buffer.duration };
+      } catch (err) {
+        console.warn('Live BufferSource playback failed (MP4 timeline still recorded):', err);
+      }
+    }
+
+    return { ok: true, durationSec: buffer.duration };
+  }
+
+  /**
+   * Returns current live narration playback progress (0..1) using the monotonic
+   * capture clock — works cleanly even if AudioContext was momentarily suspended.
+   */
+  public getCurrentChapterProgress(): number {
+    if (!this.activeClip || !this.isRecording || this.startPerfMs <= 0) return 0;
+    const elapsedSample = ((performance.now() - this.startPerfMs) / 1000) * this.sampleRate;
+    const total = Math.max(1, this.activeClip.endSample - this.activeClip.startSample);
+    return Math.max(0, Math.min(1, (elapsedSample - this.activeClip.startSample) / total));
   }
 
   private getWebglCanvas(): HTMLCanvasElement | null {
@@ -463,7 +643,6 @@ export class Mp4CinemaRecorder {
       const srcRatio = webglCanvas.width / webglCanvas.height;
       const dstRatio = w / h;
       if (Math.abs(srcRatio - dstRatio) < 0.005) {
-        // Exact 1:1 native full-frame copy (zero crop / aspect distortion)
         ctx.drawImage(webglCanvas, 0, 0, w, h);
       } else {
         let sx = 0;
@@ -622,60 +801,27 @@ export class Mp4CinemaRecorder {
     if (typeof AudioEncoder === 'undefined' || typeof AudioData === 'undefined') {
       return null;
     }
-    const candidates: Array<{ mux: 'aac' | 'opus'; bitrateBps: number; config: AudioEncoderConfig }> = [
-      {
-        mux: 'aac',
-        bitrateBps: AUDIO_BITRATE_PREFERRED_BPS,
-        config: {
-          codec: 'mp4a.40.2',
-          sampleRate,
-          numberOfChannels: 2,
-          bitrate: AUDIO_BITRATE_PREFERRED_BPS,
-        },
-      },
-      {
-        mux: 'aac',
-        bitrateBps: AUDIO_BITRATE_FALLBACK_BPS,
-        config: {
-          codec: 'mp4a.40.2',
-          sampleRate,
-          numberOfChannels: 2,
-          bitrate: AUDIO_BITRATE_FALLBACK_BPS,
-        },
-      },
-      {
-        mux: 'opus',
-        bitrateBps: AUDIO_BITRATE_PREFERRED_BPS,
-        config: {
-          codec: 'opus',
-          sampleRate,
-          numberOfChannels: 2,
-          bitrate: AUDIO_BITRATE_PREFERRED_BPS,
-        },
-      },
-      {
-        mux: 'opus',
-        bitrateBps: AUDIO_BITRATE_FALLBACK_BPS,
-        config: {
-          codec: 'opus',
-          sampleRate,
-          numberOfChannels: 2,
-          bitrate: AUDIO_BITRATE_FALLBACK_BPS,
-        },
-      },
+    // Strongly prefer AAC-LC 48kHz stereo for universal Windows Media Player compatibility
+    const codecList: Array<{ mux: 'aac' | 'opus'; codec: string }> = [
+      { mux: 'aac', codec: 'mp4a.40.2' },
+      { mux: 'opus', codec: 'opus' },
     ];
-    for (const cand of candidates) {
-      try {
-        const res = await AudioEncoder.isConfigSupported(cand.config);
-        if (res.supported) {
-          return {
-            mux: cand.mux,
-            config: res.config ?? cand.config,
-            bitrateBps: cand.bitrateBps,
-          };
+    for (const c of codecList) {
+      for (const bitrate of AUDIO_BITRATE_CANDIDATES) {
+        const config: AudioEncoderConfig = {
+          codec: c.codec,
+          sampleRate,
+          numberOfChannels: 2,
+          bitrate,
+        };
+        try {
+          const res = await AudioEncoder.isConfigSupported(config);
+          if (res.supported) {
+            return { mux: c.mux, config: res.config ?? config, bitrateBps: bitrate };
+          }
+        } catch {
+          // Try next bitrate/codec
         }
-      } catch {
-        // Try next audio codec
       }
     }
     return null;
@@ -687,8 +833,9 @@ export class Mp4CinemaRecorder {
     if (this.videoEncoder.state !== 'configured') return;
     if (this.videoEncoder.encodeQueueSize > MAX_VIDEO_QUEUE_SIZE) return;
 
+    // Force exact t = 0.000000s for frame 0 so video & audio start in perfect lockstep
     const elapsedUs = Math.round((performance.now() - this.startPerfMs) * 1000);
-    const tsUs = Math.max(this.lastVideoTsUs + 1, elapsedUs);
+    const tsUs = this.frameCount === 0 ? 0 : Math.max(this.lastVideoTsUs + 1, elapsedUs);
     this.lastVideoTsUs = tsUs;
 
     try {
@@ -711,7 +858,7 @@ export class Mp4CinemaRecorder {
     this.nextFramePerfMs = this.startPerfMs + this.frameIntervalMs;
     this.lastCapturePerfMs = this.startPerfMs;
 
-    // Immediately render & encode frame 0 at native resolution
+    // Immediately render & encode frame 0 at t = 0.000s
     this.drawCompositeFrame();
     this.encodeCurrentFrame();
 
@@ -720,7 +867,6 @@ export class Mp4CinemaRecorder {
       this.lastCapturePerfMs = now;
       this.drawCompositeFrame();
       this.encodeCurrentFrame();
-      // Keep steady cadence without drift
       this.nextFramePerfMs = Math.max(
         now + this.frameIntervalMs * 0.5,
         this.nextFramePerfMs + this.frameIntervalMs
@@ -729,7 +875,6 @@ export class Mp4CinemaRecorder {
 
     const onRaf = (now: number) => {
       if (!this.isRecording || this.aborted) return;
-      // 4ms tolerance aligns cleanly with 60Hz VSync (every 2nd frame for 30fps)
       if (now >= this.nextFramePerfMs - 4) {
         captureStep(now);
       }
@@ -737,7 +882,6 @@ export class Mp4CinemaRecorder {
     };
     this.rafId = window.requestAnimationFrame(onRaf);
 
-    // Watchdog keeps recording synchronized if tab briefly blurs and rAF pauses
     this.watchdogTimer = window.setInterval(() => {
       if (!this.isRecording || this.aborted) return;
       const now = performance.now();
@@ -752,7 +896,6 @@ export class Mp4CinemaRecorder {
     this.useWebCodecs = false;
     this.recordedChunks = [];
 
-    // Match native aspect-preserving resolution capped at 2560×1440 for MediaRecorder too
     const target = fitEvenDimensions(
       srcWidth >= 320 ? srcWidth : DEFAULT_WIDTH,
       srcHeight >= 240 ? srcHeight : DEFAULT_HEIGHT,
@@ -761,7 +904,24 @@ export class Mp4CinemaRecorder {
     );
     this.configureCanvasSurface(target.width, target.height);
     this.videoBitrateBps = computeVideoBitrateBps(target.width, target.height, this.fps);
-    this.audioBitrateBps = AUDIO_BITRATE_PREFERRED_BPS;
+    this.audioBitrateBps = AUDIO_BITRATE_CANDIDATES[0];
+
+    // Tiny silent keepalive oscillator ensures MediaRecorder keeps the audio track live from t=0
+    if (this.audioCtx && this.mixDest && !this.keepaliveOsc) {
+      try {
+        const osc = this.audioCtx.createOscillator();
+        const g = this.audioCtx.createGain();
+        osc.frequency.value = 40;
+        g.gain.value = 0.00001;
+        osc.connect(g);
+        g.connect(this.mixDest);
+        osc.start();
+        this.keepaliveOsc = osc;
+        this.keepaliveGain = g;
+      } catch {
+        // noop
+      }
+    }
 
     this.canvasStream = this.compCanvas.captureStream(this.fps);
     const audioTracks = this.mixDest ? this.mixDest.stream.getAudioTracks() : [];
@@ -769,8 +929,9 @@ export class Mp4CinemaRecorder {
     const videoOnly = new MediaStream([...this.canvasStream.getVideoTracks()]);
 
     const candidates: Array<{ mime: string; ext: 'mp4' | 'webm'; label: string }> = [
-      { mime: 'video/mp4;codecs=avc1.64002a,mp4a.40.2', ext: 'mp4', label: 'H.264 High MP4' },
-      { mime: 'video/mp4;codecs=avc1.4d002a,mp4a.40.2', ext: 'mp4', label: 'H.264 Main MP4' },
+      { mime: 'video/mp4;codecs=avc1.640029,mp4a.40.2', ext: 'mp4', label: 'H.264 High@L4.1 MP4' },
+      { mime: 'video/mp4;codecs=avc1.640028,mp4a.40.2', ext: 'mp4', label: 'H.264 High@L4.0 MP4' },
+      { mime: 'video/mp4;codecs=avc1.4d0029,mp4a.40.2', ext: 'mp4', label: 'H.264 Main@L4.1 MP4' },
       { mime: 'video/mp4;codecs=avc1.42E01E,mp4a.40.2', ext: 'mp4', label: 'H.264 MP4' },
       { mime: 'video/mp4;codecs=avc1,opus', ext: 'mp4', label: 'H.264 / Opus MP4' },
       { mime: 'video/mp4', ext: 'mp4', label: 'MP4 (MediaRecorder)' },
@@ -810,9 +971,10 @@ export class Mp4CinemaRecorder {
       return false;
     };
 
-    if (attempt(combined, AUDIO_BITRATE_PREFERRED_BPS)) return true;
-    if (attempt(combined, AUDIO_BITRATE_FALLBACK_BPS)) return true;
-    if (audioTracks.length > 0 && attempt(videoOnly, AUDIO_BITRATE_FALLBACK_BPS)) return true;
+    if (attempt(combined, 256_000)) return true;
+    if (attempt(combined, 192_000)) return true;
+    if (attempt(combined, 128_000)) return true;
+    if (audioTracks.length > 0 && attempt(videoOnly, 128_000)) return true;
 
     try {
       const rec = new MediaRecorder(videoOnly, {
@@ -833,21 +995,13 @@ export class Mp4CinemaRecorder {
     }
   }
 
-  public async start(): Promise<void> {
-    if (this.isRecording || this.aborted) return;
-    this.isRecording = true;
-    this.frameCount = 0;
-    this.audioSampleCount = 0;
-    this.lastVideoTsUs = -1;
-    this.videoChunks = [];
-    this.audioChunks = [];
-    this.videoMeta = undefined;
-    this.audioMeta = undefined;
-    this.videoEncoderFailed = false;
-    this.audioEncoderFailed = false;
-    this.recordedChunks = [];
+  /**
+   * Step 1: Initialize AudioContext (48 kHz stereo) & probe H.264/AAC encoders BEFORE
+   * starting frame 0 so Chapter 0 MP3 can be pre-decoded and launched at exact `t = 0.000s`.
+   */
+  public async prepare(): Promise<void> {
+    if (this.isPrepared || this.aborted) return;
 
-    // Probe live WebGL canvas backing pixel dimensions (exact native quality)
     const webglCanvas = this.getWebglCanvas();
     const srcWidth = webglCanvas?.width || DEFAULT_WIDTH;
     const srcHeight = webglCanvas?.height || DEFAULT_HEIGHT;
@@ -856,25 +1010,27 @@ export class Mp4CinemaRecorder {
       window.AudioContext ||
       (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
 
-    if (AudioCtx) {
+    if (AudioCtx && !this.audioCtx) {
       try {
         try {
-          this.audioCtx = new AudioCtx({ sampleRate: 48_000 });
+          this.audioCtx = new AudioCtx({ sampleRate: PREFERRED_SAMPLE_RATE });
         } catch {
           this.audioCtx = new AudioCtx();
         }
         if (this.audioCtx.state === 'suspended') {
-          await this.audioCtx.resume().catch(() => {});
+          // Best-effort non-blocking resume so preload isn't stalled by autoplay prompt
+          this.audioCtx.resume().catch(() => {});
         }
-        this.sampleRate = this.audioCtx.sampleRate || 48_000;
+        this.sampleRate = this.audioCtx.sampleRate || PREFERRED_SAMPLE_RATE;
         this.masterGain = this.audioCtx.createGain();
         this.masterGain.gain.value = 1.0;
         this.masterGain.connect(this.audioCtx.destination);
         this.mixDest = this.audioCtx.createMediaStreamDestination();
         this.masterGain.connect(this.mixDest);
       } catch (err) {
-        console.warn('AudioContext unavailable, recording video without audio:', err);
+        console.warn('AudioContext unavailable (offline audio decode will still encode MP4):', err);
         this.audioCtx = null;
+        this.sampleRate = PREFERRED_SAMPLE_RATE;
       }
     }
 
@@ -884,19 +1040,24 @@ export class Mp4CinemaRecorder {
     }
 
     const videoMatch = await this.probeVideoCodec(srcWidth, srcHeight);
-    const audioMatch =
-      videoMatch && this.audioCtx ? await this.probeAudioCodec(this.sampleRate) : null;
+    const audioMatch = videoMatch ? await this.probeAudioCodec(this.sampleRate) : null;
 
     if (this.aborted) {
       this.cleanupResources();
       return;
     }
 
-    let webCodecsStarted = false;
     if (videoMatch) {
       this.configureCanvasSurface(videoMatch.width, videoMatch.height);
       this.videoBitrateBps = videoMatch.bitrateBps;
       this.profileLabel = videoMatch.profileLabel;
+      this.useWebCodecs = true;
+
+      if (audioMatch) {
+        this.chosenAudioMuxCodec = audioMatch.mux;
+        this.chosenAudioConfig = audioMatch.config;
+        this.audioBitrateBps = audioMatch.bitrateBps;
+      }
 
       try {
         this.videoEncoder = new VideoEncoder({
@@ -919,96 +1080,43 @@ export class Mp4CinemaRecorder {
           },
         });
         this.videoEncoder.configure(videoMatch.config);
-        this.useWebCodecs = true;
-        webCodecsStarted = true;
       } catch (err) {
-        console.warn('WebCodecs VideoEncoder configure failed, falling back:', err);
+        console.warn('WebCodecs VideoEncoder configure failed, will use MediaRecorder:', err);
         this.videoEncoder = null;
         this.useWebCodecs = false;
       }
+    } else {
+      this.useWebCodecs = false;
     }
 
-    if (webCodecsStarted && audioMatch && this.audioCtx && this.masterGain) {
-      try {
-        this.chosenAudioMuxCodec = audioMatch.mux;
-        this.audioBitrateBps = audioMatch.bitrateBps;
-        this.audioEncoder = new AudioEncoder({
-          output: (chunk, meta) => {
-            if (meta?.decoderConfig && !this.audioMeta) {
-              this.audioMeta = meta;
-            }
-            const data = new Uint8Array(chunk.byteLength);
-            chunk.copyTo(data);
-            this.audioChunks.push({
-              data,
-              type: chunk.type,
-              timestamp: chunk.timestamp,
-              duration:
-                chunk.duration ?? Math.round((1024 / this.sampleRate) * 1_000_000),
-            });
-          },
-          error: (err) => {
-            console.warn('WebCodecs AudioEncoder error:', err);
-            this.audioEncoderFailed = true;
-          },
-        });
-        this.audioEncoder.configure(audioMatch.config);
+    this.isPrepared = true;
+  }
 
-        // Capture live stereo PCM samples from masterGain (keeps silence gaps synced)
-        this.scriptNode = this.audioCtx.createScriptProcessor(4096, 2, 2);
-        this.silentSink = this.audioCtx.createGain();
-        this.silentSink.gain.value = 0;
-        this.masterGain.connect(this.scriptNode);
-        this.scriptNode.connect(this.silentSink);
-        this.silentSink.connect(this.audioCtx.destination);
+  /**
+   * Step 2: Start recording frame 0 at `t = 0.000s` (call right after Chapter 0 audio
+   * has finished preloading so narration begins in exact sample-accurate lockstep!).
+   */
+  public beginCapture(): void {
+    if (this.isRecording || this.aborted) return;
+    this.isRecording = true;
+    this.frameCount = 0;
+    this.lastVideoTsUs = -1;
+    this.videoChunks = [];
+    this.audioChunks = [];
+    this.scheduledClips = [];
+    this.activeClip = null;
+    this.videoMeta = undefined;
+    this.audioMeta = undefined;
+    this.videoEncoderFailed = false;
+    this.audioEncoderFailed = false;
+    this.recordedChunks = [];
 
-        this.scriptNode.onaudioprocess = (ev) => {
-          if (
-            !this.isRecording ||
-            this.aborted ||
-            this.audioEncoderFailed ||
-            !this.audioEncoder ||
-            this.audioEncoder.state !== 'configured'
-          ) {
-            return;
-          }
-          const inBuf = ev.inputBuffer;
-          const frames = inBuf.length;
-          if (!this.audioPlanarBuf || this.audioPlanarBuf.length !== frames * 2) {
-            this.audioPlanarBuf = new Float32Array(new ArrayBuffer(frames * 2 * 4));
-          }
-          const ch0 = inBuf.getChannelData(0);
-          const ch1 = inBuf.numberOfChannels > 1 ? inBuf.getChannelData(1) : ch0;
-          this.audioPlanarBuf.set(ch0, 0);
-          this.audioPlanarBuf.set(ch1, frames);
-
-          const timestampUs = Math.round((this.audioSampleCount / this.sampleRate) * 1_000_000);
-          this.audioSampleCount += frames;
-
-          try {
-            const ad = new AudioData({
-              format: 'f32-planar',
-              sampleRate: this.sampleRate,
-              numberOfFrames: frames,
-              numberOfChannels: 2,
-              timestamp: timestampUs,
-              data: this.audioPlanarBuf,
-            });
-            this.audioEncoder.encode(ad);
-            ad.close();
-          } catch {
-            // Ignore transient frame drop
-          }
-        };
-      } catch (err) {
-        console.warn('WebCodecs AudioEncoder setup failed (continuing video-only):', err);
-        this.audioEncoder = null;
-        this.chosenAudioMuxCodec = null;
-      }
-    }
-
-    if (!webCodecsStarted) {
-      const ok = this.startMediaRecorderFallback(srcWidth, srcHeight);
+    if (!this.useWebCodecs || !this.videoEncoder) {
+      const webglCanvas = this.getWebglCanvas();
+      const ok = this.startMediaRecorderFallback(
+        webglCanvas?.width || DEFAULT_WIDTH,
+        webglCanvas?.height || DEFAULT_HEIGHT
+      );
       if (!ok) {
         this.isRecording = false;
         this.cleanupResources();
@@ -1019,13 +1127,168 @@ export class Mp4CinemaRecorder {
     this.startFramePump();
   }
 
+  /** Convenience single-step starter (prepares + immediately begins capture). */
+  public async start(): Promise<void> {
+    await this.prepare();
+    if (!this.aborted) {
+      this.beginCapture();
+    }
+  }
+
+  /**
+   * Deterministically renders and encodes the exact stereo PCM audio stream from
+   * `t = 0.000000s` to `totalDurationSec` by mixing every scheduled `AudioBuffer`
+   * clip at its exact sample offset (with zero drift, zero lag, and zero 30s silence!).
+   */
+  private async encodeAudioTimeline(totalDurationSec: number): Promise<boolean> {
+    if (!this.chosenAudioConfig || !this.chosenAudioMuxCodec) return false;
+    if (totalDurationSec <= 0) return false;
+
+    let ae: AudioEncoder;
+    try {
+      ae = new AudioEncoder({
+        output: (chunk, meta) => {
+          if (meta?.decoderConfig && !this.audioMeta) {
+            this.audioMeta = meta;
+          }
+          const data = new Uint8Array(chunk.byteLength);
+          chunk.copyTo(data);
+          this.audioChunks.push({
+            data,
+            type: chunk.type,
+            timestamp: chunk.timestamp,
+            duration:
+              chunk.duration ?? Math.round((AAC_FRAME_SAMPLES / this.sampleRate) * 1_000_000),
+          });
+        },
+        error: (err) => {
+          console.warn('WebCodecs AudioEncoder error:', err);
+          this.audioEncoderFailed = true;
+        },
+      });
+      ae.configure(this.chosenAudioConfig);
+    } catch (err) {
+      console.warn('AudioEncoder configure failed during finalize:', err);
+      return false;
+    }
+
+    this.audioEncoder = ae;
+
+    const totalSamples = Math.max(AAC_FRAME_SAMPLES, Math.round(totalDurationSec * this.sampleRate));
+    const fadeOutSamples = Math.min(Math.round(this.sampleRate * 0.02), totalSamples); // 20ms tail anti-click
+    const planar = new Float32Array(new ArrayBuffer(AAC_FRAME_SAMPLES * 2 * 4));
+
+    // Pre-cache channel Float32Arrays per clip (zero repeated getChannelData overhead)
+    const clipData = this.scheduledClips
+      .filter((c) => c.endSample > c.startSample && c.startSample < totalSamples)
+      .map((c) => {
+        const clampedEnd = Math.min(totalSamples, c.endSample);
+        const ch0 = c.buffer.getChannelData(0);
+        const ch1 = c.buffer.numberOfChannels > 1 ? c.buffer.getChannelData(1) : ch0;
+        const rateRatio = c.buffer.sampleRate / this.sampleRate;
+        return {
+          startSample: c.startSample,
+          endSample: clampedEnd,
+          gain: c.gain,
+          ch0,
+          ch1,
+          rateRatio,
+          srcLen: ch0.length,
+        };
+      });
+
+    for (let blockStart = 0; blockStart < totalSamples; blockStart += AAC_FRAME_SAMPLES) {
+      if (this.audioEncoderFailed || ae.state !== 'configured') break;
+
+      const frames = Math.min(AAC_FRAME_SAMPLES, totalSamples - blockStart);
+      const blockEnd = blockStart + frames;
+      planar.fill(0);
+
+      for (let cIdx = 0; cIdx < clipData.length; cIdx++) {
+        const clip = clipData[cIdx];
+        if (clip.endSample <= blockStart || clip.startSample >= blockEnd) continue;
+        const overlapStart = Math.max(blockStart, clip.startSample);
+        const overlapEnd = Math.min(blockEnd, clip.endSample);
+        const clipFadeStart = Math.max(clip.startSample, clip.endSample - fadeOutSamples);
+
+        for (let s = overlapStart; s < overlapEnd; s++) {
+          const outIdx = s - blockStart;
+          const srcPos = (s - clip.startSample) * clip.rateRatio;
+          const i0 = Math.floor(srcPos);
+          if (i0 >= clip.srcLen) break;
+          const frac = srcPos - i0;
+          const i1 = i0 + 1 < clip.srcLen ? i0 + 1 : i0;
+
+          let gain = clip.gain;
+          if (s >= clipFadeStart) {
+            gain *= Math.max(0, (clip.endSample - s) / Math.max(1, fadeOutSamples));
+          }
+
+          const sampleL = (clip.ch0[i0] * (1 - frac) + clip.ch0[i1] * frac) * gain;
+          const sampleR = (clip.ch1[i0] * (1 - frac) + clip.ch1[i1] * frac) * gain;
+          planar[outIdx] = Math.max(-1, Math.min(1, planar[outIdx] + sampleL));
+          planar[AAC_FRAME_SAMPLES + outIdx] = Math.max(
+            -1,
+            Math.min(1, planar[AAC_FRAME_SAMPLES + outIdx] + sampleR)
+          );
+        }
+      }
+
+      const timestampUs = Math.round((blockStart / this.sampleRate) * 1_000_000);
+      // Use tightly sized view when final frame is shorter than 1024 samples
+      let encodeBuf: Float32Array<ArrayBuffer> = planar;
+      if (frames < AAC_FRAME_SAMPLES) {
+        const tail = new Float32Array(new ArrayBuffer(frames * 2 * 4));
+        tail.set(planar.subarray(0, frames), 0);
+        tail.set(planar.subarray(AAC_FRAME_SAMPLES, AAC_FRAME_SAMPLES + frames), frames);
+        encodeBuf = tail;
+      }
+
+      try {
+        const ad = new AudioData({
+          format: 'f32-planar',
+          sampleRate: this.sampleRate,
+          numberOfFrames: frames,
+          numberOfChannels: 2,
+          timestamp: timestampUs,
+          data: encodeBuf,
+        });
+        ae.encode(ad);
+        ad.close();
+      } catch (err) {
+        console.warn('AudioData encode error:', err);
+      }
+
+      // Periodically flush so long videos never overflow AudioEncoder queue
+      if (ae.encodeQueueSize > 32) {
+        await withTimeout(ae.flush(), 5000);
+      }
+    }
+
+    if (ae.state === 'configured') {
+      await withTimeout(ae.flush(), ENCODER_FLUSH_TIMEOUT_MS);
+    }
+    try {
+      ae.close();
+    } catch {
+      // Already closed
+    }
+    this.audioEncoder = null;
+
+    return this.audioChunks.length > 0 && Boolean(this.audioMeta?.decoderConfig);
+  }
+
   /** Fast teardown when user closes Cinematic Mode without needing the video file. */
   public abort(): void {
     this.aborted = true;
     this.isRecording = false;
+    this.stopCurrentChapterAudio();
     this.cleanupResources();
     this.videoChunks = [];
     this.audioChunks = [];
+    this.scheduledClips = [];
+    this.decodedCache.clear();
+    this.inflightDecodes.clear();
     this.recordedChunks = [];
   }
 
@@ -1042,33 +1305,25 @@ export class Mp4CinemaRecorder {
 
   private cleanupResources(): void {
     this.stopFramePump();
+    this.stopCurrentChapterAudio();
 
-    if (this.scriptNode) {
-      this.scriptNode.onaudioprocess = null;
+    if (this.keepaliveOsc) {
       try {
-        this.scriptNode.disconnect();
+        this.keepaliveOsc.stop();
+        this.keepaliveOsc.disconnect();
       } catch {
         // noop
       }
-      this.scriptNode = null;
+      this.keepaliveOsc = null;
     }
 
-    if (this.currentAudioSource) {
+    if (this.keepaliveGain) {
       try {
-        this.currentAudioSource.disconnect();
+        this.keepaliveGain.disconnect();
       } catch {
         // noop
       }
-      this.currentAudioSource = null;
-    }
-
-    if (this.silentSink) {
-      try {
-        this.silentSink.disconnect();
-      } catch {
-        // noop
-      }
-      this.silentSink = null;
+      this.keepaliveGain = null;
     }
 
     if (this.masterGain) {
@@ -1131,23 +1386,15 @@ export class Mp4CinemaRecorder {
       }
       this.audioCtx = null;
     }
-
-    this.audioPlanarBuf = null;
   }
 
   public async stopAndFinalize(): Promise<RecordedVideoResult> {
+    const endPerfMs = performance.now();
+    this.stopCurrentChapterAudio();
     this.isRecording = false;
     this.stopFramePump();
 
-    if (this.scriptNode) {
-      this.scriptNode.onaudioprocess = null;
-      try {
-        this.scriptNode.disconnect();
-      } catch {
-        // noop
-      }
-      this.scriptNode = null;
-    }
+    const elapsedSec = this.startPerfMs > 0 ? Math.max(0, (endPerfMs - this.startPerfMs) / 1000) : 0;
 
     let blob: Blob = new Blob([], { type: 'video/mp4' });
     let mimeType = 'video/mp4';
@@ -1168,22 +1415,18 @@ export class Mp4CinemaRecorder {
         }
       }
 
-      const ae = this.audioEncoder;
-      this.audioEncoder = null;
-      if (ae && ae.state === 'configured') {
-        await withTimeout(ae.flush(), ENCODER_FLUSH_TIMEOUT_MS);
-        try {
-          ae.close();
-        } catch {
-          // Already closed or errored
-        }
+      const hasValidVideo = this.videoChunks.length > 0 && Boolean(this.videoMeta?.decoderConfig);
+
+      // Compute exact total duration from the last video chunk timestamp + duration
+      let videoDurationSec = elapsedSec;
+      if (this.videoChunks.length > 0) {
+        const last = this.videoChunks[this.videoChunks.length - 1];
+        videoDurationSec = Math.max(elapsedSec, (last.timestamp + last.duration) / 1_000_000);
       }
 
-      const hasValidVideo = this.videoChunks.length > 0 && Boolean(this.videoMeta?.decoderConfig);
+      // Deterministically encode full stereo audio from exact t = 0.000000s!
       const canIncludeAudio =
-        Boolean(this.chosenAudioMuxCodec) &&
-        this.audioChunks.length > 0 &&
-        Boolean(this.audioMeta?.decoderConfig);
+        hasValidVideo && !this.aborted ? await this.encodeAudioTimeline(videoDurationSec) : false;
 
       if (!hasValidVideo) {
         muxError = this.videoEncoderFailed
@@ -1244,7 +1487,7 @@ export class Mp4CinemaRecorder {
           extension = 'mp4';
           const audioKbps = Math.round(this.audioBitrateBps / 1000);
           codecLabel = canIncludeAudio
-            ? `${this.profileLabel} / ${this.chosenAudioMuxCodec === 'aac' ? 'AAC' : 'Opus'} ${audioKbps}k MP4`
+            ? `${this.profileLabel} / ${this.chosenAudioMuxCodec === 'aac' ? 'AAC-LC' : 'Opus'} ${audioKbps}k MP4`
             : `${this.profileLabel} MP4`;
         } catch (err) {
           muxError = err instanceof Error ? err.message : 'MP4 muxing failed.';
@@ -1253,6 +1496,9 @@ export class Mp4CinemaRecorder {
 
       this.videoChunks = [];
       this.audioChunks = [];
+      this.scheduledClips = [];
+      this.decodedCache.clear();
+      this.inflightDecodes.clear();
       this.videoMeta = undefined;
       this.audioMeta = undefined;
     } else if (this.mediaRecorder) {
@@ -1290,6 +1536,9 @@ export class Mp4CinemaRecorder {
       hasAudio = Boolean(this.mixDest && this.mixDest.stream.getAudioTracks().length > 0);
       codecLabel = this.profileLabel;
       this.recordedChunks = [];
+      this.scheduledClips = [];
+      this.decodedCache.clear();
+      this.inflightDecodes.clear();
     } else {
       muxError = 'Recorder was not initialized.';
     }

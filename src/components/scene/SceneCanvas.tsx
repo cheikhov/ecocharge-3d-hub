@@ -17,7 +17,6 @@ const CAMERA_PRESETS: Record<
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
   overview: { pos: [0.35, 2.22, 11.45], target: [0.05, 0.92, -0.25] },
-  dimensions: { pos: [0.05, 2.35, 12.65], target: [0.05, 0.82, 0] },
   solar: { pos: [3.1, 3.85, 5.4], target: [0.0, 2.15, -0.15] },
   kiosk: { pos: [0.08, 0.92, 2.85], target: [0.0, 0.52, -0.18] },
   kioskClose: { pos: [0.22, 1.45, 7.85], target: [0.15, 0.62, -0.05] },

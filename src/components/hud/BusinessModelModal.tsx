@@ -35,7 +35,7 @@ export const BusinessModelModal: React.FC = () => {
 
   const [tab, setTab] = useState<DossierTab>('sizing');
 
-  // Parametric Site Dimensioning Inputs (PDF Section 2: solar irradiance, hours/day, users/day)
+  // Parametric Site Sizing Inputs (PDF Section 2: solar irradiance, hours/day, users/day)
   const [peakSunHours, setPeakSunHours] = useState(5.2);
   const [dailyServiceHours, setDailyServiceHours] = useState(12);
   const [dailyUsers, setDailyUsers] = useState(32);
@@ -193,7 +193,7 @@ export const BusinessModelModal: React.FC = () => {
               {isFr ? 'DOSSIER TECHNIQUE & ÉCONOMIQUE ECOCHARGE' : 'ECOCHARGE TECHNICAL & BUSINESS DOSSIER'}
             </div>
             <h2 className="font-semibold text-xl text-white">
-              {isFr ? 'Dimensionnement, Sécurité & Modèle Économique' : 'Sizing, Safety & Business Model'}
+              {isFr ? 'Architecture Énergétique, Sécurité & Modèle Économique' : 'Sizing, Safety & Business Model'}
             </h2>
             <p className="text-xs text-white/60 mt-0.5">
               {isFr
@@ -215,7 +215,7 @@ export const BusinessModelModal: React.FC = () => {
           {[
             {
               id: 'sizing' as DossierTab,
-              label: isFr ? 'Dimensionnement & Bilan' : 'Power Sizing',
+              label: isFr ? 'Bilan Énergétique' : 'Power Sizing',
               Icon: Calculator,
             },
             {

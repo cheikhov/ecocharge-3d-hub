@@ -11,7 +11,6 @@ import { EcoMediaTotem } from './EcoMediaTotem';
 import { EnergyFlowParticles } from './EnergyFlowParticles';
 import { HotspotPins } from './HotspotPins';
 import { InstancedStructuralBolts } from './InstancedHardware';
-import { StationDimensions } from './StationDimensions';
 import { StationModel } from './StationModel';
 import { UseScenarios } from './UseScenarios';
 
@@ -33,7 +32,6 @@ export const EcoChargeStation: React.FC = () => {
       <UseScenarios />
       <EnergyFlowParticles />
       <HotspotPins />
-      <StationDimensions />
     </group>
   );
 };

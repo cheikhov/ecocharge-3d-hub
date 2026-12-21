@@ -29,22 +29,22 @@ export interface PitchStepSpec {
 
 export const PITCH_STEPS: PitchStepSpec[] = [
   {
-    id: 'dimensions',
-    preset: 'dimensions',
+    id: 'overview',
+    preset: 'overview',
     viewMode: 'normal',
-    showDimensions: true,
+    showDimensions: false,
     showEnergyFlow: true,
     scenario: 'none',
     title: { fr: 'Présentation Générale & Périmètre Maquette', en: 'Overview & Conceptual Architecture' },
-    badge: { fr: 'Étape 1 · Maquette & Gabarit', en: 'Step 1 · Concept & Footprint' },
+    badge: { fr: 'Étape 1 · Maquette & Architecture', en: 'Step 1 · Concept & Architecture' },
     bullets: {
       fr: [
-        'Hub solaire multifonctionnel (7,00 m × 2,80 m × 3,55 m) pour parcs, campus et gares.',
+        'Hub solaire multifonctionnel pour parcs, campus et gares.',
         'Regroupe 5 services : USB, prises 220 V, baies vélo & trottinette, casier Power Banks et écran central.',
-        'Maquette conceptuelle : les puissances et capacités réelles sont dimensionnées selon le site.',
+        'Maquette conceptuelle : les puissances et capacités réelles sont adaptées selon le site.',
       ],
       en: [
-        'Multifunctional solar hub (7.00 m × 2.80 m × 3.55 m) for campuses, parks, and transit plazas.',
+        'Multifunctional solar hub for campuses, parks, and transit plazas.',
         'Unifies 5 services: USB, 220V AC outlets, e-bike & e-scooter bays, Power Bank locker, and kiosk.',
         'Concept maquette: final ratings and autonomy are validated through site sizing & prototype trials.',
       ],
@@ -61,12 +61,12 @@ export const PITCH_STEPS: PitchStepSpec[] = [
     badge: { fr: 'Étape 2 · Trottinette', en: 'Step 2 · E-Scooter' },
     bullets: {
       fr: [
-        'Support physique sur rail LED (1,56 m) empêchant tout déplacement involontaire du véhicule.',
+        'Support physique sur rail LED empêchant tout déplacement involontaire du véhicule.',
         'Verrouillage électromécanique Fail-Secure identifié par QR Code ou badge NFC.',
         'Raccordement exclusif avec le chargeur d’origine ou chargeur compatible (vérification électrique).',
       ],
       en: [
-        'Physical docking rail (1.56 m) preventing involuntary movement with Fail-Secure clamping.',
+        'Physical docking rail preventing involuntary movement with Fail-Secure clamping.',
         'User-linked QR Code / NFC identification controlling lock access and safe disconnect.',
         'Requires original or electrically compatible charger (verified prior to power delivery).',
       ],
@@ -361,7 +361,10 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [sunIntensity, setSunIntensity] = useState<number>(82);
   const [showEnergyFlow, setShowEnergyFlow] = useState<boolean>(true);
   const [showHotspots, setShowHotspots] = useState<boolean>(false);
-  const [showDimensions, setShowDimensions] = useState<boolean>(false);
+  const [showDimensions, setShowDimensionsState] = useState<boolean>(false);
+  const setShowDimensions = useCallback((_val: boolean) => {
+    setShowDimensionsState(false);
+  }, []);
   const [pitchMode, setPitchModeState] = useState<boolean>(false);
   const [pitchStep, setPitchStepState] = useState<number>(0);
   const [activePreset, setActivePresetState] = useState<CameraPresetId>('overview');
@@ -875,7 +878,7 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
   useEffect(() => {
     if (!tourActive) return;
     const sequence: Array<{ preset: CameraPresetId; hotspot: HotspotId | null; mode: ViewMode }> = [
-      { preset: 'dimensions', hotspot: null, mode: 'normal' },
+      { preset: 'overview', hotspot: null, mode: 'normal' },
       { preset: 'scooterClose', hotspot: 'scooter', mode: 'normal' },
       { preset: 'bikeClose', hotspot: 'bike', mode: 'normal' },
       { preset: 'circuitClose', hotspot: 'electronics', mode: 'xray' },
@@ -887,7 +890,7 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setActivePreset(step.preset);
       setSelectedHotspot(step.hotspot);
       setViewMode(step.mode);
-      setShowDimensions(step.preset === 'dimensions');
+      setShowDimensions(false);
     };
     applyStep(sequence[0]);
     const id = window.setInterval(() => {
@@ -909,7 +912,7 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
       setShowHotspots(false);
       setActivePreset(spec.preset);
       setViewMode(spec.viewMode);
-      setShowDimensions(spec.showDimensions);
+      setShowDimensions(false);
       setShowEnergyFlow(spec.showEnergyFlow);
       setActiveScenarioState(spec.scenario);
       if (spec.id === 'scooter') {

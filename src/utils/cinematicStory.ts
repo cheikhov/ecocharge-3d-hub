@@ -51,9 +51,9 @@ export const STORY_CHAPTERS: StoryChapter[] = [
       tag: '01 · Vue d’ensemble',
       title: 'Pavillon Solaire Urbain Autonome',
       summary:
-        'Hub multifonctionnel 100 % solaire (9,20 m × 3,40 m) conçu pour les quartiers, campus et places algériennes, réunissant 5 services de recharge et le totem EcoMedia™ sous un même toit ombragé.',
+        'Hub multifonctionnel 100 % solaire conçu pour les quartiers, campus et places algériennes, réunissant 5 services de recharge et le totem EcoMedia™ sous un même toit ombragé.',
       subtitle:
-        'Pavillon solaire autonome de 9,20 m réunissant 5 services de recharge et le totem publicitaire EcoMedia™ au cœur d’un quartier algérien.',
+        'Pavillon solaire autonome réunissant 5 services de recharge et le totem publicitaire EcoMedia™ au cœur d’un quartier algérien.',
       highlights: [
         '6 panneaux PV (2,4 kWc) : ombre et énergie propre.',
         'Escaliers en pierre naturelle & rampes douces dédiées.',
@@ -64,9 +64,9 @@ export const STORY_CHAPTERS: StoryChapter[] = [
       tag: '01 · نظرة عامة',
       title: 'منصة شحن شمسية حضرية مستقلة',
       summary:
-        'منصة شحن متعددة الخدمات تعمل بالطاقة الشمسية 100% (9.20 م × 3.40 م) للأحياء والجامعات الجزائرية، تجمع 5 خدمات شحن مع شاشة إيكو ميديا الإعلانية تحت سقف مظلل.',
+        'منصة شحن متعددة الخدمات تعمل بالطاقة الشمسية 100% للأحياء والجامعات الجزائرية، تجمع 5 خدمات شحن مع شاشة إيكو ميديا الإعلانية تحت سقف مظلل.',
       subtitle:
-        'منصة شمسية مستقلة بعرض 9.20 متر تجمع خمس خدمات شحن أساسية وشاشة إيكو ميديا الذكية في قلب الأحياء الجزائرية.',
+        'منصة شمسية مستقلة تجمع خمس خدمات شحن أساسية وشاشة إيكو ميديا الذكية في قلب الأحياء الجزائرية.',
       highlights: [
         '6 ألواح شمسية (2.4 كيلوواط) للظل والكهرباء النظيفة.',
         'سلالم حجرية طبيعية ومنحدرات سلسة للدراجات والسكوتر.',

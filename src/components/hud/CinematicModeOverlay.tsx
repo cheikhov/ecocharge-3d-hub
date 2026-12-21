@@ -59,16 +59,20 @@ export const CinematicModeOverlay: React.FC = () => {
   const [cineLang, setCineLang] = useState<ExplainerLang>('fr');
   const [stepIdx, setStepIdx] = useState(0);
   const [chapterProgress, setChapterProgress] = useState(0);
-  const [status, setStatus] = useState<'recording' | 'finalizing' | 'ready' | 'error'>('recording');
+  const [status, setStatus] = useState<'preparing' | 'recording' | 'finalizing' | 'ready' | 'error'>(
+    'preparing'
+  );
   const [mp4Result, setMp4Result] = useState<RecordedVideoResult | null>(null);
   const [captureInfo, setCaptureInfo] = useState<CaptureInfo | null>(null);
+  const [audioSynced, setAudioSynced] = useState(false);
+  const [speakerRunning, setSpeakerRunning] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [downloadFeedback, setDownloadFeedback] = useState<string | null>(null);
   const [elapsedSec, setElapsedSec] = useState(0);
 
   const recorderRef = useRef<Mp4CinemaRecorder | null>(null);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
   const timerRef = useRef<number | null>(null);
+  const progressTimerRef = useRef<number | null>(null);
   const adCycleRef = useRef<number | null>(null);
   const finalizingRef = useRef(false);
   const runIdRef = useRef(0);
@@ -118,7 +122,6 @@ export const CinematicModeOverlay: React.FC = () => {
         return;
       }
 
-      // Ensure a live Blob URL (never revoke immediately after clicking!)
       let url = res.url || activeBlobUrlRef.current || '';
       if (!url) {
         url = URL.createObjectURL(res.blob);
@@ -151,16 +154,16 @@ export const CinematicModeOverlay: React.FC = () => {
       window.clearTimeout(timerRef.current);
       timerRef.current = null;
     }
+    if (progressTimerRef.current !== null) {
+      window.clearInterval(progressTimerRef.current);
+      progressTimerRef.current = null;
+    }
     if (adCycleRef.current !== null) {
       window.clearInterval(adCycleRef.current);
       adCycleRef.current = null;
     }
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.onended = null;
-      audioRef.current.ontimeupdate = null;
-      audioRef.current.onerror = null;
-      audioRef.current = null;
+    if (recorderRef.current) {
+      recorderRef.current.stopCurrentChapterAudio();
     }
   }, []);
 
@@ -227,7 +230,7 @@ export const CinematicModeOverlay: React.FC = () => {
               ? err.message
               : cineLang === 'ar'
                 ? 'حدث خطأ أثناء معالجة الفيديو.'
-                : "Erreur lors de la finalisation de la vidéo."
+                : 'Erreur lors de la finalisation de la vidéo.'
           );
           setStatus('error');
         }
@@ -250,6 +253,7 @@ export const CinematicModeOverlay: React.FC = () => {
       revokeActiveBlobUrl();
       setMp4Result(null);
       setCaptureInfo(null);
+      setAudioSynced(false);
       setErrorMessage(null);
       setDownloadFeedback(null);
       finalizingRef.current = false;
@@ -257,7 +261,7 @@ export const CinematicModeOverlay: React.FC = () => {
       setStepIdx(0);
       setChapterProgress(0);
       setElapsedSec(0);
-      setStatus('recording');
+      setStatus('preparing');
 
       try {
         const rec = new Mp4CinemaRecorder();
@@ -271,15 +275,28 @@ export const CinematicModeOverlay: React.FC = () => {
           chapterIndex: 0,
           totalChapters: STORY_CHAPTERS.length,
         });
-        await rec.start();
 
+        // 1. Prepare encoders + AudioContext FIRST
+        await rec.prepare();
         if (myRun !== runIdRef.current) {
           rec.abort();
           return;
         }
 
+        // 2. Pre-decode Chapter 0 MP3 BEFORE frame 0 so video & audio lock together at t = 0.000s!
+        const ch0Url = `/audio/explainer/${targetLang}_${first.audioSlug}.mp3`;
+        await rec.preloadChapterAudio(ch0Url);
+        if (myRun !== runIdRef.current) {
+          rec.abort();
+          return;
+        }
+
+        // 3. Begin capture (frame 0 @ t = 0.000s) and switch immediately into recording!
+        rec.beginCapture();
         recorderRef.current = rec;
         setCaptureInfo(rec.getCaptureInfo());
+        setSpeakerRunning(rec.isAudioContextRunning());
+        setStatus('recording');
         replayAllArrivals();
       } catch (err) {
         if (myRun === runIdRef.current) {
@@ -334,15 +351,20 @@ export const CinematicModeOverlay: React.FC = () => {
     if (!cinematicMode || status !== 'recording') return;
     const id = window.setInterval(() => {
       setElapsedSec((s) => s + 1);
+      if (recorderRef.current) {
+        setSpeakerRunning(recorderRef.current.isAudioContextRunning());
+      }
     }, 1000);
     return () => window.clearInterval(id);
   }, [cinematicMode, status]);
 
-  // Drive 3D choreography, camera shot, burned-in MP4 caption & studio voiceover per chapter
+  // Drive 3D choreography, camera shot, burned-in MP4 caption & sample-accurate decoded narration per chapter
   useEffect(() => {
     if (!cinematicMode || status !== 'recording') return;
+    const rec = recorderRef.current;
     const chapter = STORY_CHAPTERS[stepIdx] ?? STORY_CHAPTERS[0];
     const copy = chapter[cineLang];
+    let cancelled = false;
 
     setActiveScenario('all');
     setCinematicShot(stepIdx);
@@ -350,8 +372,8 @@ export const CinematicModeOverlay: React.FC = () => {
     setViewMode(chapter.viewMode);
     setShowDimensions(Boolean(chapter.showDimensions));
 
-    if (recorderRef.current) {
-      recorderRef.current.setCaption({
+    if (rec) {
+      rec.setCaption({
         tag: copy.tag,
         title: copy.title,
         subtitle: copy.subtitle,
@@ -380,55 +402,84 @@ export const CinematicModeOverlay: React.FC = () => {
       }, 3600);
     }
 
-    const url = `/audio/explainer/${cineLang}_${chapter.audioSlug}.mp3`;
-    const audio = new Audio(url);
-    audio.preload = 'auto';
-    audio.volume = 0.96;
-    audioRef.current = audio;
-
-    if (recorderRef.current) {
-      recorderRef.current.attachAudioElement(audio);
-    }
-
-    audio.ontimeupdate = () => {
-      if (audio.duration && Number.isFinite(audio.duration)) {
-        setChapterProgress(Math.min(1, audio.currentTime / audio.duration));
-      }
-    };
-
     const advanceOrFinish = () => {
+      if (cancelled) return;
       setChapterProgress(1);
       if (stepIdx < STORY_CHAPTERS.length - 1) {
         timerRef.current = window.setTimeout(() => {
+          if (cancelled) return;
           setChapterProgress(0);
           setStepIdx((prev) => prev + 1);
-        }, 700);
+        }, 500);
       } else {
         timerRef.current = window.setTimeout(() => {
+          if (cancelled) return;
           finalizeMovie(false);
-        }, 900);
+        }, 700);
       }
     };
 
-    audio.onended = advanceOrFinish;
-    audio.onerror = () => {
-      timerRef.current = window.setTimeout(advanceOrFinish, 7500);
-    };
+    const url = `/audio/explainer/${cineLang}_${chapter.audioSlug}.mp3`;
 
-    audio.play().catch(() => {
+    // Silently preload the next chapter's MP3 so transitions have zero HTTP latency
+    if (rec && stepIdx + 1 < STORY_CHAPTERS.length) {
+      const nextChapter = STORY_CHAPTERS[stepIdx + 1];
+      rec.preloadChapterAudio(`/audio/explainer/${cineLang}_${nextChapter.audioSlug}.mp3`);
+    }
+
+    if (rec) {
+      rec
+        .playChapterAudio(url, {
+          volume: 0.96,
+          // Chapter 0 is pinned strictly to sample 0 (t = 0.000000s) for zero startup lag!
+          startAtZero: stepIdx === 0,
+          onEnded: advanceOrFinish,
+        })
+        .then((handle) => {
+          if (cancelled) return;
+          if (!handle.ok) {
+            setAudioSynced(false);
+            timerRef.current = window.setTimeout(advanceOrFinish, 7500);
+            return;
+          }
+          setAudioSynced(true);
+          setSpeakerRunning(rec.isAudioContextRunning());
+
+          // Update progress smoothly on the monotonic capture clock (even if speakers were muted!)
+          progressTimerRef.current = window.setInterval(() => {
+            if (cancelled) return;
+            const p = rec.getCurrentChapterProgress();
+            setChapterProgress(p);
+            if (p >= 0.999) {
+              if (progressTimerRef.current !== null) {
+                window.clearInterval(progressTimerRef.current);
+                progressTimerRef.current = null;
+              }
+              advanceOrFinish();
+            }
+          }, 120);
+        });
+    } else {
       timerRef.current = window.setTimeout(advanceOrFinish, 7500);
-    });
+    }
 
     return () => {
+      cancelled = true;
       if (timerRef.current !== null) {
         window.clearTimeout(timerRef.current);
         timerRef.current = null;
+      }
+      if (progressTimerRef.current !== null) {
+        window.clearInterval(progressTimerRef.current);
+        progressTimerRef.current = null;
       }
       if (adCycleRef.current !== null) {
         window.clearInterval(adCycleRef.current);
         adCycleRef.current = null;
       }
-      audio.pause();
+      if (rec) {
+        rec.stopCurrentChapterAudio();
+      }
     };
   }, [
     cinematicMode,
@@ -468,38 +519,83 @@ export const CinematicModeOverlay: React.FC = () => {
     <div className="pointer-events-none fixed inset-0 z-40 flex flex-col justify-between">
       {/* Top Cinema Letterbox Bar */}
       <div className="pointer-events-auto w-full bg-gradient-to-b from-slate-950/90 via-slate-950/55 to-transparent px-5 pt-4 pb-6 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 flex-wrap">
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-950/85 border border-red-500/40 shadow-lg">
             <span
               className={`w-2.5 h-2.5 rounded-full ${
                 status === 'recording'
                   ? 'bg-red-500 animate-ping'
-                  : status === 'error'
-                    ? 'bg-amber-400'
-                    : 'bg-emerald-400'
+                  : status === 'preparing'
+                    ? 'bg-sky-400 animate-pulse'
+                    : status === 'error'
+                      ? 'bg-amber-400'
+                      : 'bg-emerald-400'
               }`}
             />
             <span className="text-xs font-bold tracking-wide text-white">
-              {status === 'recording'
-                ? captureInfo
-                  ? `REC ● ${captureInfo.width}×${captureInfo.height} · ${captureInfo.bitrateMbps} Mbps (${fmtTime(elapsedSec)})`
-                  : `REC ● MP4 (${fmtTime(elapsedSec)})`
-                : status === 'finalizing'
-                  ? cineLang === 'ar'
-                    ? 'جاري تجهيز ملف MP4…'
-                    : captureInfo
-                      ? `Encodage ${captureInfo.profileLabel}…`
-                      : 'Encodage MP4 H.264…'
-                  : status === 'error'
+              {status === 'preparing'
+                ? cineLang === 'ar'
+                  ? 'مزامنة الصوت والفيديو…'
+                  : 'Synchro audio t=0…'
+                : status === 'recording'
+                  ? captureInfo
+                    ? `REC ● ${captureInfo.width}×${captureInfo.height} · ${captureInfo.bitrateMbps} Mbps (${fmtTime(elapsedSec)})`
+                    : `REC ● MP4 (${fmtTime(elapsedSec)})`
+                  : status === 'finalizing'
                     ? cineLang === 'ar'
-                      ? 'خطأ في التسجيل'
-                      : 'ERREUR ENREGISTREMENT'
-                    : `${extUpper} PRÊT`}
+                      ? 'جاري تجهيز ملف MP4…'
+                      : captureInfo
+                        ? `Encodage ${captureInfo.profileLabel}…`
+                        : 'Encodage MP4 H.264…'
+                    : status === 'error'
+                      ? cineLang === 'ar'
+                        ? 'خطأ في التسجيل'
+                        : 'ERREUR ENREGISTREMENT'
+                      : `${extUpper} PRÊT`}
             </span>
           </div>
 
-          {/* Language selector (restarts clean recording in chosen language) */}
+          {/* Live Audio Sync Status Pill */}
           {status === 'recording' && (
+            <button
+              type="button"
+              onClick={() => {
+                recorderRef.current?.resumeAudioContext().then((ok) => setSpeakerRunning(ok));
+              }}
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+                audioSynced && speakerRunning
+                  ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                  : 'bg-amber-500/15 border-amber-400/35 text-amber-200 hover:bg-amber-500/25'
+              }`}
+              title={
+                speakerRunning
+                  ? cineLang === 'ar'
+                    ? 'الصوت متزامن منذ الثانية 0'
+                    : 'Audio PCM synchronisé dès 0.00s'
+                  : cineLang === 'ar'
+                    ? 'انقر لتفعيل السماعة (التسجيل الصوتي يعمل)'
+                    : 'Cliquez pour activer le son live (le MP4 enregistre bien dès 0s)'
+              }
+            >
+              <Volume2 className={`w-3 h-3 ${audioSynced ? 'animate-pulse' : ''}`} />
+              <span>
+                {audioSynced
+                  ? speakerRunning
+                    ? captureInfo
+                      ? `AUDIO SYNC · ${Math.round(captureInfo.sampleRate / 1000)} kHz`
+                      : 'AUDIO SYNC'
+                    : cineLang === 'ar'
+                      ? 'تفعيل السماعة'
+                      : 'Son live coupé (MP4 OK)'
+                  : cineLang === 'ar'
+                    ? 'جاري التحميل…'
+                    : 'Audio…'}
+              </span>
+            </button>
+          )}
+
+          {/* Language selector (restarts clean recording in chosen language) */}
+          {(status === 'recording' || status === 'preparing') && (
             <div className="bg-slate-950/80 border border-white/15 rounded-full p-0.5 flex items-center">
               <button
                 type="button"
@@ -566,7 +662,7 @@ export const CinematicModeOverlay: React.FC = () => {
       </div>
 
       {/* Center Completion & MP4 Download Modal when Finished or Error */}
-      {status !== 'recording' && (
+      {(status === 'finalizing' || status === 'ready' || status === 'error') && (
         <div className="pointer-events-auto fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-md">
           <div
             dir={isRtl ? 'rtl' : 'ltr'}
@@ -578,14 +674,14 @@ export const CinematicModeOverlay: React.FC = () => {
                 <h3 className="text-base font-bold text-white">
                   {isRtl
                     ? 'جاري تجميع الفيديو السينمائي بصيغة MP4…'
-                    : 'Finalisation du film cinématique MP4 (H.264 + Audio)…'}
+                    : 'Finalisation du film cinématique MP4 (H.264 + Audio AAC)…'}
                 </h3>
                 <p className="text-xs text-slate-400">
                   {isRtl
-                    ? 'يتم دمج المشاهد ثلاثية الأبعاد بالدقة الأصلية مع التعليق الصوتي والترجمة.'
+                    ? 'يتم دمج المشاهد ثلاثية الأبعاد بالدقة الأصلية مع التعليق الصوتي المتزامن من الثانية 0.'
                     : captureInfo
-                      ? `Muxage natif ${captureInfo.width}×${captureInfo.height} · ${captureInfo.bitrateMbps} Mbps avec voix studio et sous-titres intégrés.`
-                      : 'Muxage haute fidélité natif avec voix studio et sous-titres intégrés.'}
+                      ? `Muxage natif ${captureInfo.width}×${captureInfo.height} · ${captureInfo.bitrateMbps} Mbps · audio AAC-LC ${Math.round(captureInfo.sampleRate / 1000)} kHz dès 0.00s.`
+                      : 'Muxage haute fidélité natif avec audio AAC-LC synchronisé dès 0.00s.'}
                 </p>
               </div>
             ) : status === 'error' ? (
@@ -655,8 +751,8 @@ export const CinematicModeOverlay: React.FC = () => {
                           ? `${mp4Result.width}×${mp4Result.height} · ${mp4Result.profileLabel} · ${mp4Result.bitrateMbps} Mbps · ${mp4Result.extension.toUpperCase()} · ${mp4Result.sizeMb} MB · ${
                               mp4Result.hasAudio
                                 ? isRtl
-                                  ? 'صوت وترجمة مدمجة'
-                                  : 'Voix studio & sous-titres intégrés'
+                                  ? 'صوت وترجمة مدمجة من الثانية 0'
+                                  : 'Audio AAC & sous-titres dès 0.00s'
                                 : isRtl
                                   ? 'ترجمة مدمجة'
                                   : 'Sous-titres intégrés (vidéo seule)'
@@ -732,8 +828,8 @@ export const CinematicModeOverlay: React.FC = () => {
         </div>
       )}
 
-      {/* Bottom Widescreen Cinema Subtitle Bar while Recording */}
-      {status === 'recording' && (
+      {/* Bottom Widescreen Cinema Subtitle Bar while Recording / Preparing */}
+      {(status === 'recording' || status === 'preparing') && (
         <div
           dir={isRtl ? 'rtl' : 'ltr'}
           className="pointer-events-auto w-full bg-gradient-to-t from-slate-950/95 via-slate-950/70 to-transparent px-6 pt-8 pb-5 flex flex-col items-center text-center"

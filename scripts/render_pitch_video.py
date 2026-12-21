@@ -4,8 +4,9 @@ Records the LIVE hardware-accelerated 1920×1080 WebGL canvas directly inside he
 (D3D11) via canvas.captureStream(30) + MediaRecorder VP9 at 25 Mbps (zero CPU readback lag,
 zero ghosting, zero virtual-clock GSAP breaks — exact real-time hero camera sweeps, X-Ray mode,
 Power Bank door opening, Schuko/USB plug-ins & EcoMedia™ ads across all 9 chapters!),
-then masters a razor-sharp BT.709 H.264 High Profile fast-start MP4 (libx264 CRF 15, yuv420p)
-with crisp 1080p PNG cinema titles/subtitles and 256 kbps AAC Gemini 3.8 studio voiceover.
+then masters a single-pass, universally compatible BT.709 H.264 High@L4.1 fast-start MP4
+(libx264 CRF 19, yuv420p, CFR 30 fps, GOP 60, brand isom) with crisp 1080p PNG cinema
+titles/subtitles and 192 kbps AAC-LC 48 kHz Gemini 3.8 studio voiceover.
 """
 
 import argparse
@@ -34,9 +35,9 @@ CHAPTERS = [
     {
         "slug": "01_overview",
         "fr": ("01 · Vue d’ensemble", "Pavillon Solaire Urbain Autonome",
-               "Pavillon solaire autonome de 9,20 m réunissant 5 services de recharge et le totem publicitaire EcoMedia™ au cœur d’un quartier algérien."),
+               "Pavillon solaire autonome réunissant 5 services de recharge et le totem publicitaire EcoMedia™ au cœur d’un quartier algérien."),
         "ar": ("01 · نظرة عامة", "منصة شحن شمسية حضرية مستقلة",
-               "منصة شمسية مستقلة بعرض 9.20 متر تجمع خمس خدمات شحن أساسية وشاشة إيكو ميديا الذكية في قلب الأحياء الجزائرية."),
+               "منصة شمسية مستقلة تجمع خمس خدمات شحن أساسية وشاشة إيكو ميديا الذكية في قلب الأحياء الجزائرية."),
     },
     {
         "slug": "02_solar",
@@ -179,7 +180,7 @@ def save_chapter_overlay_png(ch_idx: int, total_ch: int, lang: str, out_png: Pat
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--lang", choices=["fr", "ar"], default="fr")
-    ap.add_argument("--crf", type=int, default=15)
+    ap.add_argument("--crf", type=int, default=19)
     ap.add_argument("--pad", type=float, default=0.55)
     args = ap.parse_args()
 
@@ -325,42 +326,68 @@ def main():
         raw_mb = received_bytes[0] / (1024 * 1024)
         print(f"[RAW] Captured {raw_mb:.2f} MB in {time.time()-t_start:.1f}s -> mastering 9 chapters to BT.709 H.264 High Profile CRF {args.crf}...", flush=True)
 
-        # Render 9 crisp 1080p overlay PNGs & build exact timed master MP4 segments + concat
-        seg_files = []
+        # Render 9 crisp 1080p overlay PNGs & master the entire film in ONE clean encode pass
+        # (never use -f concat -c copy across separately encoded MP4s — that creates DTS/PTS jumps
+        # and breaks Windows Media Player / Media Foundation playback!).
+        n_ch = len(marks)
+        ff_inputs = []
+        filter_parts = []
+        concat_pairs = []
+
         for idx, t_rel, dur in marks:
             ch = CHAPTERS[idx]
             ov_png = td_path / f"ov_{idx:02d}.png"
-            save_chapter_overlay_png(idx, len(CHAPTERS), args.lang, ov_png)
+            save_chapter_overlay_png(idx, n_ch, args.lang, ov_png)
             src_mp3 = AUDIO_DIR / f"{args.lang}_{ch['slug']}.mp3"
-            seg_mp4 = td_path / f"seg_{idx:02d}.mp4"
-            seg_files.append(seg_mp4)
 
-            subprocess.run([
-                "ffmpeg", "-y", "-loglevel", "error",
+            v_in = idx * 3
+            o_in = idx * 3 + 1
+            a_in = idx * 3 + 2
+            ff_inputs.extend([
                 "-ss", f"{t_rel:.3f}", "-t", f"{dur:.3f}", "-i", str(raw_path),
-                "-loop", "1", "-framerate", "30", "-i", str(ov_png),
+                "-i", str(ov_png),
                 "-i", str(src_mp3),
-                "-filter_complex", "[0:v]fps=30,scale=1920:1080:flags=lanczos[vb];[vb][1:v]overlay=0:0:format=auto,format=yuv420p[vout]",
-                "-map", "[vout]", "-map", "2:a",
-                "-af", f"apad=pad_dur={args.pad:.3f},aresample=48000",
-                "-c:v", "libx264", "-profile:v", "high", "-level:v", "4.2",
-                "-preset", "medium", "-crf", str(args.crf),
-                "-pix_fmt", "yuv420p",
-                "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
-                "-c:a", "aac", "-b:a", "256k", "-ar", "48000", "-ac", "2",
-                "-t", f"{dur:.3f}", "-movflags", "+faststart",
-                str(seg_mp4),
-            ], check=True)
-            print(f"      Mastered Ch {idx+1}/9 ({ch['slug']})", flush=True)
+            ])
+            filter_parts.append(
+                f"[{v_in}:v]fps=30:start_time=0:round=near,scale={WIDTH}:{HEIGHT}:flags=lanczos,"
+                f"tpad=stop_mode=clone:stop_duration={dur:.3f},trim=duration={dur:.3f},setpts=PTS-STARTPTS[vb{idx}];"
+                f"[vb{idx}][{o_in}:v]overlay=0:0:format=auto:eof_action=repeat[vo{idx}];"
+                f"[{a_in}:a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,"
+                f"apad=pad_dur={args.pad:.3f},atrim=duration={dur:.3f},asetpts=PTS-STARTPTS[ao{idx}]"
+            )
+            concat_pairs.append(f"[vo{idx}][ao{idx}]")
 
-        concat_txt = td_path / "concat.txt"
-        concat_txt.write_text("\n".join(f"file '{sf.as_posix()}'" for sf in seg_files), encoding="utf-8")
+        filter_complex = (
+            ";".join(filter_parts)
+            + ";"
+            + "".join(concat_pairs)
+            + f"concat=n={n_ch}:v=1:a=1[vc][ac];"
+            + "[vc]fps=30:start_time=0:round=near,"
+              "setparams=color_primaries=bt709:color_trc=bt709:colorspace=bt709:range=tv,"
+              "format=yuv420p[vout];"
+            + "[ac]aresample=async=1:first_pts=0[aout]"
+        )
+
+        tmp_mp4 = out_mp4.with_suffix(".tmp.mp4")
+        print(f"      Single-pass mastering {n_ch} chapters -> {tmp_mp4.name} ...", flush=True)
         subprocess.run([
             "ffmpeg", "-y", "-loglevel", "error",
-            "-f", "concat", "-safe", "0", "-i", str(concat_txt),
-            "-c", "copy", "-movflags", "+faststart",
-            str(out_mp4),
+            *ff_inputs,
+            "-filter_complex", filter_complex,
+            "-map", "[vout]", "-map", "[aout]",
+            "-c:v", "libx264", "-profile:v", "high", "-level:v", "4.1",
+            "-pix_fmt", "yuv420p",
+            "-g", "60", "-keyint_min", "30", "-sc_threshold", "0", "-bf", "2",
+            "-preset", "medium", "-crf", str(args.crf),
+            "-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709:fullrange=off:nal-hrd=none:aud=1",
+            "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
+            "-brand", "isom", "-max_muxing_queue_size", "1024",
+            "-fps_mode", "cfr", "-r", "30",
+            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2",
+            "-shortest", "-movflags", "+faststart",
+            str(tmp_mp4),
         ], check=True)
+        os.replace(tmp_mp4, out_mp4)
 
     mb = out_mp4.stat().st_size / (1024 * 1024)
     print(f"[DONE] {out_mp4} ({mb:.2f} MB) total={time.time()-t_start:.1f}s", flush=True)
