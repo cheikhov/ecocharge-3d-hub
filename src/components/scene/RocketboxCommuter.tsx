@@ -48,6 +48,8 @@ export interface ArmIKCommand {
   torsoLean?: number;
   /** Natural knee-bend squat angle (radians, 0..0.60) so hips drop & hands physically reach low sockets! */
   crouch?: number;
+  /** Natural upper-spine & head yaw turn-in (radians, +left / -right) when steering a bike or scooter into a curve! */
+  headTurn?: number;
 }
 
 export interface HandPropsCommand {
@@ -452,6 +454,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
   const idleHoldTimeRef = useRef(0);
   const smoothLeanRef = useRef(0);
   const smoothCrouchRef = useRef(0);
+  const smoothHeadTurnRef = useRef(0);
   const innerGroupRef = useRef<THREE.Group>(null);
   const smoothYawRef = useRef(rotationY);
   const yawInitRef = useRef(false);
@@ -872,8 +875,10 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
       const climbLean = smoothClimbVyRef.current > 0.03 ? THREE.MathUtils.clamp(smoothClimbVyRef.current * 0.28, 0, 0.11) : 0;
       const wantLean = Math.max(cmd.torsoLean ?? 0, climbLean);
       const wantCrouch = THREE.MathUtils.clamp(cmd.crouch ?? 0, 0, 0.62);
+      const wantHeadTurn = THREE.MathUtils.clamp(cmd.headTurn ?? 0, -0.55, 0.55);
       easing.damp(smoothLeanRef, 'current', wantLean, 0.12, dt);
       easing.damp(smoothCrouchRef, 'current', wantCrouch, 0.12, dt);
+      easing.damp(smoothHeadTurnRef, 'current', wantHeadTurn, 0.14, dt);
 
       V_FWD_W.set(sinY, 0, cosY).normalize();
       V_RIGHT_W.set(cosY, 0, -sinY).normalize();
@@ -883,6 +888,16 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         bone.parent.getWorldQuaternion(Q_PARENT_W);
         bone.getWorldQuaternion(Q_BONE_W);
         Q_LEAN_W.setFromAxisAngle(V_RIGHT_W, rad);
+        Q_BONE_W.premultiply(Q_LEAN_W);
+        Q_TARGET_L.copy(Q_PARENT_W).invert().multiply(Q_BONE_W);
+        bone.quaternion.copy(Q_TARGET_L);
+      };
+      const applyWorldYaw = (bone: THREE.Object3D | null, rad: number) => {
+        if (!bone || !bone.parent || Math.abs(rad) < 0.002) return;
+        bone.parent.updateMatrixWorld(true);
+        bone.parent.getWorldQuaternion(Q_PARENT_W);
+        bone.getWorldQuaternion(Q_BONE_W);
+        Q_LEAN_W.setFromAxisAngle(V_UP_W, rad);
         Q_BONE_W.premultiply(Q_LEAN_W);
         Q_TARGET_L.copy(Q_PARENT_W).invert().multiply(Q_BONE_W);
         bone.quaternion.copy(Q_TARGET_L);
@@ -911,6 +926,12 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         applyWorldPitch(bones.spine, smoothLeanRef.current * 0.55);
         applyWorldPitch(bones.spine1, smoothLeanRef.current * 0.45);
         applyWorldPitch(bones.head, smoothLeanRef.current * 0.30);
+      }
+
+      // 3. Natural upper-chest & head turn-in when steering a bike or e-scooter around a corner!
+      if (Math.abs(smoothHeadTurnRef.current) > 0.005) {
+        applyWorldYaw(bones.spine1, smoothHeadTurnRef.current * 0.35);
+        applyWorldYaw(bones.head, smoothHeadTurnRef.current * 0.65);
       }
 
       grp.updateMatrixWorld(true);

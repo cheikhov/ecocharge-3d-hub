@@ -104,39 +104,161 @@ export function getStationSurfaceY(stationX: number, stationZ: number): number {
   return -0.11;
 }
 
-/** Transforms a local vehicle handlebar grip offset into Station Local Space */
-function transformHandleGrip(
+function shortestAngleDiff(a: number, b: number): number {
+  let diff = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
+  if (diff < -Math.PI) diff += Math.PI * 2;
+  return diff;
+}
+
+interface VehicleSteerRigConfig {
+  pivot: [number, number, number];
+  rakeRad: number;
+  wheelbase: number;
+  halfWheelbase: number;
+  leftGrip: [number, number, number];
+  rightGrip: [number, number, number];
+}
+
+// Exact CAD geometry matching scripts/build_ebike_blender.py & scripts/build_escooter_blender.py
+const BIKE_STEER_RIG: VehicleSteerRigConfig = {
+  pivot: [0.0, 0.805, -0.34],
+  rakeRad: Math.atan2(0.06, 0.17), // +0.33929 rad (~19.44 deg head-tube rake)
+  wheelbase: 1.08,
+  halfWheelbase: 0.54,
+  leftGrip: [-0.258, 1.002, -0.284],
+  rightGrip: [0.245, 1.002, -0.288],
+};
+
+const SCOOTER_STEER_RIG: VehicleSteerRigConfig = {
+  pivot: [0.0, 0.415, -0.3524],
+  rakeRad: Math.atan2(0.18, 0.875), // +0.20288 rad (~11.62 deg steering-column rake)
+  wheelbase: 0.82,
+  halfWheelbase: 0.41,
+  leftGrip: [-0.182, 1.011, -0.218],
+  rightGrip: [0.182, 1.011, -0.218],
+};
+
+const TMP_S1 = new THREE.Vector3();
+const TMP_S2 = new THREE.Vector3();
+const TMP_T1 = new THREE.Vector3();
+const TMP_T2 = new THREE.Vector3();
+
+/**
+ * Exact 3D forward kinematics of a handlebar grip attached to the tilted head-tube Steering_Pivot
+ * on a pitched, banked ('YXZ' Euler order), yawed vehicle in Station Local Space.
+ * Matches Three.js scene graph (VehicleGroup[YXZ] -> Steering_Tilt[+rakeX] -> Steering_Pivot[+steerY]) to 1e-15 m!
+ */
+function transformSteeredHandleGrip(
   vehPos: [number, number, number],
   vehYaw: number,
   vehPitch: number,
+  vehRoll: number,
+  steerAngle: number,
+  rig: VehicleSteerRigConfig,
   localGrip: [number, number, number]
 ): [number, number, number] {
-  const [lx, ly, lz] = localGrip;
+  const [px, py, pz] = rig.pivot;
+  const vx = localGrip[0] - px;
+  const vy = localGrip[1] - py;
+  const vz = localGrip[2] - pz;
+
+  // 1. Rodrigues rotation around tilted head-tube axis A = (0, cos(rake), sin(rake)) by steerAngle
+  const ay = Math.cos(rig.rakeRad);
+  const az = Math.sin(rig.rakeRad);
+  const ct = Math.cos(steerAngle);
+  const st = Math.sin(steerAngle);
+  const dot = ay * vy + az * vz;
+  const cx = ay * vz - az * vy;
+  const cy = az * vx;
+  const cz = -ay * vx;
+
+  const sx = px + vx * ct + cx * st;
+  const sy = py + vy * ct + cy * st + ay * dot * (1 - ct);
+  const sz = pz + vz * ct + cz * st + az * dot * (1 - ct);
+
+  // 2. Vehicle body 'YXZ' rotation: R_y(yaw) * R_x(pitch) * R_z(roll)
+  const cr = Math.cos(vehRoll);
+  const sr = Math.sin(vehRoll);
+  const rx = sx * cr - sy * sr;
+  const ry = sx * sr + sy * cr;
+  const rz = sz;
+
   const cp = Math.cos(vehPitch);
   const sp = Math.sin(vehPitch);
-  const py = ly * cp - lz * sp;
-  const pz = ly * sp + lz * cp;
-  const cy = Math.cos(vehYaw);
-  const sy = Math.sin(vehYaw);
-  const wx = vehPos[0] + lx * cy + pz * sy;
-  const wy = vehPos[1] + py;
-  const wz = vehPos[2] - lx * sy + pz * cy;
-  return [wx, wy, wz];
+  const qx = rx;
+  const qy = ry * cp - rz * sp;
+  const qz = ry * sp + rz * cp;
+
+  const cyaw = Math.cos(vehYaw);
+  const syaw = Math.sin(vehYaw);
+  return [
+    vehPos[0] + qx * cyaw + qz * syaw,
+    vehPos[1] + qy,
+    vehPos[2] - qx * syaw + qz * cyaw,
+  ];
+}
+
+/** Computes Ackermann curvature steering angle (+left / -right) leading slightly into the curve */
+function sampleSplineSteerAngle(
+  curve: THREE.CatmullRomCurve3,
+  u: number,
+  wheelbase: number,
+  gain: number,
+  maxSteer: number
+): number {
+  const uA = THREE.MathUtils.clamp(u - 0.004, 0, 0.968);
+  const uB = THREE.MathUtils.clamp(uA + 0.032, 0.006, 1.0);
+  curve.getPointAt(uA, TMP_S1);
+  curve.getPointAt(uB, TMP_S2);
+  curve.getTangentAt(uA, TMP_T1);
+  curve.getTangentAt(uB, TMP_T2);
+  const yawA = Math.atan2(-TMP_T1.x, -TMP_T1.z);
+  const yawB = Math.atan2(-TMP_T2.x, -TMP_T2.z);
+  const dYaw = shortestAngleDiff(yawA, yawB);
+  const ds = Math.hypot(TMP_S2.x - TMP_S1.x, TMP_S2.z - TMP_S1.z);
+  const kappa = dYaw / Math.max(ds, 0.02);
+  return THREE.MathUtils.clamp(Math.atan(wheelbase * kappa) * gain, -maxSteer, maxSteer);
 }
 
 // ============================================================================
 // 1. E-BIKE & BIKE USER CHOREOGRAPHY (BikeBay at [-2.42, 0.30, 0.08])
-//    Natural ~1.30 m/s walk from hidden West Alley holding handlebars -> Smooth quintic ramp climb ->
-//    Electromechanical Lock -> Spacious walk to Kiosk NFC Payment -> Plug in -> STOPS charging!
+//    Unified C2 continuous arrival spline with real sweeping 90-deg handlebar-steered turn
+//    right in front of the plaza -> smooth dual-lane ramp climb -> lock -> NFC pay -> hands-on plug-in!
 // ============================================================================
-const BIKE_ALLEY_ENTRY_CURVE = new THREE.CatmullRomCurve3([
-  // Stays cleanly south of TreePlanter_2 (z <= 3.15) & bollards (z = 2.42) so rider at z - 0.44 NEVER phases through trees/bollards!
-  new THREE.Vector3(-10.8, -0.11, 3.84),
-  new THREE.Vector3(-7.4, -0.11, 3.84),
-  new THREE.Vector3(-4.4, -0.11, 3.74),
-  new THREE.Vector3(-2.66, -0.11, 3.30),
-  new THREE.Vector3(-2.42, -0.11, 2.86),
-]);
+const BIKE_ARRIVE_SPLINE = new THREE.CatmullRomCurve3(
+  [
+    new THREE.Vector3(-9.80, 0, 3.92),
+    new THREE.Vector3(-6.80, 0, 3.92),
+    new THREE.Vector3(-4.50, 0, 3.90),
+    new THREE.Vector3(-3.30, 0, 3.68),
+    new THREE.Vector3(-2.60, 0, 3.10),
+    new THREE.Vector3(-2.42, 0, 2.46),
+    new THREE.Vector3(-2.42, 0, 1.28),
+    new THREE.Vector3(-2.42, 0, 0.08),
+  ],
+  false,
+  'centripetal',
+  0.5
+);
+const BIKE_ARRIVE_LEN = BIKE_ARRIVE_SPLINE.getLength();
+
+function evalBikeArriveRiderXZ(u: number): [number, number] {
+  BIKE_ARRIVE_SPLINE.getPointAt(u, TMP_S1);
+  BIKE_ARRIVE_SPLINE.getTangentAt(u, TMP_T1);
+  const bikeYaw = Math.atan2(-TMP_T1.x, -TMP_T1.z);
+  const fwdX = -Math.sin(bikeYaw);
+  const fwdZ = -Math.cos(bikeYaw);
+  const leftX = -Math.cos(bikeYaw);
+  const leftZ = Math.sin(bikeYaw);
+  // Stays close beside the left handlebar grip (0.44m) through the alley & turn, widening smoothly onto the stone pedestrian lane (0.64m) at the ramp!
+  const latOffset = THREE.MathUtils.lerp(0.44, 0.64, smoothstep(0.55, 0.80, u));
+  // Rider walks right alongside the handlebars (-0.18m) during the turn so arms stay comfortably bent, then stops at z = 0.52 clear of bike_wall_L!
+  const longOffset = THREE.MathUtils.lerp(-0.18, -0.44, smoothstep(0.84, 1.0, u));
+  return [
+    TMP_S1.x + leftX * latOffset + fwdX * longOffset,
+    TMP_S1.z + leftZ * latOffset + fwdZ * longOffset,
+  ];
+}
 
 // Routes cleanly along wide open front promenade (z = 1.46, 48cm clear of Oak Desk at z <= 0.98!) -> Kiosk NFC Pad!
 const BIKE_TO_PAY_CURVE = new THREE.CatmullRomCurve3([
@@ -168,6 +290,8 @@ export interface BikeSequenceFrame {
   bikePos: [number, number, number];
   bikeYaw: number;
   bikePitch: number;
+  bikeRoll: number;
+  bikeSteer: number;
   bikeVisible: boolean;
   clampClosed: boolean;
   bayStage: 'empty' | 'detected' | 'locked' | 'charging';
@@ -197,6 +321,8 @@ export function sampleBikeSequence(
       bikePos: [-2.42, 0.33, 0.08],
       bikeYaw: 0,
       bikePitch: 0,
+      bikeRoll: 0,
+      bikeSteer: 0,
       bikeVisible: true,
       clampClosed: true,
       bayStage: 'charging',
@@ -219,89 +345,87 @@ export function sampleBikeSequence(
   const t = Math.max(0, elapsed);
 
   if (mode === 'arrive') {
-    // PHASE 1 (0.0 -> 6.8s): Natural stroll from West Alley clear of TreePlanter_2 & bollards, smoothly aligning to ramp pedestrian lane!
-    if (t < 6.8) {
-      const u = cruiseEase(0.0, 6.8, t);
-      BIKE_ALLEY_ENTRY_CURVE.getPointAt(u, TMP_A);
-      BIKE_ALLEY_ENTRY_CURVE.getTangentAt(u, TMP_T);
-      const bikeYaw = Math.atan2(-TMP_T.x, -TMP_T.z);
-      const bikePos: [number, number, number] = [TMP_A.x, -0.09, TMP_A.z];
+    // PHASES 1 & 2 UNIFIED (0.0 -> 9.8s): Continuous C2 approach from West Alley + sweeping 90-deg handlebar-steered
+    // left turn right in front of the plaza + smooth dual-lane ramp climb into front-wheel clamp!
+    if (t < 9.8) {
+      const u = cruiseEase(0.0, 9.8, t, 0.12);
+      BIKE_ARRIVE_SPLINE.getPointAt(u, TMP_A);
+      BIKE_ARRIVE_SPLINE.getTangentAt(u, TMP_T);
+      const rampStraighten = smoothstep(0.70, 0.84, u);
+      const rawBikeYaw = Math.atan2(-TMP_T.x, -TMP_T.z);
+      const bikeYaw = lerpAngle(rawBikeYaw, 0, rampStraighten);
 
-      const leftX = TMP_T.z;
-      const leftZ = -TMP_T.x;
-      const lenL = Math.hypot(leftX, leftZ) || 1;
-      // Blend lateral spacing from 0.44m (alley) to 0.66m (dead-center on Bike Ramp's stone pedestrian lane x = -3.08!)
-      const latOffset = THREE.MathUtils.lerp(0.44, 0.66, smoothstep(0.75, 1.0, u));
-      const riderX = TMP_A.x + (leftX / lenL) * latOffset - TMP_T.x * 0.08;
-      const riderZ = TMP_A.z + (leftZ / lenL) * latOffset - TMP_T.z * 0.08;
-      const riderYaw = Math.atan2(TMP_T.x, TMP_T.z);
+      // Exact 2-wheel surface contact elevation & ramp pitch
+      const sinY = Math.sin(bikeYaw);
+      const cosY = Math.cos(bikeYaw);
+      const fY = getStationSurfaceY(
+        TMP_A.x - BIKE_STEER_RIG.halfWheelbase * sinY,
+        TMP_A.z - BIKE_STEER_RIG.halfWheelbase * cosY
+      );
+      const rY = getStationSurfaceY(
+        TMP_A.x + BIKE_STEER_RIG.halfWheelbase * sinY,
+        TMP_A.z + BIKE_STEER_RIG.halfWheelbase * cosY
+      );
+      const bikeY = (fY + rY) * 0.5 + 0.02;
+      const bikePitch = Math.atan2(fY - rY, BIKE_STEER_RIG.wheelbase);
+      const bikePos: [number, number, number] = [TMP_A.x, bikeY, TMP_A.z];
 
-      const leftGrip = transformHandleGrip(bikePos, bikeYaw, 0, [-0.27, 1.00, -0.27]);
-      const rightGrip = transformHandleGrip(bikePos, bikeYaw, 0, [0.16, 1.00, -0.29]);
+      // Real Ackermann handlebar & front-fork steering + dynamic chassis bank into the turn (zero lean bias on straight!)
+      const dockStraighten = 1.0 - smoothstep(0.78, 0.90, u);
+      const rawBikeSteer = sampleSplineSteerAngle(BIKE_ARRIVE_SPLINE, u, BIKE_STEER_RIG.wheelbase, 1.48, 0.60);
+      const bikeSteer = Math.abs(rawBikeSteer) < 0.03 ? 0 : rawBikeSteer * dockStraighten;
+      const bikeRoll = bikeSteer * 0.21;
+
+      // Coupled rider trajectory walking along the left side & turning smoothly with the handlebars
+      const [riderX, riderZ] = evalBikeArriveRiderXZ(u);
+      const [rPrevX, rPrevZ] = evalBikeArriveRiderXZ(Math.max(0, u - 0.008));
+      const [rNextX, rNextZ] = evalBikeArriveRiderXZ(Math.min(1, u + 0.008));
+      const pathRiderYaw = Math.atan2(rNextX - rPrevX, rNextZ - rPrevZ);
+      const riderYaw = lerpAngle(pathRiderYaw, Math.PI, smoothstep(0.90, 0.99, u));
+      const riderY = getStationSurfaceY(riderX, riderZ);
+
+      // Hands stay physically locked onto the rotating cognac-leather handlebar grips around the entire turn,
+      // then slide smoothly onto the near frame/saddle (u > 0.72) as the rider steps onto the outer stone lane!
+      const dockShift = smoothstep(0.72, 0.95, u);
+      const leftLocal: [number, number, number] = [
+        THREE.MathUtils.lerp(BIKE_STEER_RIG.leftGrip[0], -0.14, dockShift),
+        THREE.MathUtils.lerp(BIKE_STEER_RIG.leftGrip[1], 0.96, dockShift),
+        THREE.MathUtils.lerp(BIKE_STEER_RIG.leftGrip[2], 0.14, dockShift),
+      ];
+      // Right hand guides the center stem/top-tube once on the ramp lane so the arm NEVER over-stretches!
+      const rightLocal: [number, number, number] = [
+        THREE.MathUtils.lerp(0.06, -0.05, dockShift),
+        THREE.MathUtils.lerp(1.005, 0.95, dockShift),
+        THREE.MathUtils.lerp(-0.33, 0.22, dockShift),
+      ];
+      const effSteer = bikeSteer * (1.0 - dockShift);
+      const leftGrip = transformSteeredHandleGrip(bikePos, bikeYaw, bikePitch, bikeRoll, effSteer, BIKE_STEER_RIG, leftLocal);
+      const rightGrip = transformSteeredHandleGrip(bikePos, bikeYaw, bikePitch, bikeRoll, effSteer, BIKE_STEER_RIG, rightLocal);
 
       return {
         bikePos,
         bikeYaw,
-        bikePitch: 0,
+        bikePitch,
+        bikeRoll,
+        bikeSteer,
         bikeVisible: true,
         clampClosed: false,
-        bayStage: 'empty',
+        bayStage: TMP_A.z < 0.62 ? 'detected' : 'empty',
         plugProgress: 0,
         isCharging: false,
-        riderPos: [riderX, -0.11, riderZ],
+        riderPos: [riderX, riderY, riderZ],
         riderYaw,
-        riderClip: 'stroll',
+        riderClip: u > 0.97 ? 'idle_breathe' : 'stroll',
         riderVisible: true,
-        wheelTravel: u * 8.85,
-        armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.92, rightWeight: 0.92, torsoLean: 0.05 },
-        rightProp: 'none',
-        leftProp: 'none',
-        payingAtKiosk: false,
-        paymentApproved: false,
-        ignoreBikeHitbox: true,
-      };
-    }
-
-    // PHASE 2 (6.8 -> 9.8s): Push bike up SOLID dual-lane ramp — rider walks dead-center on stone lane (x = -3.08) and stops at z = 0.52 (22cm clear of bike_wall_L!)
-    if (t < 9.8) {
-      const u = cruiseEase(6.8, 9.8, t, 0.16);
-      const bikeZ = THREE.MathUtils.lerp(2.86, 0.08, u);
-      const fY = getApproachFloorY(bikeZ - 0.54);
-      const rY = getApproachFloorY(bikeZ + 0.54);
-      const bikeY = (fY + rY) * 0.5 + 0.02;
-      const pitch = Math.atan2(fY - rY, 1.08);
-      const bikePos: [number, number, number] = [-2.42, bikeY, bikeZ];
-
-      const riderZ = THREE.MathUtils.lerp(2.92, 0.52, u);
-      const riderY = getApproachFloorY(riderZ);
-      // As front wheel enters the clamp bay (u > 0.72), hand smoothly slides from handlebars to rear saddle so arm NEVER clips bike_wall_L!
-      const dockShift = smoothstep(0.70, 0.96, u);
-      const leftGrip = transformHandleGrip(bikePos, 0, pitch, [
-        THREE.MathUtils.lerp(-0.27, -0.16, dockShift),
-        THREE.MathUtils.lerp(1.00, 0.94, dockShift),
-        THREE.MathUtils.lerp(-0.27, 0.22, dockShift),
-      ]);
-      const rightGrip = transformHandleGrip(bikePos, 0, pitch, [
-        THREE.MathUtils.lerp(0.16, -0.04, dockShift),
-        THREE.MathUtils.lerp(1.00, 0.92, dockShift),
-        THREE.MathUtils.lerp(-0.29, 0.26, dockShift),
-      ]);
-
-      return {
-        bikePos,
-        bikeYaw: 0,
-        bikePitch: pitch,
-        bikeVisible: true,
-        clampClosed: false,
-        bayStage: bikeZ < 0.62 ? 'detected' : 'empty',
-        plugProgress: 0,
-        isCharging: false,
-        riderPos: [-3.08, riderY, riderZ],
-        riderYaw: Math.PI,
-        riderClip: u > 0.96 ? 'idle_breathe' : 'stroll',
-        riderVisible: true,
-        wheelTravel: 8.85 + u * 2.78,
-        armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.92, rightWeight: 0.90, torsoLean: 0.10 },
+        wheelTravel: u * BIKE_ARRIVE_LEN,
+        armIK: {
+          leftTargetStation: leftGrip,
+          rightTargetStation: rightGrip,
+          leftWeight: 0.94,
+          rightWeight: 0.94,
+          torsoLean: THREE.MathUtils.lerp(0.06, 0.10, smoothstep(0.65, 0.88, u)),
+          headTurn: bikeSteer * 0.55,
+        },
         rightProp: 'none',
         leftProp: 'none',
         payingAtKiosk: false,
@@ -316,13 +440,15 @@ export function sampleBikeSequence(
       const locked = t >= 10.45;
       const release = 1.0 - smoothstep(10.5, 11.1, t);
       const bikePos: [number, number, number] = [-2.42, 0.33, 0.08];
-      const leftGrip = transformHandleGrip(bikePos, 0, 0, [-0.16, 0.94, 0.22]);
-      const rightGrip = transformHandleGrip(bikePos, 0, 0, [-0.04, 0.92, 0.26]);
+      const leftGrip = transformSteeredHandleGrip(bikePos, 0, 0, 0, 0, BIKE_STEER_RIG, [-0.16, 0.94, 0.22]);
+      const rightGrip = transformSteeredHandleGrip(bikePos, 0, 0, 0, 0, BIKE_STEER_RIG, [-0.04, 0.92, 0.26]);
 
       return {
         bikePos,
         bikeYaw: 0,
         bikePitch: 0,
+        bikeRoll: 0,
+        bikeSteer: 0,
         bikeVisible: true,
         clampClosed: locked,
         bayStage: locked ? 'locked' : 'detected',
@@ -332,7 +458,7 @@ export function sampleBikeSequence(
         riderYaw: lerpAngle(Math.PI, 1.45, u),
         riderClip: 'idle_breathe',
         riderVisible: true,
-        wheelTravel: 11.63,
+        wheelTravel: BIKE_ARRIVE_LEN,
         armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: release, rightWeight: release },
         rightProp: 'none',
         leftProp: 'none',
@@ -342,7 +468,7 @@ export function sampleBikeSequence(
       };
     }
 
-    // PHASE 4 (11.2 -> 15.8s, ~5.5m -> ~1.20 m/s): Walk spaciously around rear of bike & oak desk to Kiosk Payment!
+    // PHASE 4 (11.2 -> 15.8s): Walk spaciously around rear of bike & oak desk to Kiosk Payment!
     if (t < 15.8) {
       const u = cruiseEase(11.2, 15.8, t);
       BIKE_TO_PAY_CURVE.getPointAt(u, TMP_A);
@@ -353,6 +479,8 @@ export function sampleBikeSequence(
         bikePos: [-2.42, 0.33, 0.08],
         bikeYaw: 0,
         bikePitch: 0,
+        bikeRoll: 0,
+        bikeSteer: 0,
         bikeVisible: true,
         clampClosed: true,
         bayStage: 'locked',
@@ -362,7 +490,7 @@ export function sampleBikeSequence(
         riderYaw: yaw,
         riderClip: u > 0.95 ? 'idle_breathe' : 'stroll',
         riderVisible: true,
-        wheelTravel: 11.63,
+        wheelTravel: BIKE_ARRIVE_LEN,
         armIK: {},
         rightProp: u > 0.7 ? 'phone' : 'none',
         leftProp: 'none',
@@ -382,6 +510,8 @@ export function sampleBikeSequence(
         bikePos: [-2.42, 0.33, 0.08],
         bikeYaw: 0,
         bikePitch: 0,
+        bikeRoll: 0,
+        bikeSteer: 0,
         bikeVisible: true,
         clampClosed: true,
         bayStage: 'locked',
@@ -391,7 +521,7 @@ export function sampleBikeSequence(
         riderYaw: Math.PI,
         riderClip: 'idle_breathe',
         riderVisible: true,
-        wheelTravel: 11.63,
+        wheelTravel: BIKE_ARRIVE_LEN,
         armIK: { rightTargetStation: [0.245, 1.18, 0.135], rightWeight: reachW, torsoLean: reachW * 0.10 },
         rightProp: 'phone',
         leftProp: 'none',
@@ -412,6 +542,8 @@ export function sampleBikeSequence(
         bikePos: [-2.42, 0.33, 0.08],
         bikeYaw: 0,
         bikePitch: 0,
+        bikeRoll: 0,
+        bikeSteer: 0,
         bikeVisible: true,
         clampClosed: true,
         bayStage: 'locked',
@@ -421,7 +553,7 @@ export function sampleBikeSequence(
         riderYaw: yaw,
         riderClip: u > 0.95 ? 'idle_breathe' : 'stroll',
         riderVisible: true,
-        wheelTravel: 11.63,
+        wheelTravel: BIKE_ARRIVE_LEN,
         armIK: {},
         rightProp: 'none',
         leftProp: 'none',
@@ -449,6 +581,8 @@ export function sampleBikeSequence(
         bikePos: [-2.42, 0.33, 0.08],
         bikeYaw: 0,
         bikePitch: 0,
+        bikeRoll: 0,
+        bikeSteer: 0,
         bikeVisible: true,
         clampClosed: true,
         bayStage: plugged ? 'charging' : 'locked',
@@ -462,7 +596,7 @@ export function sampleBikeSequence(
         riderYaw: -1.76,
         riderClip: 'idle_breathe',
         riderVisible: true,
-        wheelTravel: 11.63,
+        wheelTravel: BIKE_ARRIVE_LEN,
         armIK: {
           rightTargetStation: plugStation,
           rightWeight: reachW * 0.99,
@@ -477,12 +611,14 @@ export function sampleBikeSequence(
       };
     }
 
-    // PHASE 8 (t >= 23.8s): STOPS HERE! Calm 1-handed phone hold (zero torso clipping / zero spasm!)
+    // PHASE 8 (t >= 23.8s): STOPS HERE! Calm 1-handed phone hold
     const stepBack = smoothstep(23.8, 24.8, t);
     return {
       bikePos: [-2.42, 0.33, 0.08],
       bikeYaw: 0,
       bikePitch: 0,
+      bikeRoll: 0,
+      bikeSteer: 0,
       bikeVisible: true,
       clampClosed: true,
       bayStage: 'charging',
@@ -496,7 +632,7 @@ export function sampleBikeSequence(
       riderYaw: lerpAngle(-1.76, -1.96, stepBack),
       riderClip: 'idle_breathe',
       riderVisible: true,
-      wheelTravel: 11.63,
+      wheelTravel: BIKE_ARRIVE_LEN,
       armIK: { rightTargetLocal: [-0.14, 1.19, 0.35], rightWeight: 0.96 },
       rightProp: 'phone',
       leftProp: 'none',
@@ -506,7 +642,7 @@ export function sampleBikeSequence(
     };
   }
 
-  // ==================== BIKE LEAVE ANIMATION (Natural Forward Handlebar Grip + Smooth U-Turn!) ====================
+  // ==================== BIKE LEAVE ANIMATION (Unplug -> Reverse-Steer J-Turn -> Counter-Steer Stride Out!) ====================
   if (t < 2.0) {
     const unplugU = 1.0 - smoothstep(0.45, 1.75, t);
     const arcLift = Math.sin(unplugU * Math.PI) * 0.08;
@@ -520,6 +656,8 @@ export function sampleBikeSequence(
       bikePos: [-2.42, 0.33, 0.08],
       bikeYaw: 0,
       bikePitch: 0,
+      bikeRoll: 0,
+      bikeSteer: 0,
       bikeVisible: true,
       clampClosed: true,
       bayStage: unplugU > 0.5 ? 'charging' : 'locked',
@@ -529,7 +667,7 @@ export function sampleBikeSequence(
       riderYaw: -1.76,
       riderClip: 'idle_breathe',
       riderVisible: true,
-      wheelTravel: 11.63,
+      wheelTravel: BIKE_ARRIVE_LEN,
       armIK: { rightTargetStation: plugStation, rightWeight: 0.99, torsoLean: crouchW * 0.60, crouch: crouchW * 0.44 },
       rightProp: 'none',
       leftProp: 'none',
@@ -538,16 +676,18 @@ export function sampleBikeSequence(
       ignoreBikeHitbox: true,
     };
   }
-  if (t < 5.6) {
-    const u = cruiseEase(2.0, 5.6, t);
+  if (t < 5.4) {
+    const u = cruiseEase(2.0, 5.4, t);
     BIKE_LEAVE_AROUND_CURVE.getPointAt(u, TMP_A);
     BIKE_LEAVE_AROUND_CURVE.getTangentAt(u, TMP_T);
     const tanYaw = Math.atan2(TMP_T.x, TMP_T.z);
-    const unlocked = t > 5.1;
+    const unlocked = t > 4.9;
     return {
       bikePos: [-2.42, 0.33, 0.08],
       bikeYaw: 0,
       bikePitch: 0,
+      bikeRoll: 0,
+      bikeSteer: 0,
       bikeVisible: true,
       clampClosed: !unlocked,
       bayStage: unlocked ? 'empty' : 'locked',
@@ -557,7 +697,7 @@ export function sampleBikeSequence(
       riderYaw: u > 0.80 ? lerpAngle(tanYaw, 1.75, (u - 0.80) / 0.20) : tanYaw,
       riderClip: 'stroll',
       riderVisible: true,
-      wheelTravel: 11.63,
+      wheelTravel: BIKE_ARRIVE_LEN,
       armIK: {},
       rightProp: 'none',
       leftProp: 'none',
@@ -566,42 +706,49 @@ export function sampleBikeSequence(
       ignoreBikeHitbox: false,
     };
   }
-  // Phase 3 (5.6 -> 8.8s): Roll bike gently backward down SOLID dual-lane ramp — rider walks on stone pedestrian lane (x = -3.08)!
-  if (t < 8.8) {
-    const u = cruiseEase(5.6, 8.8, t, 0.16);
-    const bikeZ = THREE.MathUtils.lerp(0.08, 2.86, u);
-    const fY = getApproachFloorY(bikeZ - 0.54);
-    const rY = getApproachFloorY(bikeZ + 0.54);
+  // Phase 3 (5.4 -> 8.2s): Roll bike backward down dual-lane ramp, pre-turning handlebars right at the apron for reverse J-turn!
+  if (t < 8.2) {
+    const u = cruiseEase(5.4, 8.2, t, 0.16);
+    const bikeZ = THREE.MathUtils.lerp(0.08, 2.66, u);
+    const fY = getApproachFloorY(bikeZ - BIKE_STEER_RIG.halfWheelbase);
+    const rY = getApproachFloorY(bikeZ + BIKE_STEER_RIG.halfWheelbase);
     const bikeY = (fY + rY) * 0.5 + 0.02;
-    const pitch = Math.atan2(fY - rY, 1.08);
+    const bikePitch = Math.atan2(fY - rY, BIKE_STEER_RIG.wheelbase);
     const bikePos: [number, number, number] = [-2.42, bikeY, bikeZ];
-    const riderZ = THREE.MathUtils.lerp(0.52, 2.84, u);
-    const clearShift = smoothstep(0.0, 0.30, u);
-    const leftGrip = transformHandleGrip(bikePos, 0, pitch, [
-      THREE.MathUtils.lerp(-0.16, -0.27, clearShift),
-      THREE.MathUtils.lerp(0.94, 1.00, clearShift),
-      THREE.MathUtils.lerp(0.22, -0.27, clearShift),
-    ]);
-    const rightGrip = transformHandleGrip(bikePos, 0, pitch, [
-      THREE.MathUtils.lerp(-0.04, 0.16, clearShift),
-      THREE.MathUtils.lerp(0.92, 1.00, clearShift),
-      THREE.MathUtils.lerp(0.26, -0.29, clearShift),
-    ]);
+    const bikeSteer = THREE.MathUtils.lerp(0, -0.24, smoothstep(0.76, 1.0, u));
+    const bikeRoll = bikeSteer * 0.14;
+    const riderZ = THREE.MathUtils.lerp(0.52, 2.74, u);
+    const clearShift = smoothstep(0.0, 0.28, u);
+    const leftLocal: [number, number, number] = [
+      THREE.MathUtils.lerp(-0.14, BIKE_STEER_RIG.leftGrip[0], clearShift),
+      THREE.MathUtils.lerp(0.96, BIKE_STEER_RIG.leftGrip[1], clearShift),
+      THREE.MathUtils.lerp(0.14, BIKE_STEER_RIG.leftGrip[2], clearShift),
+    ];
+    // Hold near bar stem/headset while walking beside the ramp so arms stay naturally bent
+    const rightLocal: [number, number, number] = [
+      THREE.MathUtils.lerp(-0.05, 0.06, clearShift),
+      THREE.MathUtils.lerp(0.95, 1.005, clearShift),
+      THREE.MathUtils.lerp(0.22, -0.33, clearShift),
+    ];
+    const leftGrip = transformSteeredHandleGrip(bikePos, 0, bikePitch, bikeRoll, bikeSteer, BIKE_STEER_RIG, leftLocal);
+    const rightGrip = transformSteeredHandleGrip(bikePos, 0, bikePitch, bikeRoll, bikeSteer, BIKE_STEER_RIG, rightLocal);
     return {
       bikePos,
       bikeYaw: 0,
-      bikePitch: pitch,
+      bikePitch,
+      bikeRoll,
+      bikeSteer,
       bikeVisible: true,
       clampClosed: false,
       bayStage: 'empty',
       plugProgress: 0,
       isCharging: false,
-      riderPos: [-3.08, getApproachFloorY(riderZ), riderZ],
+      riderPos: [-3.08, getStationSurfaceY(-3.08, riderZ), riderZ],
       riderYaw: 1.75,
       riderClip: 'stroll',
       riderVisible: true,
-      wheelTravel: 11.63 - u * 2.78,
-      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.90, rightWeight: 0.90 },
+      wheelTravel: BIKE_ARRIVE_LEN - u * 2.58,
+      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.94, rightWeight: 0.94, headTurn: bikeSteer * 0.45 },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -609,27 +756,37 @@ export function sampleBikeSequence(
       ignoreBikeHitbox: true,
     };
   }
-  // Phase 3.5 (8.8 -> 10.6s): Smooth 90-deg turning arc onto clear cycle lane facing West (-X), staying clear of TreePlanter_2!
-  if (t < 10.6) {
-    const u = smoothstep(8.8, 10.6, t);
-    const bikeX = THREE.MathUtils.lerp(-2.42, -2.68, u);
-    const bikeZ = THREE.MathUtils.lerp(2.86, 3.44, u);
-    const bikeYaw = THREE.MathUtils.lerp(0, Math.PI * 0.5, u);
+  // Phase 3.5 (8.2 -> 10.8s): Real Reverse-Steer 90-deg J-Turn! Rider turns handlebars right (-33 deg) while backing so front wheel swings West!
+  if (t < 10.8) {
+    const u = smoothstep(8.2, 10.8, t);
+    const theta = u * (Math.PI * 0.5);
+    const bikeX = -2.42 - (1 - Math.cos(theta)) * 0.62;
+    const bikeZ = 2.66 + Math.sin(theta) * 0.96;
+    const bikeYaw = theta;
     const bikePos: [number, number, number] = [bikeX, -0.09, bikeZ];
+    // Smooth reverse-steer bell (-0.24 -> -0.58 rad -> +0.14 rad forward counter-steer)
+    const revBell = Math.sin(u * Math.PI);
+    const bikeSteer = THREE.MathUtils.lerp(-0.24, 0.14, smoothstep(0.65, 1.0, u)) - revBell * 0.42;
+    const bikeRoll = bikeSteer * 0.16;
+
     const fwdX = -Math.sin(bikeYaw);
     const fwdZ = -Math.cos(bikeYaw);
-    const leftX = fwdZ;
-    const leftZ = -fwdX;
-    const latOffset = THREE.MathUtils.lerp(0.66, 0.44, u);
-    const riderX = bikeX + leftX * latOffset - fwdX * 0.08;
-    const riderZ = bikeZ + leftZ * latOffset - fwdZ * 0.08;
-    const riderYaw = lerpAngle(1.75, -Math.PI * 0.5, u);
-    const leftGrip = transformHandleGrip(bikePos, bikeYaw, 0, [-0.27, 1.00, -0.27]);
-    const rightGrip = transformHandleGrip(bikePos, bikeYaw, 0, [0.16, 1.00, -0.29]);
+    const leftX = -Math.cos(bikeYaw);
+    const leftZ = Math.sin(bikeYaw);
+    const latOffset = THREE.MathUtils.lerp(0.66, 0.48, u);
+    const longOffset = THREE.MathUtils.lerp(-0.16, -0.14, u);
+    const riderX = bikeX + leftX * latOffset + fwdX * longOffset;
+    const riderZ = bikeZ + leftZ * latOffset + fwdZ * longOffset;
+    const riderYaw = lerpAngle(1.75, -Math.PI * 0.5, smoothstep(0.10, 0.95, u));
+
+    const leftGrip = transformSteeredHandleGrip(bikePos, bikeYaw, 0, bikeRoll, bikeSteer, BIKE_STEER_RIG, BIKE_STEER_RIG.leftGrip);
+    const rightGrip = transformSteeredHandleGrip(bikePos, bikeYaw, 0, bikeRoll, bikeSteer, BIKE_STEER_RIG, BIKE_STEER_RIG.rightGrip);
     return {
       bikePos,
       bikeYaw,
       bikePitch: 0,
+      bikeRoll,
+      bikeSteer,
       bikeVisible: true,
       clampClosed: false,
       bayStage: 'empty',
@@ -639,8 +796,15 @@ export function sampleBikeSequence(
       riderYaw,
       riderClip: 'stroll',
       riderVisible: true,
-      wheelTravel: 8.85 + u * 0.65,
-      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.90, rightWeight: 0.90 },
+      wheelTravel: BIKE_ARRIVE_LEN - 2.58 - Math.sin(u * Math.PI * 0.5) * 1.18,
+      armIK: {
+        leftTargetStation: leftGrip,
+        rightTargetStation: rightGrip,
+        leftWeight: 0.94,
+        rightWeight: 0.94,
+        torsoLean: 0.06,
+        headTurn: -bikeSteer * 0.50,
+      },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -648,20 +812,24 @@ export function sampleBikeSequence(
       ignoreBikeHitbox: true,
     };
   }
-  // Phase 4 (10.6 -> 16.8s): Smooth stroll straight down cycle lane into hidden West Alley (100% clear of TreePlanter_2 & bollards)!
+  // Phase 4 (10.8 -> 16.8s): Forward counter-steer straighten + smooth stroll West along cycle lane!
   if (t < 16.8) {
-    const u = cruiseEase(10.6, 16.8, t);
-    const bikeX = THREE.MathUtils.lerp(-2.68, -10.8, u);
-    const bikePos: [number, number, number] = [bikeX, -0.09, 3.44];
+    const u = cruiseEase(10.8, 16.8, t);
+    const bikeX = THREE.MathUtils.lerp(-3.04, -10.8, u);
+    const bikePos: [number, number, number] = [bikeX, -0.09, 3.62];
     const bikeYaw = Math.PI * 0.5;
-    const riderX = bikeX + 0.08;
-    const riderZ = 3.44 + 0.44; // z = 3.88, cleanly on cycle lane south of bike!
-    const leftGrip = transformHandleGrip(bikePos, bikeYaw, 0, [-0.27, 1.00, -0.27]);
-    const rightGrip = transformHandleGrip(bikePos, bikeYaw, 0, [0.16, 1.00, -0.29]);
+    const bikeSteer = 0.14 * (1.0 - smoothstep(0.0, 0.22, u));
+    const bikeRoll = bikeSteer * 0.16;
+    const riderX = bikeX + 0.14;
+    const riderZ = 3.62 + 0.48;
+    const leftGrip = transformSteeredHandleGrip(bikePos, bikeYaw, 0, bikeRoll, bikeSteer, BIKE_STEER_RIG, BIKE_STEER_RIG.leftGrip);
+    const rightGrip = transformSteeredHandleGrip(bikePos, bikeYaw, 0, bikeRoll, bikeSteer, BIKE_STEER_RIG, BIKE_STEER_RIG.rightGrip);
     return {
       bikePos,
       bikeYaw,
       bikePitch: 0,
+      bikeRoll,
+      bikeSteer,
       bikeVisible: true,
       clampClosed: false,
       bayStage: 'empty',
@@ -671,8 +839,8 @@ export function sampleBikeSequence(
       riderYaw: -Math.PI * 0.5,
       riderClip: 'stroll',
       riderVisible: true,
-      wheelTravel: 9.50 + u * 8.12,
-      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.90, rightWeight: 0.90 },
+      wheelTravel: BIKE_ARRIVE_LEN - 3.76 + u * 7.76,
+      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.94, rightWeight: 0.94, torsoLean: 0.05 },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -682,15 +850,17 @@ export function sampleBikeSequence(
   }
 
   return {
-    bikePos: [-10.8, -0.09, 3.30],
+    bikePos: [-10.8, -0.09, 3.62],
     bikeYaw: Math.PI * 0.5,
     bikePitch: 0,
+    bikeRoll: 0,
+    bikeSteer: 0,
     bikeVisible: false,
     clampClosed: false,
     bayStage: 'empty',
     plugProgress: 0,
     isCharging: false,
-    riderPos: [-10.8, -0.11, 3.74],
+    riderPos: [-10.8, -0.11, 4.10],
     riderYaw: -Math.PI * 0.5,
     riderClip: 'idle_breathe',
     riderVisible: false,
@@ -706,17 +876,42 @@ export function sampleBikeSequence(
 
 // ============================================================================
 // 2. E-SCOOTER & SCOOTER USER CHOREOGRAPHY (ScooterBay at [+2.38, 0.30, 0.08])
-//    Natural ~1.30 m/s walk from East Alley holding scooter handles -> Smooth quintic ramp ->
-//    Stem Lock -> Walk to Kiosk Card Slot -> Pay by Credit Card -> Plug in -> STOPS charging!
+//    Unified C2 continuous arrival spline from East Alley + sweeping 90-deg T-bar-steered right turn
+//    right in front of the plaza -> smooth dual-lane ramp climb -> stem lock -> Card pay -> plug-in!
 // ============================================================================
-const SCOOTER_ALLEY_ENTRY_CURVE = new THREE.CatmullRomCurve3([
-  // Cleanly south of TreePlanter_3 (z <= 3.15) & bollards (z = 2.42) so rider at z - 0.42 NEVER clips trees/bollards!
-  new THREE.Vector3(10.8, -0.11, 3.82),
-  new THREE.Vector3(7.4, -0.11, 3.82),
-  new THREE.Vector3(4.4, -0.11, 3.72),
-  new THREE.Vector3(2.64, -0.11, 3.28),
-  new THREE.Vector3(2.38, -0.11, 2.86),
-]);
+const SCOOTER_ARRIVE_SPLINE = new THREE.CatmullRomCurve3(
+  [
+    new THREE.Vector3(9.80, 0, 3.92),
+    new THREE.Vector3(6.80, 0, 3.92),
+    new THREE.Vector3(4.45, 0, 3.90),
+    new THREE.Vector3(3.26, 0, 3.66),
+    new THREE.Vector3(2.56, 0, 3.08),
+    new THREE.Vector3(2.38, 0, 2.46),
+    new THREE.Vector3(2.38, 0, 1.28),
+    new THREE.Vector3(2.38, 0, 0.08),
+  ],
+  false,
+  'centripetal',
+  0.5
+);
+const SCOOTER_ARRIVE_LEN = SCOOTER_ARRIVE_SPLINE.getLength();
+
+function evalScooterArriveRiderXZ(u: number): [number, number] {
+  SCOOTER_ARRIVE_SPLINE.getPointAt(u, TMP_S1);
+  SCOOTER_ARRIVE_SPLINE.getTangentAt(u, TMP_T1);
+  const scYaw = Math.atan2(-TMP_T1.x, -TMP_T1.z);
+  const fwdX = -Math.sin(scYaw);
+  const fwdZ = -Math.cos(scYaw);
+  const rightX = Math.cos(scYaw);
+  const rightZ = -Math.sin(scYaw);
+  // Close ergonomic grip (0.44m) through alley & turn, widening smoothly onto the stone pedestrian lane (0.64m) at the ramp!
+  const latOffset = THREE.MathUtils.lerp(0.44, 0.64, smoothstep(0.55, 0.80, u));
+  const longOffset = THREE.MathUtils.lerp(-0.16, -0.46, smoothstep(0.84, 1.0, u));
+  return [
+    TMP_S1.x + rightX * latOffset + fwdX * longOffset,
+    TMP_S1.z + rightZ * latOffset + fwdZ * longOffset,
+  ];
+}
 
 const SCOOTER_TO_PAY_CURVE = new THREE.CatmullRomCurve3([
   new THREE.Vector3(3.04, 0.31, 0.54),
@@ -746,6 +941,8 @@ export interface ScooterSequenceFrame {
   scooterPos: [number, number, number];
   scooterYaw: number;
   scooterPitch: number;
+  scooterRoll: number;
+  scooterSteer: number;
   scooterVisible: boolean;
   clampClosed: boolean;
   bayStage: 'empty' | 'detected' | 'locked' | 'charging';
@@ -755,6 +952,7 @@ export interface ScooterSequenceFrame {
   riderYaw: number;
   riderClip: RocketboxClipName;
   riderVisible: boolean;
+  wheelTravel: number;
   armIK: ArmIKCommand;
   rightProp: RightHandProp;
   leftProp: LeftHandProp;
@@ -773,8 +971,10 @@ export function sampleScooterSequence(
   if (!animate) {
     return {
       scooterPos: [2.38, 0.33, 0.08],
-      scooterYaw: Math.PI,
+      scooterYaw: 0,
       scooterPitch: 0,
+      scooterRoll: 0,
+      scooterSteer: 0,
       scooterVisible: true,
       clampClosed: true,
       bayStage: 'charging',
@@ -784,6 +984,7 @@ export function sampleScooterSequence(
       riderYaw: 1.85,
       riderClip: 'idle_breathe',
       riderVisible: false,
+      wheelTravel: 0,
       armIK: {},
       rightProp: 'none',
       leftProp: 'none',
@@ -794,112 +995,86 @@ export function sampleScooterSequence(
     };
   }
 
-  // Stagger Scooter arrive by 2.4s so Kiosk Card payment (18.2..20.4s) happens cleanly AFTER Bike User's NFC payment (15.8..17.8s)!
-  const t = mode === 'arrive' ? Math.max(0, elapsed - 2.4) : Math.max(0, elapsed);
+  const t = Math.max(0, elapsed);
 
   if (mode === 'arrive') {
-    if (elapsed < 2.4) {
-      return {
-        scooterPos: [10.8, -0.09, 3.82],
-        scooterYaw: -Math.PI * 0.5,
-        scooterPitch: 0,
-        scooterVisible: false,
-        clampClosed: false,
-        bayStage: 'empty',
-        plugProgress: 0,
-        isCharging: false,
-        riderPos: [10.8, -0.11, 3.40],
-        riderYaw: -Math.PI * 0.5,
-        riderClip: 'idle_breathe',
-        riderVisible: false,
-        armIK: {},
-        rightProp: 'none',
-        leftProp: 'none',
-        payingAtKiosk: false,
-        paymentApproved: false,
-        cardInsertDepth: 0,
-        ignoreScooterHitbox: true,
-      };
-    }
+    // PHASES 1 & 2 UNIFIED (0.0 -> 9.8s): Continuous C2 approach from East Alley + sweeping 90-deg T-bar-steered
+    // right turn right in front of the plaza + smooth dual-lane ramp climb into stem clamp!
+    if (t < 9.8) {
+      const u = cruiseEase(0.0, 9.8, t, 0.12);
+      SCOOTER_ARRIVE_SPLINE.getPointAt(u, TMP_A);
+      SCOOTER_ARRIVE_SPLINE.getTangentAt(u, TMP_T);
+      const rampStraighten = smoothstep(0.70, 0.84, u);
+      const rawScYaw = Math.atan2(-TMP_T.x, -TMP_T.z);
+      const scYaw = lerpAngle(rawScYaw, 0, rampStraighten);
 
-    // PHASE 1 (0.0 -> 6.8s): Walk naturally from hidden East Alley clear of TreePlanter_3 & bollards, aligning smoothly to Scooter Ramp stone lane!
-    if (t < 6.8) {
-      const u = cruiseEase(0.0, 6.8, t);
-      SCOOTER_ALLEY_ENTRY_CURVE.getPointAt(u, TMP_A);
-      SCOOTER_ALLEY_ENTRY_CURVE.getTangentAt(u, TMP_T);
-      const scYaw = Math.atan2(TMP_T.x, TMP_T.z);
-      const scPos: [number, number, number] = [TMP_A.x, -0.09, TMP_A.z];
+      const sinY = Math.sin(scYaw);
+      const cosY = Math.cos(scYaw);
+      const fY = getStationSurfaceY(
+        TMP_A.x - SCOOTER_STEER_RIG.halfWheelbase * sinY,
+        TMP_A.z - SCOOTER_STEER_RIG.halfWheelbase * cosY
+      );
+      const rY = getStationSurfaceY(
+        TMP_A.x + SCOOTER_STEER_RIG.halfWheelbase * sinY,
+        TMP_A.z + SCOOTER_STEER_RIG.halfWheelbase * cosY
+      );
+      const scY = (fY + rY) * 0.5 + 0.02;
+      const scPitch = Math.atan2(fY - rY, SCOOTER_STEER_RIG.wheelbase);
+      const scPos: [number, number, number] = [TMP_A.x, scY, TMP_A.z];
 
-      const rightX = -TMP_T.z;
-      const rightZ = TMP_T.x;
-      const lenR = Math.hypot(rightX, rightZ) || 1;
-      const latOffset = THREE.MathUtils.lerp(0.42, 0.66, smoothstep(0.75, 1.0, u));
-      const riderX = TMP_A.x + (rightX / lenR) * latOffset - TMP_T.x * 0.08;
-      const riderZ = TMP_A.z + (rightZ / lenR) * latOffset - TMP_T.z * 0.08;
+      // Real Ackermann T-bar & front-fork steering + dynamic deck bank into the right turn (zero lean bias on straight!)
+      const dockStraighten = 1.0 - smoothstep(0.78, 0.90, u);
+      const rawScSteer = sampleSplineSteerAngle(SCOOTER_ARRIVE_SPLINE, u, SCOOTER_STEER_RIG.wheelbase, 1.65, 0.62);
+      const scSteer = Math.abs(rawScSteer) < 0.03 ? 0 : rawScSteer * dockStraighten;
+      const scRoll = scSteer * 0.20;
 
-      const leftGrip = transformHandleGrip(scPos, scYaw, 0, [-0.18, 1.02, 0.28]);
-      const rightGrip = transformHandleGrip(scPos, scYaw, 0, [0.20, 1.02, 0.28]);
+      const [riderX, riderZ] = evalScooterArriveRiderXZ(u);
+      const [rPrevX, rPrevZ] = evalScooterArriveRiderXZ(Math.max(0, u - 0.008));
+      const [rNextX, rNextZ] = evalScooterArriveRiderXZ(Math.min(1, u + 0.008));
+      const pathRiderYaw = Math.atan2(rNextX - rPrevX, rNextZ - rPrevZ);
+      const riderYaw = lerpAngle(pathRiderYaw, Math.PI, smoothstep(0.90, 0.99, u));
+      const riderY = getStationSurfaceY(riderX, riderZ);
+
+      // Hands grip the rotating T-bar handlebars (zero crossed arms!), sliding smoothly back as stem enters clamp!
+      const dockShift = smoothstep(0.72, 0.95, u);
+      const leftLocal: [number, number, number] = [
+        THREE.MathUtils.lerp(-0.04, 0.04, dockShift),
+        THREE.MathUtils.lerp(1.012, 0.96, dockShift),
+        THREE.MathUtils.lerp(-0.228, -0.18, dockShift),
+      ];
+      const rightLocal: [number, number, number] = [
+        THREE.MathUtils.lerp(SCOOTER_STEER_RIG.rightGrip[0], 0.14, dockShift),
+        THREE.MathUtils.lerp(SCOOTER_STEER_RIG.rightGrip[1], 0.96, dockShift),
+        THREE.MathUtils.lerp(SCOOTER_STEER_RIG.rightGrip[2], -0.18, dockShift),
+      ];
+      const effSteer = scSteer * (1.0 - dockShift);
+      const leftGrip = transformSteeredHandleGrip(scPos, scYaw, scPitch, scRoll, effSteer, SCOOTER_STEER_RIG, leftLocal);
+      const rightGrip = transformSteeredHandleGrip(scPos, scYaw, scPitch, scRoll, effSteer, SCOOTER_STEER_RIG, rightLocal);
 
       return {
         scooterPos: scPos,
         scooterYaw: scYaw,
-        scooterPitch: 0,
+        scooterPitch: scPitch,
+        scooterRoll: scRoll,
+        scooterSteer: scSteer,
         scooterVisible: true,
         clampClosed: false,
-        bayStage: 'empty',
+        bayStage: TMP_A.z < 0.62 ? 'detected' : 'empty',
         plugProgress: 0,
         isCharging: false,
-        riderPos: [riderX, -0.11, riderZ],
-        riderYaw: Math.atan2(TMP_T.x, TMP_T.z),
-        riderClip: 'stroll',
+        riderPos: [riderX, riderY, riderZ],
+        riderYaw,
+        riderClip: u > 0.97 ? 'idle_breathe' : 'stroll',
         riderVisible: true,
-        armIK: { leftTargetStation: rightGrip, rightTargetStation: leftGrip, leftWeight: 0.9, rightWeight: 0.9, torsoLean: 0.05 },
-        rightProp: 'none',
-        leftProp: 'none',
-        payingAtKiosk: false,
-        paymentApproved: false,
-        cardInsertDepth: 0,
-        ignoreScooterHitbox: true,
-      };
-    }
-
-    // PHASE 2 (6.8 -> 9.8s): Guide e-scooter up SOLID dual-lane ramp — rider walks on stone pedestrian lane (x = +3.04) and stops at z = 0.54 (22cm clear of scooter_wall_R!)
-    if (t < 9.8) {
-      const u = cruiseEase(6.8, 9.8, t, 0.16);
-      const scZ = THREE.MathUtils.lerp(2.86, 0.08, u);
-      const fY = getApproachFloorY(scZ - 0.38);
-      const rY = getApproachFloorY(scZ + 0.38);
-      const scY = (fY + rY) * 0.5 + 0.02;
-      const pitch = Math.atan2(fY - rY, 0.76);
-      const scPos: [number, number, number] = [2.38, scY, scZ];
-      const riderZ = THREE.MathUtils.lerp(2.90, 0.54, u);
-
-      const dockShift = smoothstep(0.70, 0.96, u);
-      const leftGrip = transformHandleGrip(scPos, Math.PI, -pitch, [
-        THREE.MathUtils.lerp(-0.18, -0.06, dockShift),
-        THREE.MathUtils.lerp(1.02, 0.92, dockShift),
-        THREE.MathUtils.lerp(0.28, -0.12, dockShift),
-      ]);
-      const rightGrip = transformHandleGrip(scPos, Math.PI, -pitch, [
-        THREE.MathUtils.lerp(0.20, 0.08, dockShift),
-        THREE.MathUtils.lerp(1.02, 0.92, dockShift),
-        THREE.MathUtils.lerp(0.28, -0.12, dockShift),
-      ]);
-
-      return {
-        scooterPos: scPos,
-        scooterYaw: Math.PI,
-        scooterPitch: -pitch,
-        scooterVisible: true,
-        clampClosed: false,
-        bayStage: scZ < 0.62 ? 'detected' : 'empty',
-        plugProgress: 0,
-        isCharging: false,
-        riderPos: [3.04, getApproachFloorY(riderZ), riderZ],
-        riderYaw: Math.PI,
-        riderClip: u > 0.96 ? 'idle_breathe' : 'stroll',
-        riderVisible: true,
-        armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.9, rightWeight: 0.9, torsoLean: 0.10 },
+        wheelTravel: u * SCOOTER_ARRIVE_LEN,
+        armIK: {
+          leftTargetStation: leftGrip,
+          rightTargetStation: rightGrip,
+          leftWeight: 0.94,
+          rightWeight: 0.94,
+          torsoLean: THREE.MathUtils.lerp(0.06, 0.10, smoothstep(0.65, 0.88, u)),
+          headTurn: scSteer * 0.55,
+        },
         rightProp: 'none',
         leftProp: 'none',
         payingAtKiosk: false,
@@ -915,12 +1090,14 @@ export function sampleScooterSequence(
       const locked = t >= 10.45;
       const release = 1.0 - smoothstep(10.5, 11.1, t);
       const scPos: [number, number, number] = [2.38, 0.33, 0.08];
-      const leftGrip = transformHandleGrip(scPos, Math.PI, 0, [-0.06, 0.92, -0.12]);
-      const rightGrip = transformHandleGrip(scPos, Math.PI, 0, [0.08, 0.92, -0.12]);
+      const leftGrip = transformSteeredHandleGrip(scPos, 0, 0, 0, 0, SCOOTER_STEER_RIG, [-0.08, 0.94, -0.16]);
+      const rightGrip = transformSteeredHandleGrip(scPos, 0, 0, 0, 0, SCOOTER_STEER_RIG, [0.14, 0.94, -0.14]);
       return {
         scooterPos: scPos,
-        scooterYaw: Math.PI,
+        scooterYaw: 0,
         scooterPitch: 0,
+        scooterRoll: 0,
+        scooterSteer: 0,
         scooterVisible: true,
         clampClosed: locked,
         bayStage: locked ? 'locked' : 'detected',
@@ -930,6 +1107,7 @@ export function sampleScooterSequence(
         riderYaw: lerpAngle(Math.PI, -1.35, u),
         riderClip: 'idle_breathe',
         riderVisible: true,
+        wheelTravel: SCOOTER_ARRIVE_LEN,
         armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: release, rightWeight: release },
         rightProp: 'none',
         leftProp: 'none',
@@ -949,8 +1127,10 @@ export function sampleScooterSequence(
       const yaw = u > 0.88 ? lerpAngle(tanYaw, Math.PI, (u - 0.88) / 0.12) : tanYaw;
       return {
         scooterPos: [2.38, 0.33, 0.08],
-        scooterYaw: Math.PI,
+        scooterYaw: 0,
         scooterPitch: 0,
+        scooterRoll: 0,
+        scooterSteer: 0,
         scooterVisible: true,
         clampClosed: true,
         bayStage: 'locked',
@@ -960,6 +1140,7 @@ export function sampleScooterSequence(
         riderYaw: yaw,
         riderClip: u > 0.95 ? 'idle_breathe' : 'stroll',
         riderVisible: true,
+        wheelTravel: SCOOTER_ARRIVE_LEN,
         armIK: {},
         rightProp: u > 0.7 ? 'card' : 'none',
         leftProp: 'none',
@@ -976,8 +1157,10 @@ export function sampleScooterSequence(
       const approved = t >= 16.95;
       return {
         scooterPos: [2.38, 0.33, 0.08],
-        scooterYaw: Math.PI,
+        scooterYaw: 0,
         scooterPitch: 0,
+        scooterRoll: 0,
+        scooterSteer: 0,
         scooterVisible: true,
         clampClosed: true,
         bayStage: 'locked',
@@ -987,6 +1170,7 @@ export function sampleScooterSequence(
         riderYaw: Math.PI,
         riderClip: 'idle_breathe',
         riderVisible: true,
+        wheelTravel: SCOOTER_ARRIVE_LEN,
         armIK: { rightTargetStation: [0.075, 1.18, 0.135], rightWeight: Math.min(1, insertU * 1.4), torsoLean: insertU * 0.12 },
         rightProp: insertU > 0.55 ? 'none' : 'card',
         leftProp: 'none',
@@ -1006,8 +1190,10 @@ export function sampleScooterSequence(
       const yaw = u > 0.85 ? lerpAngle(tanYaw, 1.72, (u - 0.85) / 0.15) : tanYaw;
       return {
         scooterPos: [2.38, 0.33, 0.08],
-        scooterYaw: Math.PI,
+        scooterYaw: 0,
         scooterPitch: 0,
+        scooterRoll: 0,
+        scooterSteer: 0,
         scooterVisible: true,
         clampClosed: true,
         bayStage: 'locked',
@@ -1017,6 +1203,7 @@ export function sampleScooterSequence(
         riderYaw: yaw,
         riderClip: u > 0.95 ? 'idle_breathe' : 'stroll',
         riderVisible: true,
+        wheelTravel: SCOOTER_ARRIVE_LEN,
         armIK: {},
         rightProp: 'none',
         leftProp: 'none',
@@ -1027,36 +1214,40 @@ export function sampleScooterSequence(
       };
     }
 
-    // PHASE 7 (21.0 -> 23.8s): BEND DOWN (knee crouch + waist lean), GRAB SCOOTER CABLE & PHYSICALLY INSERT PLUG INTO STEM PORT!
+    // PHASE 7 (21.0 -> 23.8s): BEND DOWN (knee crouch + waist lean), GRAB SCOOTER CABLE & PHYSICALLY INSERT PLUG INTO NECK SOCKET!
     if (t < 23.8) {
       const stepIn = smoothstep(21.0, 21.45, t);
       const plugU = smoothstep(21.7, 23.3, t);
       const plugged = plugU >= 0.98;
       const arcLift = Math.sin(plugU * Math.PI) * 0.08;
+      const arcOutZ = Math.sin(plugU * Math.PI) * 0.06;
       const plugStation: [number, number, number] = [
-        2.38 + THREE.MathUtils.lerp(-0.235, -0.048, plugU),
-        0.30 + THREE.MathUtils.lerp(0.60, 0.56, plugU) + arcLift,
-        0.08 + THREE.MathUtils.lerp(0.02, -0.14, plugU),
+        2.38 + THREE.MathUtils.lerp(-0.235, -0.044, plugU),
+        0.30 + THREE.MathUtils.lerp(0.60, 0.49, plugU) + arcLift,
+        0.08 + THREE.MathUtils.lerp(0.02, -0.34, plugU) + arcOutZ,
       ];
       const crouchW = smoothstep(21.05, 21.55, t) * (1.0 - smoothstep(23.35, 23.8, t));
       const reachW = smoothstep(21.15, 21.65, t) * (1.0 - smoothstep(23.35, 23.8, t));
       return {
         scooterPos: [2.38, 0.33, 0.08],
-        scooterYaw: Math.PI,
+        scooterYaw: 0,
         scooterPitch: 0,
+        scooterRoll: 0,
+        scooterSteer: 0,
         scooterVisible: true,
         clampClosed: true,
         bayStage: plugged ? 'charging' : 'locked',
         plugProgress: plugU,
         isCharging: plugged && !powerOutage,
         riderPos: [
-          THREE.MathUtils.lerp(1.76, 1.82, stepIn),
+          THREE.MathUtils.lerp(1.76, 1.84, stepIn),
           0.31,
-          THREE.MathUtils.lerp(0.30, 0.12, stepIn),
+          THREE.MathUtils.lerp(0.30, 0.06, stepIn),
         ],
-        riderYaw: 1.70,
+        riderYaw: 1.78,
         riderClip: 'idle_breathe',
         riderVisible: true,
+        wheelTravel: SCOOTER_ARRIVE_LEN,
         armIK: {
           rightTargetStation: plugStation,
           rightWeight: reachW * 0.99,
@@ -1076,21 +1267,24 @@ export function sampleScooterSequence(
     const stepBack = smoothstep(23.8, 24.8, t);
     return {
       scooterPos: [2.38, 0.33, 0.08],
-      scooterYaw: Math.PI,
+      scooterYaw: 0,
       scooterPitch: 0,
+      scooterRoll: 0,
+      scooterSteer: 0,
       scooterVisible: true,
       clampClosed: true,
       bayStage: 'charging',
       plugProgress: 1,
       isCharging: !powerOutage,
       riderPos: [
-        THREE.MathUtils.lerp(1.82, 1.70, stepBack),
+        THREE.MathUtils.lerp(1.84, 1.70, stepBack),
         0.31,
-        THREE.MathUtils.lerp(0.12, 0.54, stepBack),
+        THREE.MathUtils.lerp(0.06, 0.54, stepBack),
       ],
-      riderYaw: lerpAngle(1.70, 1.94, stepBack),
+      riderYaw: lerpAngle(1.78, 1.94, stepBack),
       riderClip: 'idle_breathe',
       riderVisible: true,
+      wheelTravel: SCOOTER_ARRIVE_LEN,
       armIK: { rightTargetLocal: [-0.14, 1.18, 0.35], rightWeight: 0.96 },
       rightProp: 'phone',
       leftProp: 'none',
@@ -1101,36 +1295,39 @@ export function sampleScooterSequence(
     };
   }
 
-  // ==================== SCOOTER LEAVE ANIMATION (Natural Forward Handlebar Grip + Smooth U-Turn!) ====================
+  // ==================== SCOOTER LEAVE ANIMATION (Unplug -> Reverse-Steer J-Turn -> Counter-Steer Stride Out!) ====================
   if (t < 2.0) {
     const unplugU = 1.0 - smoothstep(0.45, 1.75, t);
     const arcLift = Math.sin(unplugU * Math.PI) * 0.08;
     const plugStation: [number, number, number] = [
-      2.38 + THREE.MathUtils.lerp(-0.235, -0.048, unplugU),
-      0.30 + THREE.MathUtils.lerp(0.60, 0.56, unplugU) + arcLift,
-      0.08 + THREE.MathUtils.lerp(0.02, -0.14, unplugU),
+      2.38 + THREE.MathUtils.lerp(-0.235, -0.044, unplugU),
+      0.30 + THREE.MathUtils.lerp(0.60, 0.49, unplugU) + arcLift,
+      0.08 + THREE.MathUtils.lerp(0.02, -0.34, unplugU),
     ];
     const crouchW = smoothstep(0.05, 0.45, t) * (1.0 - smoothstep(1.75, 2.0, t));
     return {
       scooterPos: [2.38, 0.33, 0.08],
-      scooterYaw: Math.PI,
+      scooterYaw: 0,
       scooterPitch: 0,
+      scooterRoll: 0,
+      scooterSteer: 0,
       scooterVisible: true,
       clampClosed: true,
       bayStage: unplugU > 0.5 ? 'charging' : 'locked',
       plugProgress: unplugU,
       isCharging: false,
-      riderPos: [THREE.MathUtils.lerp(1.70, 1.82, smoothstep(0.0, 0.4, t)), 0.31, THREE.MathUtils.lerp(0.54, 0.12, smoothstep(0.0, 0.4, t))],
-      riderYaw: 1.70,
+      riderPos: [THREE.MathUtils.lerp(1.70, 1.84, smoothstep(0.0, 0.4, t)), 0.31, THREE.MathUtils.lerp(0.54, 0.06, smoothstep(0.0, 0.4, t))],
+      riderYaw: 1.78,
       riderClip: 'idle_breathe',
       riderVisible: true,
+      wheelTravel: SCOOTER_ARRIVE_LEN,
       armIK: { rightTargetStation: plugStation, rightWeight: 0.99, torsoLean: crouchW * 0.64, crouch: crouchW * 0.48 },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
       paymentApproved: false,
       cardInsertDepth: 0,
-      ignoreScooterHitbox: false,
+      ignoreScooterHitbox: true,
     };
   }
   if (t < 5.4) {
@@ -1141,8 +1338,10 @@ export function sampleScooterSequence(
     const unlocked = t > 4.9;
     return {
       scooterPos: [2.38, 0.33, 0.08],
-      scooterYaw: Math.PI,
+      scooterYaw: 0,
       scooterPitch: 0,
+      scooterRoll: 0,
+      scooterSteer: 0,
       scooterVisible: true,
       clampClosed: !unlocked,
       bayStage: unlocked ? 'empty' : 'locked',
@@ -1152,6 +1351,7 @@ export function sampleScooterSequence(
       riderYaw: u > 0.80 ? lerpAngle(tanYaw, -1.78, (u - 0.80) / 0.20) : tanYaw,
       riderClip: 'stroll',
       riderVisible: true,
+      wheelTravel: SCOOTER_ARRIVE_LEN,
       armIK: {},
       rightProp: 'none',
       leftProp: 'none',
@@ -1161,41 +1361,48 @@ export function sampleScooterSequence(
       ignoreScooterHitbox: false,
     };
   }
-  // Phase 3 (5.4 -> 8.6s): Roll scooter gently backward down SOLID dual-lane ramp — rider walks on stone lane (x = +3.04)!
-  if (t < 8.6) {
-    const u = cruiseEase(5.4, 8.6, t, 0.16);
-    const scZ = THREE.MathUtils.lerp(0.08, 2.86, u);
-    const fY = getApproachFloorY(scZ - 0.38);
-    const rY = getApproachFloorY(scZ + 0.38);
+  // Phase 3 (5.4 -> 8.2s): Roll scooter backward down ramp, pre-turning T-bar left (+0.24 rad) at apron for reverse J-turn!
+  if (t < 8.2) {
+    const u = cruiseEase(5.4, 8.2, t, 0.16);
+    const scZ = THREE.MathUtils.lerp(0.08, 2.66, u);
+    const fY = getApproachFloorY(scZ - SCOOTER_STEER_RIG.halfWheelbase);
+    const rY = getApproachFloorY(scZ + SCOOTER_STEER_RIG.halfWheelbase);
     const scY = (fY + rY) * 0.5 + 0.02;
-    const pitch = Math.atan2(fY - rY, 0.76);
+    const scPitch = Math.atan2(fY - rY, SCOOTER_STEER_RIG.wheelbase);
     const scPos: [number, number, number] = [2.38, scY, scZ];
-    const riderZ = THREE.MathUtils.lerp(0.54, 2.84, u);
-    const clearShift = smoothstep(0.0, 0.30, u);
-    const leftGrip = transformHandleGrip(scPos, Math.PI, -pitch, [
-      THREE.MathUtils.lerp(-0.06, -0.18, clearShift),
-      THREE.MathUtils.lerp(0.92, 1.02, clearShift),
-      THREE.MathUtils.lerp(-0.12, 0.28, clearShift),
-    ]);
-    const rightGrip = transformHandleGrip(scPos, Math.PI, -pitch, [
-      THREE.MathUtils.lerp(0.08, 0.20, clearShift),
-      THREE.MathUtils.lerp(0.92, 1.02, clearShift),
-      THREE.MathUtils.lerp(-0.12, 0.28, clearShift),
-    ]);
+    const scSteer = THREE.MathUtils.lerp(0, 0.24, smoothstep(0.76, 1.0, u));
+    const scRoll = scSteer * 0.14;
+    const riderZ = THREE.MathUtils.lerp(0.54, 2.74, u);
+    const clearShift = smoothstep(0.0, 0.28, u);
+    const leftLocal: [number, number, number] = [
+      THREE.MathUtils.lerp(0.04, -0.04, clearShift),
+      THREE.MathUtils.lerp(0.96, 1.012, clearShift),
+      THREE.MathUtils.lerp(-0.18, -0.228, clearShift),
+    ];
+    const rightLocal: [number, number, number] = [
+      THREE.MathUtils.lerp(0.14, SCOOTER_STEER_RIG.rightGrip[0], clearShift),
+      THREE.MathUtils.lerp(0.96, SCOOTER_STEER_RIG.rightGrip[1], clearShift),
+      THREE.MathUtils.lerp(-0.18, SCOOTER_STEER_RIG.rightGrip[2], clearShift),
+    ];
+    const leftGrip = transformSteeredHandleGrip(scPos, 0, scPitch, scRoll, scSteer, SCOOTER_STEER_RIG, leftLocal);
+    const rightGrip = transformSteeredHandleGrip(scPos, 0, scPitch, scRoll, scSteer, SCOOTER_STEER_RIG, rightLocal);
     return {
       scooterPos: scPos,
-      scooterYaw: Math.PI,
-      scooterPitch: -pitch,
+      scooterYaw: 0,
+      scooterPitch: scPitch,
+      scooterRoll: scRoll,
+      scooterSteer: scSteer,
       scooterVisible: true,
       clampClosed: false,
       bayStage: 'empty',
       plugProgress: 0,
       isCharging: false,
-      riderPos: [3.04, getApproachFloorY(riderZ), riderZ],
+      riderPos: [3.04, getStationSurfaceY(3.04, riderZ), riderZ],
       riderYaw: -1.78,
       riderClip: 'stroll',
       riderVisible: true,
-      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.90, rightWeight: 0.90 },
+      wheelTravel: SCOOTER_ARRIVE_LEN - u * 2.58,
+      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.94, rightWeight: 0.94, headTurn: scSteer * 0.45 },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -1204,27 +1411,36 @@ export function sampleScooterSequence(
       ignoreScooterHitbox: true,
     };
   }
-  // Phase 3.5 (8.6 -> 10.4s): Smooth 90-deg turning arc onto cycle lane facing East (+X), clear of TreePlanter_3!
-  if (t < 10.4) {
-    const u = smoothstep(8.6, 10.4, t);
-    const scX = THREE.MathUtils.lerp(2.38, 2.66, u);
-    const scZ = THREE.MathUtils.lerp(2.86, 3.42, u);
-    const scYaw = THREE.MathUtils.lerp(Math.PI, Math.PI * 0.5, u);
+  // Phase 3.5 (8.2 -> 10.8s): Real Reverse-Steer 90-deg J-Turn! Rider turns T-bar left (+33 deg) while backing so front wheel swings East!
+  if (t < 10.8) {
+    const u = smoothstep(8.2, 10.8, t);
+    const theta = u * (Math.PI * 0.5);
+    const scX = 2.38 + (1 - Math.cos(theta)) * 0.62;
+    const scZ = 2.66 + Math.sin(theta) * 0.94;
+    const scYaw = -theta;
     const scPos: [number, number, number] = [scX, -0.09, scZ];
-    const fwdX = Math.sin(scYaw);
-    const fwdZ = Math.cos(scYaw);
-    const rightX = -fwdZ;
-    const rightZ = fwdX;
-    const latOffset = THREE.MathUtils.lerp(0.66, 0.44, u);
-    const riderX = scX + rightX * latOffset - fwdX * 0.08;
-    const riderZ = scZ + rightZ * latOffset - fwdZ * 0.08;
-    const riderYaw = lerpAngle(-1.78, Math.PI * 0.5, u);
-    const leftGrip = transformHandleGrip(scPos, scYaw, 0, [-0.18, 1.02, 0.28]);
-    const rightGrip = transformHandleGrip(scPos, scYaw, 0, [0.20, 1.02, 0.28]);
+    const revBell = Math.sin(u * Math.PI);
+    const scSteer = THREE.MathUtils.lerp(0.24, -0.14, smoothstep(0.65, 1.0, u)) + revBell * 0.42;
+    const scRoll = scSteer * 0.16;
+
+    const fwdX = -Math.sin(scYaw);
+    const fwdZ = -Math.cos(scYaw);
+    const rightX = Math.cos(scYaw);
+    const rightZ = -Math.sin(scYaw);
+    const latOffset = THREE.MathUtils.lerp(0.66, 0.48, u);
+    const longOffset = -0.14;
+    const riderX = scX + rightX * latOffset + fwdX * longOffset;
+    const riderZ = scZ + rightZ * latOffset + fwdZ * longOffset;
+    const riderYaw = lerpAngle(-1.78, Math.PI * 0.5, smoothstep(0.10, 0.95, u));
+
+    const leftGrip = transformSteeredHandleGrip(scPos, scYaw, 0, scRoll, scSteer, SCOOTER_STEER_RIG, SCOOTER_STEER_RIG.leftGrip);
+    const rightGrip = transformSteeredHandleGrip(scPos, scYaw, 0, scRoll, scSteer, SCOOTER_STEER_RIG, SCOOTER_STEER_RIG.rightGrip);
     return {
       scooterPos: scPos,
       scooterYaw: scYaw,
       scooterPitch: 0,
+      scooterRoll: scRoll,
+      scooterSteer: scSteer,
       scooterVisible: true,
       clampClosed: false,
       bayStage: 'empty',
@@ -1234,7 +1450,15 @@ export function sampleScooterSequence(
       riderYaw,
       riderClip: 'stroll',
       riderVisible: true,
-      armIK: { leftTargetStation: rightGrip, rightTargetStation: leftGrip, leftWeight: 0.90, rightWeight: 0.90 },
+      wheelTravel: SCOOTER_ARRIVE_LEN - 2.58 - Math.sin(u * Math.PI * 0.5) * 1.15,
+      armIK: {
+        leftTargetStation: leftGrip,
+        rightTargetStation: rightGrip,
+        leftWeight: 0.94,
+        rightWeight: 0.94,
+        torsoLean: 0.06,
+        headTurn: -scSteer * 0.50,
+      },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -1243,20 +1467,24 @@ export function sampleScooterSequence(
       ignoreScooterHitbox: true,
     };
   }
-  // Phase 4 (10.4 -> 16.6s): Smooth stroll straight down cycle lane into hidden East Alley (clear of TreePlanter_3 & bollards)!
-  if (t < 16.6) {
-    const u = cruiseEase(10.4, 16.6, t);
-    const scX = THREE.MathUtils.lerp(2.66, 10.8, u);
-    const scPos: [number, number, number] = [scX, -0.09, 3.42];
-    const scYaw = Math.PI * 0.5;
-    const riderX = scX - 0.08;
-    const riderZ = 3.42 + 0.44;
-    const leftGrip = transformHandleGrip(scPos, scYaw, 0, [-0.18, 1.02, 0.28]);
-    const rightGrip = transformHandleGrip(scPos, scYaw, 0, [0.20, 1.02, 0.28]);
+  // Phase 4 (10.8 -> 16.8s): Forward counter-steer straighten + smooth stroll East along cycle lane!
+  if (t < 16.8) {
+    const u = cruiseEase(10.8, 16.8, t);
+    const scX = THREE.MathUtils.lerp(3.00, 10.8, u);
+    const scPos: [number, number, number] = [scX, -0.09, 3.60];
+    const scYaw = -Math.PI * 0.5;
+    const scSteer = -0.14 * (1.0 - smoothstep(0.0, 0.22, u));
+    const scRoll = scSteer * 0.16;
+    const riderX = scX - 0.14;
+    const riderZ = 3.60 + 0.48;
+    const leftGrip = transformSteeredHandleGrip(scPos, scYaw, 0, scRoll, scSteer, SCOOTER_STEER_RIG, SCOOTER_STEER_RIG.leftGrip);
+    const rightGrip = transformSteeredHandleGrip(scPos, scYaw, 0, scRoll, scSteer, SCOOTER_STEER_RIG, SCOOTER_STEER_RIG.rightGrip);
     return {
       scooterPos: scPos,
       scooterYaw: scYaw,
       scooterPitch: 0,
+      scooterRoll: scRoll,
+      scooterSteer: scSteer,
       scooterVisible: true,
       clampClosed: false,
       bayStage: 'empty',
@@ -1266,7 +1494,8 @@ export function sampleScooterSequence(
       riderYaw: Math.PI * 0.5,
       riderClip: 'stroll',
       riderVisible: true,
-      armIK: { leftTargetStation: rightGrip, rightTargetStation: leftGrip, leftWeight: 0.90, rightWeight: 0.90 },
+      wheelTravel: SCOOTER_ARRIVE_LEN - 3.73 + u * 7.80,
+      armIK: { leftTargetStation: leftGrip, rightTargetStation: rightGrip, leftWeight: 0.94, rightWeight: 0.94, torsoLean: 0.05 },
       rightProp: 'none',
       leftProp: 'none',
       payingAtKiosk: false,
@@ -1276,18 +1505,21 @@ export function sampleScooterSequence(
     };
   }
   return {
-    scooterPos: [10.8, -0.09, 3.24],
-    scooterYaw: Math.PI * 0.5,
+    scooterPos: [10.8, -0.09, 3.60],
+    scooterYaw: -Math.PI * 0.5,
     scooterPitch: 0,
+    scooterRoll: 0,
+    scooterSteer: 0,
     scooterVisible: false,
     clampClosed: false,
     bayStage: 'empty',
     plugProgress: 0,
     isCharging: false,
-    riderPos: [10.8, -0.11, 3.68],
+    riderPos: [10.8, -0.11, 4.08],
     riderYaw: Math.PI * 0.5,
     riderClip: 'idle_breathe',
     riderVisible: false,
+    wheelTravel: 0,
     armIK: {},
     rightProp: 'none',
     leftProp: 'none',

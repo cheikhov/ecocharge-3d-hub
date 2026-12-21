@@ -62,11 +62,13 @@ export const BikeBay: React.FC = React.memo(() => {
   const leftJawRef = useRef<THREE.Mesh>(null);
   const rightJawRef = useRef<THREE.Mesh>(null);
   const bikeGroupRef = useRef<THREE.Group>(null);
+  const steeringPivotRef = useRef<THREE.Object3D | null>(null);
   const frontWheelRef = useRef<THREE.Object3D | null>(null);
   const rearWheelRef = useRef<THREE.Object3D | null>(null);
   const batteryLedMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const chassisRef = useRef<THREE.Group>(null);
   const shieldRef = useRef<THREE.Group>(null);
+  const smoothSteerRef = useRef(0);
 
   const plugRef = useRef<THREE.Group>(null);
   const cableInstRef = useRef<THREE.InstancedMesh>(null);
@@ -93,8 +95,9 @@ export const BikeBay: React.FC = React.memo(() => {
       rightJawRef.current.position.x = THREE.MathUtils.damp(rightJawRef.current.position.x, targetJawX, 10, dt);
     }
 
-    // 2. E-Bike World-to-Bay Local Position, Yaw, Smooth Spring-Damped Ramp Pitch & Exact Wheel Spin!
+    // 2. E-Bike World-to-Bay Local Position, YXZ Banking/Pitch/Yaw, Articulated Head-Tube Steering & Wheel Spin!
     if (bikeGroupRef.current) {
+      bikeGroupRef.current.rotation.order = 'YXZ';
       if (animateSequence) {
         // BikeBay sits at station [-2.42, 0.30, 0.08]
         bikeGroupRef.current.position.set(
@@ -105,15 +108,25 @@ export const BikeBay: React.FC = React.memo(() => {
         bikeGroupRef.current.rotation.x = THREE.MathUtils.damp(
           bikeGroupRef.current.rotation.x,
           choreo.bikePitch,
-          9.5,
+          10.5,
           dt
         );
         bikeGroupRef.current.rotation.y = choreo.bikeYaw;
-        bikeGroupRef.current.rotation.z = 0;
+        bikeGroupRef.current.rotation.z = THREE.MathUtils.damp(
+          bikeGroupRef.current.rotation.z,
+          choreo.bikeRoll,
+          11.0,
+          dt
+        );
         bikeGroupRef.current.visible = choreo.bikeVisible;
 
+        smoothSteerRef.current = THREE.MathUtils.damp(smoothSteerRef.current, choreo.bikeSteer, 14.0, dt);
+        if (steeringPivotRef.current) {
+          steeringPivotRef.current.rotation.y = smoothSteerRef.current;
+        }
+
         const spinAngle = -choreo.wheelTravel / 0.34;
-        if (frontWheelRef.current) frontWheelRef.current.rotation.x = spinAngle;
+        if (frontWheelRef.current) frontWheelRef.current.rotation.x = -0.33929 + spinAngle;
         if (rearWheelRef.current) rearWheelRef.current.rotation.x = spinAngle;
       } else {
         const targetZ = bikeIsParked ? 0.0 : 1.75;
@@ -121,6 +134,8 @@ export const BikeBay: React.FC = React.memo(() => {
         bikeGroupRef.current.position.set(0, 0.03, nextZ);
         bikeGroupRef.current.rotation.set(0, 0, 0);
         bikeGroupRef.current.visible = nextZ < 1.62;
+        smoothSteerRef.current = THREE.MathUtils.damp(smoothSteerRef.current, 0, 10, dt);
+        if (steeringPivotRef.current) steeringPivotRef.current.rotation.y = smoothSteerRef.current;
       }
 
       if (chassisRef.current) {
@@ -416,6 +431,7 @@ export const BikeBay: React.FC = React.memo(() => {
         <ColabVehicleGlb
           url="/models/ebike.glb"
           chassisRef={chassisRef}
+          steeringPivotRef={steeringPivotRef}
           frontWheelRef={frontWheelRef}
           rearWheelRef={rearWheelRef}
           batteryLedMatRef={batteryLedMatRef}

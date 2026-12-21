@@ -1,17 +1,20 @@
 """
-ECOCHARGE 3D — Museum-Grade Photorealistic Urban E-Bike Generator (Blender 5.3)
+ECOCHARGE 3D — Museum-Grade Photorealistic Urban E-Bike Generator with Articulated Steering Rig (Blender 5.3)
 Exports public/models/ebike.glb (and blender/ecocharge_ebike.blend).
 
-Orientation & Exact Dimensions (Three.js convention, export_yup=True):
-  - Facing -Z (front wheel at z = -0.54, rear wheel at z = +0.54) so the bike rolls
-    straight front-wheel-first into the ECOCHARGE dock clamp!
+Orientation & Articulated Node Hierarchy (Three.js convention, export_yup=True):
+  - Facing -Z (front wheel at z = -0.54, rear wheel at z = +0.54).
   - Ground contact at y = 0.0; wheel hub centers at y = 0.34 (27.5" urban tires).
-  - Wheel_Front (origin at [0, 0.34, -0.54]) and Wheel_Rear (origin at [0, 0.34, +0.54])
-    are kept as independent hub-pivoted multi-material meshes so BikeBay.tsx spins them
-    cleanly around their local X axis as the rider rolls the bike into the dock!
-  - Charging Port Socket sits on the right side of the downtube at [+0.044, 0.57, -0.15]
-    so the articulated station charging plug clicks directly into the port.
-  - Bike_Battery_LED emissive strip illuminates emerald green once plugged in & charging.
+  - EBike_Frame: Stationary hydroformed emerald-teal & matte-graphite rear/main frame, head-tube outer sleeve,
+    integrated downtube battery + right-side charging socket, saddle, crankset/chain/pedals, rear fender & pannier rack.
+  - Bike_Battery_LED: Emissive 5-segment battery charge bar on downtube.
+  - Wheel_Rear (origin [0, 0.34, +0.54]): Spins around local X axis.
+  - Steering_Tilt (origin [0, 0.805, -0.34], rotation.x = +0.33929 rad = head-tube rake axis):
+      └── Steering_Pivot (origin [0, 0, 0], rest rotation [0, 0, 0] -> rotate around local Y in Three.js to steer!):
+            ├── EBike_Steer_Assembly (fork crown, gold stanchions, lower fork sliders, front brake caliper,
+            │   front fender + fork-mounted stays, fork headlight, stem, swept handlebars, cognac leather grips,
+            │   brake levers, and cyan OLED cockpit display)
+            └── Wheel_Front (origin at front axle dropout -> steers with fork AND spins around its own local X axis!)
 """
 
 import math
@@ -26,6 +29,12 @@ BLENDER_DIR = os.path.join(PROJECT_ROOT, "blender")
 
 os.makedirs(MODELS_DIR, exist_ok=True)
 os.makedirs(BLENDER_DIR, exist_ok=True)
+
+# Exact head-tube steering axis in Three.js vehicle space:
+# head_bot = (0.0, 0.72, -0.37) -> head_top = (0.0, 0.89, -0.31)
+# Midpoint P_pivot = (0.0, 0.805, -0.34), delta = (0.0, +0.17, +0.06) -> rake = +atan2(0.06, 0.17)
+STEER_PIVOT_THREE = (0.0, 0.805, -0.34)
+STEER_RAKE_RAD = math.atan2(0.06, 0.17)  # +0.3392926 rad (~19.44 deg)
 
 
 def clear_scene():
@@ -58,7 +67,6 @@ def make_pbr(name, color, metallic=0.0, roughness=0.5, coat=0.0, coat_rough=0.08
 
 
 def add_tube_to_bm(bm, mat_idx, p0, p1, r0, r1, segs=16, cap=True):
-    """Adds a smooth tapered tube between Three.js points p0 and p1 in local coordinates."""
     v0 = t2b(*p0)
     v1 = t2b(*p1)
     axis = v1 - v0
@@ -90,7 +98,6 @@ def add_tube_to_bm(bm, mat_idx, p0, p1, r0, r1, segs=16, cap=True):
 
 
 def add_polyline_tube(bm, mat_idx, points_three, radius, segs=12, closed=False):
-    """Sweeps a smooth circular tube along a list of Three.js 3D points."""
     pts = [t2b(*p) for p in points_three]
     n = len(pts)
     if n < 2:
@@ -147,7 +154,6 @@ def add_box_to_bm(bm, mat_idx, size_three, pos_three, rot_euler_three=(0, 0, 0),
 
 
 def add_torus_yz_to_bm(bm, mat_idx, major_r, minor_r, center_three=(0, 0, 0), major_segs=42, minor_segs=16, oval_x=1.0):
-    """Adds a wheel torus lying in the bike's YZ plane (rotating around local X axis)."""
     c_bl = t2b(*center_three)
     rings = []
     for i in range(major_segs):
@@ -158,7 +164,6 @@ def add_torus_yz_to_bm(bm, mat_idx, major_r, minor_r, center_three=(0, 0, 0), ma
             b = 2.0 * math.pi * j / minor_segs
             cb, sb = math.cos(b), math.sin(b)
             r = major_r + cb * minor_r
-            # Blender local: X = lateral width, Y = forward/back, Z = up/down
             pt = c_bl + Vector((sb * minor_r * oval_x, r * ca, r * sa))
             ring.append(bm.verts.new(pt))
         rings.append(ring)
@@ -172,21 +177,18 @@ def add_torus_yz_to_bm(bm, mat_idx, major_r, minor_r, center_three=(0, 0, 0), ma
 
 
 def add_arc_fender(bm, mat_idx, hub_three, radius, width, start_deg, end_deg, segs=22):
-    """Creates a sleek curved full-wrap bicycle mudguard/fender around a wheel hub."""
     hx, hy, hz = hub_three
     rings = []
-    # Cross-section arc (5 points forming a curved U mudguard profile)
     prof_n = 5
     for i in range(segs + 1):
         ang = math.radians(start_deg + (end_deg - start_deg) * (i / segs))
-        # In Three.js YZ plane: 0 deg = top (+Y), -90 = front (-Z), +90 = rear (+Z)
         cy = hy + math.cos(ang) * radius
         cz = hz + math.sin(ang) * radius
         rad_y = math.cos(ang)
         rad_z = math.sin(ang)
         row = []
         for k in range(prof_n):
-            u = (k / (prof_n - 1)) * 2.0 - 1.0  # -1..+1
+            u = (k / (prof_n - 1)) * 2.0 - 1.0
             lx = hx + u * (width * 0.5)
             drop = (1.0 - u * u) * 0.014
             py = cy + rad_y * drop
@@ -201,20 +203,19 @@ def add_arc_fender(bm, mat_idx, hub_three, radius, width, start_deg, end_deg, se
             f.smooth = True
 
 
-def build_wheel_object(name, hub_pos_three, mats_list, mat_map, is_rear=False):
-    """Builds a single hub-centered wheel object (tire, reflective stripe, alloy rim, 24 spokes, disc rotor, hub/motor)."""
+def build_wheel_object(name, hub_pos_three, mats_list, mat_map, is_rear=False, parent_obj=None, parent_world_inv=None):
+    """Builds a hub-centered wheel object (tire, reflective stripe, alloy rim, 24 spokes, disc rotor, hub/motor)."""
     bm = bmesh.new()
 
     # 1. Plump treaded urban rubber tire (outer radius = 0.296 + 0.044 = 0.34m)
     add_torus_yz_to_bm(bm, mat_map["tire"], 0.296, 0.044, (0, 0, 0), major_segs=44, minor_segs=16, oval_x=0.92)
-    # Subtle tread shoulder ribs around tire circumference
     for i in range(36):
         a = 2.0 * math.pi * i / 36.0
         ty = math.sin(a) * 0.338
         tz = math.cos(a) * 0.338
         add_box_to_bm(bm, mat_map["tire"], (0.048, 0.010, 0.014), (0, ty, tz), rot_euler_three=(a, 0, 0))
 
-    # 2. High-visibility urban silver reflective sidewall rings (signature real e-bike detail!)
+    # 2. High-visibility urban silver reflective sidewall rings
     for sx in (-0.036, 0.036):
         add_torus_yz_to_bm(bm, mat_map["chrome"], 0.275, 0.0032, (sx, 0, 0), major_segs=36, minor_segs=6)
 
@@ -222,7 +223,7 @@ def build_wheel_object(name, hub_pos_three, mats_list, mat_map, is_rear=False):
     add_torus_yz_to_bm(bm, mat_map["dark_metal"], 0.252, 0.018, (0, 0, 0), major_segs=40, minor_segs=12, oval_x=0.72)
     add_torus_yz_to_bm(bm, mat_map["alloy_silver"], 0.238, 0.005, (0, 0, 0), major_segs=36, minor_segs=8)
 
-    # 4. 24 Real Crossed Stainless Tension Spokes + Brass Nipples!
+    # 4. 24 Crossed Stainless Tension Spokes
     n_spokes = 24
     r_hub = 0.068 if is_rear else 0.028
     r_rim = 0.244
@@ -245,7 +246,6 @@ def build_wheel_object(name, hub_pos_three, mats_list, mat_map, is_rear=False):
     if is_rear:
         add_tube_to_bm(bm, mat_map["dark_metal"], (-0.052, 0, 0), (0.052, 0, 0), 0.074, 0.074, segs=22)
         add_tube_to_bm(bm, mat_map["emerald_frame"], (-0.054, 0, 0), (-0.046, 0, 0), 0.076, 0.076, segs=22)
-        # 9-speed brushed steel cassette cogs (right side: x = +0.042..+0.068)
         for idx, cr in enumerate((0.054, 0.046, 0.039, 0.033, 0.027)):
             cx = 0.044 + idx * 0.0055
             add_tube_to_bm(bm, mat_map["alloy_silver"], (cx, 0, 0), (cx + 0.0035, 0, 0), cr, cr, segs=18)
@@ -253,6 +253,8 @@ def build_wheel_object(name, hub_pos_three, mats_list, mat_map, is_rear=False):
         add_tube_to_bm(bm, mat_map["alloy_silver"], (-0.048, 0, 0), (0.048, 0, 0), 0.026, 0.026, segs=18)
         add_tube_to_bm(bm, mat_map["dark_metal"], (-0.056, 0, 0), (0.056, 0, 0), 0.012, 0.012, segs=12)
 
+    # Note: wheel vertices are centered at hub_pos_three with upright axes; if parented to a tilted Steering_Pivot,
+    # counter-tilt only the object rotation so Wheel_Front's local X axis remains the exact horizontal wheel axle!
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     mesh = bpy.data.meshes.new(name + "_Mesh")
     bm.to_mesh(mesh)
@@ -260,30 +262,35 @@ def build_wheel_object(name, hub_pos_three, mats_list, mat_map, is_rear=False):
     for m in mats_list:
         mesh.materials.append(m)
     obj = bpy.data.objects.new(name, mesh)
-    obj.location = t2b(*hub_pos_three)
+    world_m = Matrix.Translation(t2b(*hub_pos_three))
+    if parent_obj is not None and parent_world_inv is not None:
+        obj.parent = parent_obj
+        local_m = parent_world_inv @ world_m
+        obj.location = local_m.to_translation()
+        obj.rotation_euler = local_m.to_euler("XYZ")
+    else:
+        obj.location = t2b(*hub_pos_three)
     bpy.context.scene.collection.objects.link(obj)
     return obj
 
 
-def build_frame_and_components(mats_list, mat_map):
-    """Builds the hydroformed frame, suspension fork, cockpit, integrated battery, drivetrain, saddle, fenders & rack."""
+def build_stationary_frame(mats_list, mat_map):
+    """Builds the stationary hydroformed rear/main frame, integrated battery, drivetrain, saddle, rear fender & rack."""
     bm = bmesh.new()
 
-    # Key CAD bicycle geometry points (Three.js: facing -Z, front hub at (0,0.34,-0.54), rear hub at (0,0.34,+0.54))
-    bb = (0.0, 0.32, 0.04)          # Bottom bracket / mid crank axle
-    seat_top = (0.0, 0.80, 0.21)    # Seat tube cluster
-    head_bot = (0.0, 0.72, -0.37)   # Head tube bottom
-    head_top = (0.0, 0.89, -0.31)   # Head tube top
-    stem_top = (0.0, 0.99, -0.34)   # Handlebar stem clamp
+    bb = (0.0, 0.32, 0.04)
+    seat_top = (0.0, 0.80, 0.21)
+    head_bot = (0.0, 0.72, -0.37)
+    head_top = (0.0, 0.89, -0.31)
 
     # 1. HYDROFORMED SATIN EMERALD-TEAL & MATTE GRAPHITE FRAME
-    # Head tube
     add_tube_to_bm(bm, mat_map["dark_metal"], head_bot, head_top, 0.029, 0.027, segs=18)
-    # Sleek sloping top tube (emerald metallic clearcoat!)
+    # Machined headset bearing cups top & bottom
+    add_tube_to_bm(bm, mat_map["alloy_silver"], (0.0, 0.712, -0.373), head_bot, 0.030, 0.030, segs=18)
+    add_tube_to_bm(bm, mat_map["alloy_silver"], head_top, (0.0, 0.898, -0.307), 0.028, 0.028, segs=18)
+
     add_tube_to_bm(bm, mat_map["emerald_frame"], seat_top, (0.0, 0.85, -0.32), 0.020, 0.025, segs=18)
-    # Chunky hydroformed integrated-battery downtube!
     add_tube_to_bm(bm, mat_map["emerald_frame"], bb, (0.0, 0.75, -0.35), 0.038, 0.036, segs=18)
-    # Flush matte-black integrated Lithium-ion battery cover inset along downtube
     add_box_to_bm(
         bm,
         mat_map["battery_housing"],
@@ -292,15 +299,13 @@ def build_frame_and_components(mats_list, mat_map):
         rot_euler_three=(0.79, 0, 0),
         bevel=0.010,
     )
-    # Right-side Weatherproof E-Bike Charging Port Socket (exact target for animated plug-in!)
-    # Local position: (+0.042, 0.57, -0.15)
+    # Right-side Weatherproof E-Bike Charging Port Socket (+0.042, 0.57, -0.15)
     add_tube_to_bm(bm, mat_map["alloy_silver"], (0.030, 0.57, -0.15), (0.048, 0.57, -0.15), 0.017, 0.015, segs=16)
     add_tube_to_bm(bm, mat_map["dark_metal"], (0.046, 0.57, -0.15), (0.050, 0.57, -0.15), 0.011, 0.011, segs=14)
-    # Seat tube + bottom bracket shell
+
     add_tube_to_bm(bm, mat_map["dark_metal"], bb, seat_top, 0.024, 0.022, segs=18)
     add_tube_to_bm(bm, mat_map["dark_metal"], (-0.042, 0.32, 0.04), (0.042, 0.32, 0.04), 0.034, 0.034, segs=18)
 
-    # Twin sculpted chainstays & seatstays connecting to rear dropouts (y=0.34, z=+0.54)
     for side in (-1, 1):
         drop = (side * 0.066, 0.34, 0.54)
         add_polyline_tube(
@@ -318,82 +323,21 @@ def build_frame_and_components(mats_list, mat_map):
             segs=12,
         )
 
-    # 2. TELESCOPIC SUSPENSION FRONT FORK + HYDRAULIC DISC BRAKE CALIPERS
-    # Fork crown
-    add_box_to_bm(bm, mat_map["dark_metal"], (0.125, 0.036, 0.048), (0.0, 0.70, -0.38), rot_euler_three=(0.32, 0, 0), bevel=0.008)
-    for side in (-1, 1):
-        # Upper gold/titanium anodized stanchions
-        p_crown = (side * 0.054, 0.69, -0.38)
-        p_mid = (side * 0.054, 0.54, -0.45)
-        p_axle = (side * 0.054, 0.34, -0.54)
-        add_tube_to_bm(bm, mat_map["fork_gold"], p_crown, p_mid, 0.016, 0.016, segs=14)
-        # Matte-black lower suspension sliders
-        add_tube_to_bm(bm, mat_map["dark_metal"], p_mid, p_axle, 0.021, 0.018, segs=14)
-    # Fork arch bridge over front tire
-    add_polyline_tube(
-        bm,
-        mat_map["dark_metal"],
-        [(-0.054, 0.54, -0.45), (-0.048, 0.67, -0.49), (0.0, 0.71, -0.50), (0.048, 0.67, -0.49), (0.054, 0.54, -0.45)],
-        0.011,
-        segs=10,
-    )
-    # Front & rear hydraulic brake calipers straddling left rotors
-    add_box_to_bm(bm, mat_map["dark_metal"], (0.028, 0.055, 0.045), (-0.046, 0.40, -0.47), rot_euler_three=(0.4, 0, 0), bevel=0.005)
+    # Rear hydraulic brake caliper + rear rack red LED taillight
     add_box_to_bm(bm, mat_map["dark_metal"], (0.028, 0.052, 0.045), (-0.046, 0.41, 0.48), rot_euler_three=(-0.3, 0, 0), bevel=0.005)
-
-    # 3. COCKPIT: STEM, SWEPT HANDLEBARS, STITCHED LEATHER GRIPS, BRAKE LEVERS & LCD DISPLAY
-    add_tube_to_bm(bm, mat_map["dark_metal"], head_top, (0.0, 0.98, -0.28), 0.016, 0.016, segs=14)
-    add_tube_to_bm(bm, mat_map["dark_metal"], (0.0, 0.97, -0.28), stem_top, 0.017, 0.018, segs=14)
-    # Ergonomic swept urban handlebars
-    bar_pts = [
-        (-0.31, 1.00, -0.26),
-        (-0.20, 1.005, -0.31),
-        (-0.09, 0.995, -0.34),
-        (0.0, 0.99, -0.345),
-        (0.09, 0.995, -0.34),
-        (0.20, 1.005, -0.31),
-        (0.31, 1.00, -0.26),
-    ]
-    add_polyline_tube(bm, mat_map["dark_metal"], bar_pts, 0.0125, segs=12)
-    # Ergonomic stitched warm-cognac leather grips + aluminum bar-end plugs + brake levers!
-    for side in (-1, 1):
-        g0 = (side * 0.195, 1.004, -0.312)
-        g1 = (side * 0.312, 1.00, -0.258)
-        add_tube_to_bm(bm, mat_map["leather"], g0, g1, 0.0175, 0.0185, segs=14)
-        add_tube_to_bm(bm, mat_map["alloy_silver"], g1, (side * 0.320, 1.00, -0.254), 0.018, 0.015, segs=12)
-        # Brake lever housing & curved lever blade
-        add_box_to_bm(bm, mat_map["dark_metal"], (0.028, 0.030, 0.042), (side * 0.175, 0.99, -0.325), bevel=0.004)
-        add_tube_to_bm(bm, mat_map["alloy_silver"], (side * 0.175, 0.985, -0.342), (side * 0.255, 0.978, -0.328), 0.0055, 0.0045, segs=8)
-    # Central handlebar LCD e-bike cockpit screen
-    add_box_to_bm(bm, mat_map["dark_metal"], (0.068, 0.018, 0.048), (0.0, 1.018, -0.345), rot_euler_three=(0.45, 0, 0), bevel=0.004)
-    add_box_to_bm(bm, mat_map["oled_cyan"], (0.056, 0.005, 0.036), (0.0, 1.026, -0.342), rot_euler_three=(0.45, 0, 0))
-
-    # 4. BRIGHT LED HEADLIGHT ON FORK CROWN + RED TAILLIGHT ON REAR RACK
-    add_tube_to_bm(bm, mat_map["dark_metal"], (0.0, 0.74, -0.40), (0.0, 0.75, -0.455), 0.024, 0.028, segs=16)
-    add_tube_to_bm(bm, mat_map["headlight_led"], (0.0, 0.75, -0.454), (0.0, 0.75, -0.462), 0.024, 0.022, segs=16)
     add_box_to_bm(bm, mat_map["taillight_led"], (0.052, 0.022, 0.018), (0.0, 0.755, 0.805), bevel=0.004)
 
-    # 5. SEATPOST + SCULPTED ERGONOMIC LEATHER SADDLE
+    # Seatpost + sculpted leather saddle
     add_tube_to_bm(bm, mat_map["alloy_silver"], seat_top, (0.0, 0.935, 0.26), 0.0155, 0.015, segs=14)
-    # Quick-release seat collar
     add_tube_to_bm(bm, mat_map["dark_metal"], (0.0, 0.79, 0.206), (0.0, 0.818, 0.216), 0.026, 0.026, segs=16)
-    # Sculpted curved ergonomic saddle (nose -> narrow waist -> supportive contoured tail + chrome rails)
-    saddle_pts = [
-        (0.0, 0.968, 0.14),
-        (0.0, 0.962, 0.21),
-        (0.0, 0.964, 0.29),
-        (0.0, 0.974, 0.36),
-    ]
     add_box_to_bm(bm, mat_map["leather"], (0.052, 0.032, 0.12), (0.0, 0.968, 0.18), bevel=0.014)
     add_box_to_bm(bm, mat_map["leather"], (0.145, 0.038, 0.16), (0.0, 0.972, 0.30), bevel=0.018)
     for sx in (-0.022, 0.022):
         add_tube_to_bm(bm, mat_map["chrome"], (sx, 0.942, 0.21), (sx, 0.948, 0.33), 0.004, 0.004, segs=8)
 
-    # 6. DRIVETRAIN: CRANKSET, 44T CHAINRING, ROLLER CHAIN & PLATFORM PEDALS
-    # Chainring + protective alloy chainguard (right side: x = +0.048)
+    # Drivetrain: crankset, 44T chainring, chain & pedals
     add_tube_to_bm(bm, mat_map["dark_metal"], (0.046, 0.32, 0.04), (0.052, 0.32, 0.04), 0.088, 0.088, segs=28)
     add_tube_to_bm(bm, mat_map["alloy_silver"], (0.052, 0.32, 0.04), (0.055, 0.32, 0.04), 0.092, 0.092, segs=28)
-    # Closed-loop chain wrapping chainring to rear cassette
     chain_pts = []
     for i in range(9):
         a = -math.pi * 0.5 + (i / 8.0) * math.pi
@@ -402,24 +346,18 @@ def build_frame_and_components(mats_list, mat_map):
         a = math.pi * 0.5 + (i / 8.0) * math.pi
         chain_pts.append((0.050, 0.34 + math.sin(a) * 0.042, 0.54 - math.cos(a) * 0.042))
     add_polyline_tube(bm, mat_map["dark_metal"], chain_pts, 0.0055, segs=8, closed=True)
-    # Forged crank arms + alloy platform pedals (staggered 180 deg)
     add_tube_to_bm(bm, mat_map["dark_metal"], (0.058, 0.32, 0.04), (0.062, 0.17, -0.02), 0.013, 0.010, segs=10)
     add_box_to_bm(bm, mat_map["dark_metal"], (0.088, 0.018, 0.072), (0.105, 0.17, -0.02), bevel=0.004)
     add_tube_to_bm(bm, mat_map["dark_metal"], (-0.056, 0.32, 0.04), (-0.060, 0.47, 0.10), 0.013, 0.010, segs=10)
     add_box_to_bm(bm, mat_map["dark_metal"], (0.088, 0.018, 0.072), (-0.104, 0.47, 0.10), bevel=0.004)
 
-    # 7. SLEEK MATTE-BLACK MUDGUARDS (FENDERS) + STAINLESS FENDER STAYS + REAR PANNIER RACK
-    add_arc_fender(bm, mat_map["fender_black"], (0.0, 0.34, -0.54), 0.362, 0.068, -42, 72, segs=22)
+    # Rear fender + stays + tubular rear pannier rack
     add_arc_fender(bm, mat_map["fender_black"], (0.0, 0.34, 0.54), 0.362, 0.068, -88, 78, segs=26)
     for side in (-1, 1):
-        # Front & rear fender stays
-        add_tube_to_bm(bm, mat_map["chrome"], (side * 0.056, 0.34, -0.54), (side * 0.038, 0.44, -0.20), 0.003, 0.003, segs=6)
         add_tube_to_bm(bm, mat_map["chrome"], (side * 0.066, 0.34, 0.54), (side * 0.038, 0.50, 0.85), 0.003, 0.003, segs=6)
-        # Tubular Rear Urban Pannier Rack!
         add_tube_to_bm(bm, mat_map["dark_metal"], (side * 0.070, 0.36, 0.54), (side * 0.068, 0.74, 0.74), 0.007, 0.007, segs=8)
         add_tube_to_bm(bm, mat_map["dark_metal"], (side * 0.068, 0.74, 0.78), (side * 0.068, 0.74, 0.32), 0.008, 0.008, segs=8)
         add_tube_to_bm(bm, mat_map["dark_metal"], (side * 0.068, 0.74, 0.32), (side * 0.028, 0.72, 0.22), 0.007, 0.007, segs=8)
-    # Crossbars on rear rack deck
     for rz in (0.38, 0.54, 0.70, 0.78):
         add_tube_to_bm(bm, mat_map["dark_metal"], (-0.068, 0.74, rz), (0.068, 0.74, rz), 0.0065, 0.0065, segs=8)
 
@@ -434,8 +372,80 @@ def build_frame_and_components(mats_list, mat_map):
     return obj
 
 
+def build_steering_assembly(mats_list, mat_map, steering_pivot_obj, pivot_world_inv):
+    """Builds the articulated front fork, front fender, headlight, stem, swept handlebars, leather grips & OLED cockpit."""
+    bm = bmesh.new()
+
+    head_bot = (0.0, 0.72, -0.37)
+    head_top = (0.0, 0.89, -0.31)
+    stem_top = (0.0, 0.99, -0.34)
+
+    # 1. Steerer shaft passing cleanly along the exact head-tube axis + forged stem
+    add_tube_to_bm(bm, mat_map["dark_metal"], (0.0, 0.70, -0.377), (0.0, 0.98, -0.278), 0.016, 0.016, segs=14)
+    add_tube_to_bm(bm, mat_map["dark_metal"], (0.0, 0.97, -0.281), stem_top, 0.017, 0.018, segs=14)
+
+    # 2. Telescopic suspension front fork + fork-mounted front brake caliper & fender
+    add_box_to_bm(bm, mat_map["dark_metal"], (0.125, 0.036, 0.048), (0.0, 0.70, -0.38), rot_euler_three=(0.34, 0, 0), bevel=0.008)
+    for side in (-1, 1):
+        p_crown = (side * 0.054, 0.69, -0.38)
+        p_mid = (side * 0.054, 0.54, -0.45)
+        p_axle = (side * 0.054, 0.34, -0.54)
+        add_tube_to_bm(bm, mat_map["fork_gold"], p_crown, p_mid, 0.016, 0.016, segs=14)
+        add_tube_to_bm(bm, mat_map["dark_metal"], p_mid, p_axle, 0.021, 0.018, segs=14)
+        # Fork-mounted front fender stays (turn cleanly with fork!)
+        add_tube_to_bm(bm, mat_map["chrome"], (side * 0.054, 0.34, -0.54), (side * 0.036, 0.48, -0.21), 0.003, 0.003, segs=6)
+
+    add_polyline_tube(
+        bm,
+        mat_map["dark_metal"],
+        [(-0.054, 0.54, -0.45), (-0.048, 0.67, -0.49), (0.0, 0.71, -0.50), (0.048, 0.67, -0.49), (0.054, 0.54, -0.45)],
+        0.011,
+        segs=10,
+    )
+    add_box_to_bm(bm, mat_map["dark_metal"], (0.028, 0.055, 0.045), (-0.046, 0.40, -0.47), rot_euler_three=(0.4, 0, 0), bevel=0.005)
+    add_arc_fender(bm, mat_map["fender_black"], (0.0, 0.34, -0.54), 0.362, 0.068, -42, 72, segs=22)
+
+    # 3. Fork-crown LED projector headlight (steers into the turn!)
+    add_tube_to_bm(bm, mat_map["dark_metal"], (0.0, 0.74, -0.40), (0.0, 0.75, -0.455), 0.024, 0.028, segs=16)
+    add_tube_to_bm(bm, mat_map["headlight_led"], (0.0, 0.75, -0.454), (0.0, 0.75, -0.462), 0.024, 0.022, segs=16)
+
+    # 4. Swept ergonomic urban handlebars, cognac leather grips, brake levers & OLED cockpit screen
+    bar_pts = [
+        (-0.31, 1.00, -0.26),
+        (-0.20, 1.005, -0.31),
+        (-0.09, 0.995, -0.34),
+        (0.0, 0.99, -0.345),
+        (0.09, 0.995, -0.34),
+        (0.20, 1.005, -0.31),
+        (0.31, 1.00, -0.26),
+    ]
+    add_polyline_tube(bm, mat_map["dark_metal"], bar_pts, 0.0125, segs=12)
+    for side in (-1, 1):
+        g0 = (side * 0.195, 1.004, -0.312)
+        g1 = (side * 0.312, 1.00, -0.258)
+        add_tube_to_bm(bm, mat_map["leather"], g0, g1, 0.0175, 0.0185, segs=14)
+        add_tube_to_bm(bm, mat_map["alloy_silver"], g1, (side * 0.320, 1.00, -0.254), 0.018, 0.015, segs=12)
+        add_box_to_bm(bm, mat_map["dark_metal"], (0.028, 0.030, 0.042), (side * 0.175, 0.99, -0.325), bevel=0.004)
+        add_tube_to_bm(bm, mat_map["alloy_silver"], (side * 0.175, 0.985, -0.342), (side * 0.255, 0.978, -0.328), 0.0055, 0.0045, segs=8)
+    add_box_to_bm(bm, mat_map["dark_metal"], (0.068, 0.018, 0.048), (0.0, 1.018, -0.345), rot_euler_three=(0.45, 0, 0), bevel=0.004)
+    add_box_to_bm(bm, mat_map["oled_cyan"], (0.056, 0.005, 0.036), (0.0, 1.026, -0.342), rot_euler_three=(0.45, 0, 0))
+
+    # Transform vertices from Blender world space into Steering_Pivot's local space!
+    bmesh.ops.transform(bm, matrix=pivot_world_inv, verts=bm.verts)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+    mesh = bpy.data.meshes.new("EBike_Steer_Assembly_Mesh")
+    bm.to_mesh(mesh)
+    bm.free()
+    for m in mats_list:
+        mesh.materials.append(m)
+    obj = bpy.data.objects.new("EBike_Steer_Assembly", mesh)
+    obj.parent = steering_pivot_obj
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
+
+
 def build_battery_led_object(mat_led):
-    """Separate emissive battery status strip on the downtube so BikeBay.tsx can pulse/toggle it on charge!"""
     bm = bmesh.new()
     for i in range(5):
         t = (i - 2) * 0.026
@@ -479,10 +489,35 @@ def main():
     mats_list = list(mats_dict.values())
     mat_map = {k: idx for idx, k in enumerate(mats_dict.keys())}
 
-    build_wheel_object("Wheel_Front", (0.0, 0.34, -0.54), mats_list, mat_map, is_rear=False)
+    # 1. Stationary Frame, Rear Wheel & Battery Status LED
+    build_stationary_frame(mats_list, mat_map)
     build_wheel_object("Wheel_Rear", (0.0, 0.34, 0.54), mats_list, mat_map, is_rear=True)
-    build_frame_and_components(mats_list, mat_map)
     build_battery_led_object(mat_battery_led)
+
+    # 2. Articulated Head-Tube Steering Rig: Steering_Tilt (fixed rake) -> Steering_Pivot (rotates around local Y in Three.js!)
+    steer_tilt = bpy.data.objects.new("Steering_Tilt", None)
+    steer_tilt.location = t2b(*STEER_PIVOT_THREE)
+    steer_tilt.rotation_euler = Euler((STEER_RAKE_RAD, 0.0, 0.0), "XYZ")
+    bpy.context.scene.collection.objects.link(steer_tilt)
+
+    steer_pivot = bpy.data.objects.new("Steering_Pivot", None)
+    steer_pivot.parent = steer_tilt
+    bpy.context.scene.collection.objects.link(steer_pivot)
+
+    bpy.context.view_layer.update()
+    pivot_world_m = steer_tilt.matrix_world.copy()
+    pivot_world_inv = pivot_world_m.inverted()
+
+    build_steering_assembly(mats_list, mat_map, steer_pivot, pivot_world_inv)
+    build_wheel_object(
+        "Wheel_Front",
+        (0.0, 0.34, -0.54),
+        mats_list,
+        mat_map,
+        is_rear=False,
+        parent_obj=steer_pivot,
+        parent_world_inv=pivot_world_inv,
+    )
 
     blend_path = os.path.join(BLENDER_DIR, "ecocharge_ebike.blend")
     bpy.ops.wm.save_as_mainfile(filepath=blend_path)
@@ -497,7 +532,7 @@ def main():
         export_materials="EXPORT",
     )
     kb = os.path.getsize(out_path) / 1024.0
-    print(f"Exported ebike.glb: {kb:.1f} KB")
+    print(f"Exported articulated ebike.glb: {kb:.1f} KB")
     print("EBIKE_BLENDER_DONE")
 
 

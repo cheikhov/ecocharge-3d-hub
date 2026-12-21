@@ -395,7 +395,7 @@ export const StationProvider: React.FC<{ children: React.ReactNode }> = ({ child
   const [scooterAnim, setScooterAnim] = useState<AnimTrack<VehicleAnimMode>>({
     mode: 'arrive',
     runId: 1,
-    startedAt: initNow + 1.0,
+    startedAt: initNow + 2.8,
   });
   const [laptopAnim, setLaptopAnim] = useState<AnimTrack<VehicleAnimMode>>({
     mode: 'arrive',

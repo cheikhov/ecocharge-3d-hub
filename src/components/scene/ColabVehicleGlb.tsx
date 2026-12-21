@@ -33,6 +33,7 @@ class GlbErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState>
 interface GlbMeshProps {
   url: string;
   chassisRef?: React.RefObject<THREE.Group>;
+  steeringPivotRef?: React.MutableRefObject<THREE.Object3D | null>;
   frontWheelRef?: React.MutableRefObject<THREE.Object3D | null>;
   rearWheelRef?: React.MutableRefObject<THREE.Object3D | null>;
   batteryLedMatRef?: React.MutableRefObject<THREE.MeshStandardMaterial | null>;
@@ -47,6 +48,7 @@ interface GlbMeshProps {
 const GlbMesh: React.FC<GlbMeshProps> = ({
   url,
   chassisRef,
+  steeringPivotRef,
   frontWheelRef,
   rearWheelRef,
   batteryLedMatRef,
@@ -100,12 +102,15 @@ const GlbMesh: React.FC<GlbMeshProps> = ({
   }, [scene, preservePbr]);
 
   useEffect(() => {
+    let steeringPivot: THREE.Object3D | null = null;
     let frontWheel: THREE.Object3D | null = null;
     let rearWheel: THREE.Object3D | null = null;
     let ledMat: THREE.MeshStandardMaterial | null = null;
 
     cloned.traverse((child) => {
-      if (child.name === 'Wheel_Front' || child.name.startsWith('Wheel_Front')) {
+      if (child.name === 'Steering_Pivot' || child.name.startsWith('Steering_Pivot')) {
+        steeringPivot = child;
+      } else if (child.name === 'Wheel_Front' || child.name.startsWith('Wheel_Front')) {
         frontWheel = child;
       } else if (child.name === 'Wheel_Rear' || child.name.startsWith('Wheel_Rear')) {
         rearWheel = child;
@@ -121,16 +126,18 @@ const GlbMesh: React.FC<GlbMeshProps> = ({
       }
     });
 
+    if (steeringPivotRef) steeringPivotRef.current = steeringPivot;
     if (frontWheelRef) frontWheelRef.current = frontWheel;
     if (rearWheelRef) rearWheelRef.current = rearWheel;
     if (batteryLedMatRef) batteryLedMatRef.current = ledMat;
 
     return () => {
+      if (steeringPivotRef) steeringPivotRef.current = null;
       if (frontWheelRef) frontWheelRef.current = null;
       if (rearWheelRef) rearWheelRef.current = null;
       if (batteryLedMatRef) batteryLedMatRef.current = null;
     };
-  }, [cloned, frontWheelRef, rearWheelRef, batteryLedMatRef]);
+  }, [cloned, steeringPivotRef, frontWheelRef, rearWheelRef, batteryLedMatRef]);
 
   return (
     <group ref={chassisRef} position={position} rotation={rotation} scale={scale}>

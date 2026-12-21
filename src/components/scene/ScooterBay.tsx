@@ -62,8 +62,13 @@ export const ScooterBay: React.FC = React.memo(() => {
   const leftJawRef = useRef<THREE.Mesh>(null);
   const rightJawRef = useRef<THREE.Mesh>(null);
   const scooterGroupRef = useRef<THREE.Group>(null);
+  const steeringPivotRef = useRef<THREE.Object3D | null>(null);
+  const frontWheelRef = useRef<THREE.Object3D | null>(null);
+  const rearWheelRef = useRef<THREE.Object3D | null>(null);
+  const batteryLedMatRef = useRef<THREE.MeshStandardMaterial | null>(null);
   const chassisRef = useRef<THREE.Group>(null);
   const shieldRef = useRef<THREE.Group>(null);
+  const smoothSteerRef = useRef(0);
 
   const plugRef = useRef<THREE.Group>(null);
   const cableInstRef = useRef<THREE.InstancedMesh>(null);
@@ -90,8 +95,9 @@ export const ScooterBay: React.FC = React.memo(() => {
       rightJawRef.current.position.x = THREE.MathUtils.damp(rightJawRef.current.position.x, targetJawX, 10, dt);
     }
 
-    // 2. E-Scooter World-to-Bay Position, Yaw & Smooth Spring-Damped Ramp Pitch
+    // 2. E-Scooter World-to-Bay Position, YXZ Banking/Pitch/Yaw, Articulated Stem Steering & 10.5" Mag Wheel Spin!
     if (scooterGroupRef.current) {
+      scooterGroupRef.current.rotation.order = 'YXZ';
       if (animateSequence) {
         // ScooterBay sits at station [+2.38, 0.30, 0.08]
         scooterGroupRef.current.position.set(
@@ -102,18 +108,34 @@ export const ScooterBay: React.FC = React.memo(() => {
         scooterGroupRef.current.rotation.x = THREE.MathUtils.damp(
           scooterGroupRef.current.rotation.x,
           choreo.scooterPitch,
-          9.5,
+          10.5,
           dt
         );
         scooterGroupRef.current.rotation.y = choreo.scooterYaw;
-        scooterGroupRef.current.rotation.z = 0;
+        scooterGroupRef.current.rotation.z = THREE.MathUtils.damp(
+          scooterGroupRef.current.rotation.z,
+          choreo.scooterRoll,
+          11.0,
+          dt
+        );
         scooterGroupRef.current.visible = choreo.scooterVisible;
+
+        smoothSteerRef.current = THREE.MathUtils.damp(smoothSteerRef.current, choreo.scooterSteer, 14.0, dt);
+        if (steeringPivotRef.current) {
+          steeringPivotRef.current.rotation.y = smoothSteerRef.current;
+        }
+
+        const spinAngle = -choreo.wheelTravel / 0.135;
+        if (frontWheelRef.current) frontWheelRef.current.rotation.x = -0.20288 + spinAngle;
+        if (rearWheelRef.current) rearWheelRef.current.rotation.x = spinAngle;
       } else {
         const targetZ = scooterIsParked ? 0.0 : 1.7;
         const nextZ = THREE.MathUtils.damp(scooterGroupRef.current.position.z, targetZ, 6.2, dt);
         scooterGroupRef.current.position.set(0, 0.03, nextZ);
-        scooterGroupRef.current.rotation.set(0, Math.PI, 0);
+        scooterGroupRef.current.rotation.set(0, 0, 0);
         scooterGroupRef.current.visible = nextZ < 1.56;
+        smoothSteerRef.current = THREE.MathUtils.damp(smoothSteerRef.current, 0, 10, dt);
+        if (steeringPivotRef.current) steeringPivotRef.current.rotation.y = smoothSteerRef.current;
       }
 
       if (chassisRef.current) {
@@ -135,11 +157,11 @@ export const ScooterBay: React.FC = React.memo(() => {
     TMP_P0.set(-0.235, 0.68, -0.10);
     const arcLift = Math.sin(plugU * Math.PI) * 0.08;
     const arcOutZ = Math.sin(plugU * Math.PI) * 0.06;
-    // Plugs directly into mid-stem charging port (bay-local y = 0.56 -> station y = 0.86)
+    // Plugs directly into left-side neck charging socket (bay-local [-0.044, 0.49, -0.34] -> station [2.336, 0.79, -0.26])
     TMP_P3.set(
-      THREE.MathUtils.lerp(-0.235, -0.048, plugU),
-      THREE.MathUtils.lerp(0.60, 0.56, plugU) + arcLift,
-      THREE.MathUtils.lerp(0.02, -0.14, plugU) + arcOutZ
+      THREE.MathUtils.lerp(-0.235, -0.044, plugU),
+      THREE.MathUtils.lerp(0.60, 0.49, plugU) + arcLift,
+      THREE.MathUtils.lerp(0.02, -0.34, plugU) + arcOutZ
     );
     // Physically lock plug inside Scooter Rider's real 3D right hand bone (ZERO telekinesis!)
     if (animateSequence && plugU > 0.01 && plugU < 0.99 && LIVE_HAND_POSITIONS.scooterRightValid) {
@@ -225,6 +247,11 @@ export const ScooterBay: React.FC = React.memo(() => {
     if (holsterRingMatRef.current) {
       holsterRingMatRef.current.emissive.copy(isChargingNow ? C_CHARGING : C_EMPTY);
       holsterRingMatRef.current.emissiveIntensity = powerOutage ? 0.1 : isChargingNow ? 2.4 : 1.1;
+    }
+    if (batteryLedMatRef.current) {
+      batteryLedMatRef.current.emissiveIntensity = isChargingNow
+        ? 2.2 + Math.sin(pulseTime * 5.0) * 0.9
+        : 0.12;
     }
     if (shieldRef.current) {
       shieldRef.current.visible = shouldClamp;
@@ -399,13 +426,17 @@ export const ScooterBay: React.FC = React.memo(() => {
         <HologramShield color={staticStatusColor} intensity={glowIntensity} scale={0.94} />
       </group>
 
-      {/* 3D Electric Kick-Scooter GLB ONLY (fallback={null} — never flashes old placeholder scooter!) */}
+      {/* CAD Blender Articulated Electric Kick-Scooter GLB ONLY (fallback={null}) */}
       <group ref={scooterGroupRef}>
         <ColabVehicleGlb
           url="/models/escooter.glb"
           chassisRef={chassisRef}
+          steeringPivotRef={steeringPivotRef}
+          frontWheelRef={frontWheelRef}
+          rearWheelRef={rearWheelRef}
+          batteryLedMatRef={batteryLedMatRef}
+          preservePbr
           charging={scooterStage === 'charging' && !powerOutage}
-          ledPosition={[0, 0.88, 0.34]}
           fallback={null}
         />
       </group>
