@@ -100,14 +100,95 @@ const CINEMATIC_CHAPTER_TRACKS: CameraKeyframe[][] = [
 ];
 
 const CameraRig: React.FC = () => {
-  const { activePreset, presetTick, setTourActive, pitchMode, cinematicMode, cinematicShot } = useStationStore();
+  const {
+    activePreset,
+    presetTick,
+    setTourActive,
+    pitchMode,
+    cinematicMode,
+    cinematicShot,
+    setActivePreset,
+    setViewMode,
+    setShowDimensions,
+    setActiveScenario,
+    setCinematicShot,
+    setQualityMode,
+    setActiveAdId,
+    setLang,
+    triggerBikeAnim,
+    triggerScooterAnim,
+    triggerLaptopAnim,
+    triggerPowerBankAnim,
+    replayAllArrivals,
+    adCampaigns,
+  } = useStationStore();
   const controlsRef = useRef<OrbitControlsImpl>(null);
   const tweenRef = useRef<gsap.core.Animation | null>(null);
   const isDirected = pitchMode || cinematicMode;
 
+  // Optional deterministic capture hook used strictly by offline frame-by-frame video export.
+  // Zero effect on normal interactive browsing.
+  useEffect(() => {
+    const win = window as unknown as Record<string, unknown>;
+    win.__ECO_CAPTURE_API__ = {
+      setCamera: (
+        pos: [number, number, number],
+        target: [number, number, number],
+        fov?: number
+      ) => {
+        tweenRef.current?.kill();
+        const controls = controlsRef.current;
+        if (!controls) return;
+        const cam = controls.object as THREE.PerspectiveCamera;
+        cam.position.set(pos[0], pos[1], pos[2]);
+        controls.target.set(target[0], target[1], target[2]);
+        if (typeof fov === 'number' && cam.fov !== fov) {
+          cam.fov = fov;
+          cam.updateProjectionMatrix();
+        }
+        controls.update();
+      },
+      setQuality: (mode: 'eco' | 'balanced' | 'high') => setQualityMode(mode),
+      setViewMode: (mode: 'normal' | 'exploded' | 'xray') => setViewMode(mode),
+      setLang: (l: 'fr' | 'en') => setLang(l),
+      setActiveScenario: (s: 'none' | 'all' | 'bike' | 'scooter' | 'phone' | 'laptop') =>
+        setActiveScenario(s),
+      setShowDimensions: (v: boolean) => setShowDimensions(v),
+      setCinematicShot: (i: number) => setCinematicShot(i),
+      setActivePreset: (p: CameraPresetId) => setActivePreset(p),
+      setAdIndex: (idx: number) => {
+        const camp = adCampaigns[idx % Math.max(1, adCampaigns.length)];
+        if (camp) setActiveAdId(camp.id);
+      },
+      triggerBikeArrive: () => triggerBikeAnim('arrive'),
+      triggerScooterArrive: () => triggerScooterAnim('arrive'),
+      triggerLaptopArrive: () => triggerLaptopAnim('arrive'),
+      triggerPowerBank: () => triggerPowerBankAnim(),
+      replayAll: () => replayAllArrivals(),
+    };
+    return () => {
+      delete win.__ECO_CAPTURE_API__;
+    };
+  }, [
+    adCampaigns,
+    replayAllArrivals,
+    setActiveAdId,
+    setActivePreset,
+    setActiveScenario,
+    setCinematicShot,
+    setLang,
+    setQualityMode,
+    setShowDimensions,
+    setViewMode,
+    triggerBikeAnim,
+    triggerLaptopAnim,
+    triggerPowerBankAnim,
+    triggerScooterAnim,
+  ]);
+
   // Pure GSAP camera + OrbitControls.target smooth transition between preset viewpoints (zero raw useFrame camera motion)
   useEffect(() => {
-    if (isDirected) return;
+    if (isDirected || (window as unknown as Record<string, unknown>).__ECO_CAPTURE_MODE__) return;
     const controls = controlsRef.current;
     if (!controls) return;
     const preset = CAMERA_PRESETS[activePreset];
@@ -151,7 +232,7 @@ const CameraRig: React.FC = () => {
 
   // Multi-shot story-driven cinematic camera director during Pitch Mode & Cinematic MP4 Mode!
   useEffect(() => {
-    if (!isDirected) return;
+    if (!isDirected || (window as unknown as Record<string, unknown>).__ECO_CAPTURE_MODE__) return;
     const controls = controlsRef.current;
     if (!controls) return;
     const track = CINEMATIC_CHAPTER_TRACKS[cinematicShot] ?? CINEMATIC_CHAPTER_TRACKS[0];
@@ -298,6 +379,7 @@ export const SceneCanvas: React.FC = () => {
   }, []);
   const handlePointerMissed = useCallback(() => setSelectedHotspot(null), [setSelectedHotspot]);
   const handlePerfDecline = useCallback(() => {
+    if ((window as unknown as Record<string, unknown>).__ECO_CAPTURE_MODE__) return;
     if (qualityMode !== 'eco') setQualityMode('eco');
   }, [qualityMode, setQualityMode]);
 

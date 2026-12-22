@@ -5,3 +5,4 @@ dist-ssr
 .DS_Store
 public/videos/*.mp4
 scratch_bundle/
+scratch_native_previews/

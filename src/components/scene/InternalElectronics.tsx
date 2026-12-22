@@ -7,7 +7,9 @@ export const InternalElectronics: React.FC = () => {
   const { viewMode, explodeAmount, powerOutage, solarWatts, lang, bike, scooter } = useStationStore();
   const pcbTex = useMemo(() => createPcbTexture(), []);
 
-  const showLabels = viewMode === 'xray' || explodeAmount > 0.35;
+  const showLabels =
+    (viewMode === 'xray' || explodeAmount > 0.35) &&
+    !(typeof window !== 'undefined' && (window as unknown as Record<string, unknown>).__ECO_CAPTURE_MODE__);
   const activeGlow = powerOutage ? 0.05 : 2.1;
 
   return (
