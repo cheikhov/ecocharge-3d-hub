@@ -13,7 +13,8 @@ function wrapCanvasText(
   maxWidth: number,
   lineHeight: number
 ): number {
-  const words = text.split(' ');
+  const normalized = text.replace(/\s+([%:;!?»])/g, '\u00A0$1');
+  const words = normalized.split(' ');
   let line = '';
   let curY = y;
   for (let i = 0; i < words.length; i++) {

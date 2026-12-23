@@ -18,6 +18,7 @@ import {
 } from '../../utils/stationChoreographies';
 import { soundFx, type FootstepSurface } from '../../utils/sound';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
+import { createLaptopScreenTexture } from '../../utils/textures';
 import { CommuterFrameAPI, RocketboxCommuter } from './RocketboxCommuter';
 
 const CORD_SEGS = 16;
@@ -38,8 +39,6 @@ const HAND_L_W = new THREE.Vector3();
 const HAND_R_W = new THREE.Vector3();
 const PHONE_PORT_W = new THREE.Vector3();
 const PHONE_DIR_W = new THREE.Vector3();
-const C_LAPTOP_CHARGING = new THREE.Color('#38bdf8');
-const C_LAPTOP_IDLE = new THREE.Color('#1e293b');
 const CORD_EPS = 1e-4;
 
 // Exact CentralKiosk hardware port faces (in Station Local Space)
@@ -159,6 +158,7 @@ const OakChargingStationSet: React.FC<{
   laptopScreenMatRef: React.RefObject<THREE.MeshStandardMaterial>;
 }> = React.memo(({ position, rotationY, laptopGroupRef, laptopScreenMatRef }) => {
   const anodizedPbr = useAnodizedBrushedMetalPbr(1, 1);
+  const laptopTexOn = React.useMemo(() => createLaptopScreenTexture(true), []);
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
       <RoundedBox args={[0.42, 0.045, 0.34]} radius={0.014} smoothness={3} position={[0, 0.47, 0]} castShadow receiveShadow>
@@ -214,9 +214,12 @@ const OakChargingStationSet: React.FC<{
               <planeGeometry args={[0.285, 0.175]} />
               <meshStandardMaterial
                 ref={laptopScreenMatRef}
-                color="#0ea5e9"
-                emissive="#1e293b"
-                emissiveIntensity={0.35}
+                map={laptopTexOn}
+                emissiveMap={laptopTexOn}
+                color="#ffffff"
+                emissive="#ffffff"
+                emissiveIntensity={0.85}
+                roughness={0.22}
                 toneMapped={false}
               />
             </mesh>
@@ -686,8 +689,12 @@ export const UseScenarios: React.FC = React.memo(() => {
       }
       if (laptopScreenMatRef.current && lastLaptopChargingRef.current !== lf.isCharging) {
         lastLaptopChargingRef.current = lf.isCharging;
-        laptopScreenMatRef.current.emissive.copy(lf.isCharging ? C_LAPTOP_CHARGING : C_LAPTOP_IDLE);
-        laptopScreenMatRef.current.emissiveIntensity = lf.isCharging ? 1.25 : 0.25;
+        const tex = createLaptopScreenTexture(lf.isCharging);
+        laptopScreenMatRef.current.map = tex;
+        laptopScreenMatRef.current.emissiveMap = tex;
+        laptopScreenMatRef.current.emissive.set('#ffffff');
+        laptopScreenMatRef.current.emissiveIntensity = lf.isCharging ? 1.05 : 0.42;
+        laptopScreenMatRef.current.needsUpdate = true;
       }
 
       // Edge-triggered plug/unplug SFX for wall Schuko & laptop DC jack

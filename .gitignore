@@ -6,3 +6,5 @@ dist-ssr
 public/videos/*.mp4
 scratch_bundle/
 scratch_native_previews/
+scratch_v2_previews/
+scratch_flow_refs/

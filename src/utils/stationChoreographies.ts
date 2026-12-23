@@ -436,9 +436,9 @@ export function sampleBikeSequence(
 
     // PHASE 3 (9.8 -> 11.2s): Electromechanical front-wheel lock clamps shut!
     if (t < 11.2) {
-      const u = smoothstep(9.8, 10.6, t);
+      const u = smoothstep(10.22, 11.12, t);
       const locked = t >= 10.45;
-      const release = 1.0 - smoothstep(10.5, 11.1, t);
+      const release = 1.0 - smoothstep(9.85, 10.22, t);
       const bikePos: [number, number, number] = [-2.42, 0.33, 0.08];
       const leftGrip = transformSteeredHandleGrip(bikePos, 0, 0, 0, 0, BIKE_STEER_RIG, [-0.16, 0.94, 0.22]);
       const rightGrip = transformSteeredHandleGrip(bikePos, 0, 0, 0, 0, BIKE_STEER_RIG, [-0.04, 0.92, 0.26]);
@@ -1089,9 +1089,9 @@ export function sampleScooterSequence(
 
     // PHASE 3 (9.8 -> 11.2s): Stem lock clamps shut!
     if (t < 11.2) {
-      const u = smoothstep(9.8, 10.6, t);
+      const u = smoothstep(10.22, 11.12, t);
       const locked = t >= 10.45;
-      const release = 1.0 - smoothstep(10.5, 11.1, t);
+      const release = 1.0 - smoothstep(9.85, 10.22, t);
       const scPos: [number, number, number] = [2.38, 0.33, 0.08];
       const leftGrip = transformSteeredHandleGrip(scPos, 0, 0, 0, 0, SCOOTER_STEER_RIG, [-0.08, 0.94, -0.16]);
       const rightGrip = transformSteeredHandleGrip(scPos, 0, 0, 0, 0, SCOOTER_STEER_RIG, [0.14, 0.94, -0.14]);
@@ -2145,9 +2145,9 @@ export function samplePhoneSequence(
     const handleZ = -0.025 - relX * sinH + relZ * cosH;
     return {
       userPos: [
-        THREE.MathUtils.lerp(3.82, 3.60, stepU),
+        THREE.MathUtils.lerp(3.82, 3.86, stepU),
         0.31,
-        THREE.MathUtils.lerp(0.68, 0.56, stepU),
+        THREE.MathUtils.lerp(0.68, 0.62, stepU),
       ],
       userYaw: Math.PI,
       userClip: stepU < 0.94 ? 'stroll' : 'idle_breathe',
@@ -2179,9 +2179,9 @@ export function samplePhoneSequence(
     const reachW = smoothstep(12.95, 13.55, t) * (1.0 - smoothstep(13.95, 14.55, t));
     return {
       userPos: [
-        THREE.MathUtils.lerp(3.60, 3.62, stepIn),
+        THREE.MathUtils.lerp(3.86, 3.82, stepIn),
         0.31,
-        THREE.MathUtils.lerp(0.56, 0.44, stepIn),
+        THREE.MathUtils.lerp(0.62, 0.48, stepIn),
       ],
       userYaw: Math.PI,
       userClip: (t < 13.02 || (t > 14.28 && t < 14.72)) ? 'stroll' : 'idle_breathe',
@@ -2215,7 +2215,7 @@ export function samplePhoneSequence(
     const handleX = 3.31 + relX * cosH + relZ * sinH;
     const handleZ = -0.025 - relX * sinH + relZ * cosH;
     return {
-      userPos: [3.60, 0.31, 0.58],
+      userPos: [3.86, 0.31, 0.62],
       userYaw: Math.PI,
       userClip: 'idle_breathe',
       userVisible: true,
@@ -2243,9 +2243,9 @@ export function samplePhoneSequence(
     const u = cruiseEase(16.0, 17.6, t);
     return {
       userPos: [
-        THREE.MathUtils.lerp(3.60, 3.66, u),
+        THREE.MathUtils.lerp(3.86, 3.74, u),
         0.31,
-        THREE.MathUtils.lerp(0.58, 1.24, u),
+        THREE.MathUtils.lerp(0.62, 1.18, u),
       ],
       userYaw: lerpAngle(Math.PI, -0.35, u),
       userClip: u > 0.96 ? 'idle_breathe' : 'stroll',
@@ -2269,7 +2269,7 @@ export function samplePhoneSequence(
   // 17.6 -> 22.8s: CHARGING SMARTPHONE USING THE BORROWED POWER BANK!
   if (t < 22.8) {
     return {
-      userPos: [3.66, 0.31, 1.24],
+      userPos: [3.74, 0.31, 1.18],
       userYaw: -0.35,
       userClip: 'idle_breathe',
       userVisible: true,
@@ -2294,9 +2294,9 @@ export function samplePhoneSequence(
     const u = cruiseEase(22.8, 24.4, t);
     return {
       userPos: [
-        THREE.MathUtils.lerp(3.66, 3.60, u),
+        THREE.MathUtils.lerp(3.74, 3.86, u),
         0.31,
-        THREE.MathUtils.lerp(1.24, 0.56, u),
+        THREE.MathUtils.lerp(1.18, 0.62, u),
       ],
       userYaw: lerpAngle(-0.35, Math.PI, u),
       userClip: u > 0.96 ? 'idle_breathe' : 'stroll',
@@ -2331,7 +2331,7 @@ export function samplePhoneSequence(
     const handleX = 3.31 + relX * cosH + relZ * sinH;
     const handleZ = -0.025 - relX * sinH + relZ * cosH;
     return {
-      userPos: [3.60, 0.31, 0.56],
+      userPos: [3.86, 0.31, 0.62],
       userYaw: Math.PI,
       userClip: 'idle_breathe',
       userVisible: true,
@@ -2363,9 +2363,9 @@ export function samplePhoneSequence(
     const reachW = smoothstep(25.95, 26.55, t) * (1.0 - smoothstep(26.90, 27.45, t));
     return {
       userPos: [
-        THREE.MathUtils.lerp(3.60, 3.62, stepIn),
+        THREE.MathUtils.lerp(3.86, 3.82, stepIn),
         0.31,
-        THREE.MathUtils.lerp(0.56, 0.44, stepIn),
+        THREE.MathUtils.lerp(0.62, 0.48, stepIn),
       ],
       userYaw: Math.PI,
       userClip: (t < 25.98 || (t > 27.08 && t < 27.52)) ? 'stroll' : 'idle_breathe',
@@ -2399,7 +2399,7 @@ export function samplePhoneSequence(
     const handleX = 3.31 + relX * cosH + relZ * sinH;
     const handleZ = -0.025 - relX * sinH + relZ * cosH;
     return {
-      userPos: [3.60, 0.31, 0.58],
+      userPos: [3.86, 0.31, 0.62],
       userYaw: Math.PI,
       userClip: 'idle_breathe',
       userVisible: true,
@@ -2427,8 +2427,8 @@ export function samplePhoneSequence(
     PHONE_LOCKER_CURVE.getTangentAt(revU, TMP_T);
     TMP_T.negate();
     const blend = smoothstep(0.0, 0.08, u);
-    const ux = THREE.MathUtils.lerp(3.60, TMP_A.x, blend);
-    const uz = THREE.MathUtils.lerp(0.58, TMP_A.z, blend);
+    const ux = THREE.MathUtils.lerp(3.86, TMP_A.x, blend);
+    const uz = THREE.MathUtils.lerp(0.62, TMP_A.z, blend);
     const tanYaw = Math.atan2(TMP_T.x, TMP_T.z);
     return {
       userPos: [ux, getStationSurfaceY(ux, uz), uz],

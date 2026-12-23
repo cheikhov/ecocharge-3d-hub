@@ -717,9 +717,9 @@ function drawPaymentCardOnContext(ctx: CanvasRenderingContext2D, w: number, para
   const cardW = w - 56;
   const cardH = 312;
 
-  // Frosted dark glass backdrop covering the 2x2 tiles cleanly while keeping header & QR visible
+  // Frosted dark glass backdrop covering the 2x2 tiles cleanly with zero bleed-through
   ctx.save();
-  ctx.fillStyle = isApproved ? 'rgba(4, 28, 19, 0.94)' : 'rgba(11, 18, 30, 0.94)';
+  ctx.fillStyle = isApproved ? 'rgba(4, 24, 17, 0.99)' : 'rgba(9, 15, 26, 0.99)';
   drawRoundedRect(ctx, cardX, cardY, cardW, cardH, 24);
   ctx.fill();
 

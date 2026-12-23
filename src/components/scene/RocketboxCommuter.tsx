@@ -423,15 +423,21 @@ function buildHandPropMeshes(): AttachedHandMeshes {
   charger.add(brick);
   charger.visible = false;
 
-  // 4. Folded Silver Aluminum Laptop (carried vertically along left side in Bip01 L Hand!)
+  // 4. Folded Space-Gray Aluminum Laptop (tucked naturally against hip in Bip01 L Hand!)
   const laptop = new THREE.Group();
-  laptop.position.set(0.072, 0.024, 0.02);
+  laptop.position.set(0.052, 0.012, 0.055);
+  laptop.rotation.set(0.08, 0.10, 0.06);
   const lapBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.24, 0.020, 0.32),
-    new THREE.MeshStandardMaterial({ color: '#cbd5e1', metalness: 0.84, roughness: 0.24 })
+    new THREE.BoxGeometry(0.24, 0.018, 0.32),
+    new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.78, roughness: 0.30 })
   );
   lapBody.castShadow = true;
   laptop.add(lapBody);
+  const lapLogo = new THREE.Mesh(
+    new THREE.BoxGeometry(0.04, 0.020, 0.04),
+    new THREE.MeshStandardMaterial({ color: '#94a3b8', metalness: 0.9, roughness: 0.22 })
+  );
+  laptop.add(lapLogo);
   laptop.visible = false;
 
   // 5. Borrowed ECOCHARGE Portable Power Bank (cradled squarely inside Bip01 L Hand cupped palm!)

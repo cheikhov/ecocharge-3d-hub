@@ -297,12 +297,15 @@ export const CentralKiosk: React.FC = () => {
         </mesh>
 
         {/* Lightweight Live Payment Status Overlay ("LECTURE EN COURS..." / "PAIEMENT ACCEPTÉ ✓") */}
-        <mesh ref={overlayMeshRef} position={[0, 2.02, 0.325]} visible={false}>
+        <mesh ref={overlayMeshRef} position={[0, 2.02, 0.336]} renderOrder={10} visible={false}>
           <planeGeometry args={[0.73, 1.44]} />
           <meshBasicMaterial
             map={overlayTexture}
             transparent
             depthWrite={false}
+            polygonOffset
+            polygonOffsetFactor={-6}
+            polygonOffsetUnits={-6}
             toneMapped={false}
           />
         </mesh>
