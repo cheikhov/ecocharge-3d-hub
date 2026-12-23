@@ -161,7 +161,9 @@ const CameraRig: React.FC = () => {
         if (camp) setActiveAdId(camp.id);
       },
       triggerBikeArrive: () => triggerBikeAnim('arrive'),
+      triggerBikeLeave: () => triggerBikeAnim('leave'),
       triggerScooterArrive: () => triggerScooterAnim('arrive'),
+      triggerScooterLeave: () => triggerScooterAnim('leave'),
       triggerLaptopArrive: () => triggerLaptopAnim('arrive'),
       triggerPowerBank: () => triggerPowerBankAnim(),
       replayAll: () => replayAllArrivals(),
