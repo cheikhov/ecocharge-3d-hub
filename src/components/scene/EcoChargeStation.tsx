@@ -4,6 +4,7 @@ import { BasePlinth } from './BasePlinth';
 import { SolarCanopy } from './SolarCanopy';
 import { CentralKiosk } from './CentralKiosk';
 import { BikeBay } from './BikeBay';
+import { PhoneLoungeBench } from './PhoneLoungeBench';
 import { ScooterBay } from './ScooterBay';
 import { PowerBankLocker } from './PowerBankLocker';
 import { EcoTotem } from './EcoTotem';
@@ -23,6 +24,7 @@ export const EcoChargeStation: React.FC = () => {
       <SolarCanopy />
       <CentralKiosk />
       <BikeBay />
+      <PhoneLoungeBench />
       <ScooterBay />
       <PowerBankLocker />
       <EcoTotem />

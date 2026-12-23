@@ -130,15 +130,15 @@ CHAPTERS = [
     {
         "slug": "07_phone",
         "scenario": "phone",
-        "pills": ["USB-C PD 30 W", "6 POWER BANKS", "EMPRUNT NFC"],
-        "fr": ("07 · Mobile & Power Banks", "Ports USB Rapides & Casier 6 Power Banks",
-               "Double solution mobile : ports USB rapides en façade ou emprunt libre d’une batterie portable depuis le casier vitré."),
-        "ar": ("07 · الهاتف والبطاريات", "منافذ USB السريعة وخزانة Power Banks",
-               "خياران للهواتف الذكية: منافذ شحن سريع مباشرة أو استعارة بطارية محمولة من الخزانة الذكية."),
+        "pills": ["USB-C PD 30 W", "BANQUETTE LOUNGE", "6 POWER BANKS"],
+        "fr": ("07 · Mobile & Power Banks", "Assises Lounge, USB Rapides & 6 Power Banks",
+               "Banquette lounge dédiée aux mobiles : ports USB rapides en façade ou emprunt d’une batterie portable depuis le casier vitré."),
+        "ar": ("07 · الهاتف والبطاريات", "مقاعد مريحة ومنافذ USB وخزانة Power Banks",
+               "مقاعد مريحة لمستخدمي الهواتف مع منافذ شحن سريع وخزانة ذكية للبطاريات المحمولة."),
         "cam": [
-            ([1.65, 1.02, 4.10], [0.55, 0.20, 0.35], 39),
-            ([3.95, 1.08, 4.45], [3.68, 0.18, -0.05], 39),
-            ([4.48, 0.98, 3.95], [3.66, 0.20, 0.12], 39),
+            ([1.22, 1.18, 4.35], [1.22, 0.26, 0.22], 39),
+            ([3.45, 1.12, 4.65], [2.45, 0.22, 0.14], 39),
+            ([1.28, 1.08, 3.95], [1.22, 0.26, 0.22], 39),
         ],
     },
     {
@@ -568,7 +568,6 @@ def trigger_chapter_state(page, ch_idx: int):
       const api = window.__ECO_CAPTURE_API__;
       if (!api) return;
       api.setShowDimensions(false);
-      api.setActiveScenario(scenario);
       api.setCinematicShot(idx);
       api.setViewMode(slug === '02_solar' ? 'xray' : 'normal');
       if (slug === '01_overview' || slug === '09_business') api.replayAll();
@@ -577,6 +576,8 @@ def trigger_chapter_state(page, ch_idx: int):
       else if (slug === '06_laptop') api.triggerLaptopArrive();
       else if (slug === '07_phone') api.triggerPowerBank();
       else if (slug === '08_ecomedia') api.setAdIndex(0);
+      // Set scenario AFTER trigger* so triggerPowerBank's internal setActiveScenario('all') never leaks photobombers!
+      api.setActiveScenario(scenario);
       await window.__ECO_VCLOCK__.flushReal(180);
       window.__ECO_VCLOCK__.stepMs(33.3333333);
       await window.__ECO_VCLOCK__.flushReal(80);
@@ -677,7 +678,7 @@ def main():
                     "04_bike": 17000,
                     "05_scooter": 10400,  # Exact moment right after handlebar release -> verify zero zombie arms!
                     "06_laptop": 24500,   # Seated working with real Studio dashboard laptop screen!
-                    "07_phone": 13500,    # Exact Power Bank grab moment -> verify ZERO door clipping!
+                    "07_phone": 20500,    # Both USB & Power Bank users seated calmly on the new oak lounge bench!
                     "08_ecomedia": 2000,
                     "09_business": 20000,
                 }
@@ -815,7 +816,7 @@ def main():
         fc_parts.append(f"[{len(ch_comp_mp4s)}:a]aresample=async=1:first_pts=0[aout]")
         fc = ";".join(fc_parts)
 
-        out_mp4 = OUT_DIR / f"ECOCHARGE_Animated_Cinema_v2_{args.lang.upper()}_1080p.mp4"
+        out_mp4 = OUT_DIR / f"ECOCHARGE_Animated_Cinema_v3_{args.lang.upper()}_1080p.mp4"
         tmp_mp4 = out_mp4.with_suffix(".tmp.mp4")
         print(f"[MASTER] Encoding xfade H.264 High@L4.1 BT.709 CRF {args.crf} -> {out_mp4.name} ...", flush=True)
         subprocess.check_call([

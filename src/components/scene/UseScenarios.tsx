@@ -421,6 +421,7 @@ export const UseScenarios: React.FC = React.memo(() => {
       const [rx, rz] = resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
         agentId: 'phone',
         radius: 0.24,
+        ignoreIds: frame.ignorePhoneBenchHitbox ? ['phone_bench'] : [],
         bikeDocked: bikeIsParked,
         scooterDocked: scooterIsParked,
       });
@@ -461,6 +462,7 @@ export const UseScenarios: React.FC = React.memo(() => {
       const [rx, rz] = resolveCommuterHitbox(frame.userPos[0], frame.userPos[2], {
         agentId: 'powerbank',
         radius: 0.24,
+        ignoreIds: frame.ignorePhoneBenchHitbox ? ['phone_bench'] : [],
         bikeDocked: bikeIsParked,
         scooterDocked: scooterIsParked,
       });

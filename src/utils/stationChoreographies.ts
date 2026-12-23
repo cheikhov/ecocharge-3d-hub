@@ -1953,6 +1953,7 @@ export interface PhoneSequenceFrame {
   paymentApproved: boolean;
   payingAtLocker: boolean;
   lockerPaymentApproved: boolean;
+  ignorePhoneBenchHitbox?: boolean;
 }
 
 export function samplePhoneSequence(
@@ -2050,15 +2051,40 @@ export function samplePhoneSequence(
       };
     }
 
-    const stepBack = cruiseEase(16.0, 17.2, t);
+    // 16.0 -> 17.6s: Walk smoothly from Kiosk USB port over to Phone Lounge Seat 1 ([0.94, 0.31, 0.22])!
+    if (t < 17.6) {
+      const stepSeat = cruiseEase(16.0, 17.6, t);
+      return {
+        userPos: [
+          THREE.MathUtils.lerp(0.24, 0.94, stepSeat),
+          0.31,
+          THREE.MathUtils.lerp(0.54, 0.22, stepSeat),
+        ],
+        userYaw: lerpAngle(-3.04, -0.14, smoothstep(0.35, 1.0, stepSeat)),
+        userClip: stepSeat < 0.94 ? 'stroll' : 'sit_chair_idle',
+        userVisible: true,
+        usbPlugProgress: 1,
+        usbCharging: !powerOutage,
+        lockerDoorOpen: false,
+        slot0Borrowed: false,
+        holdingPowerBank: false,
+        powerBankCharging: false,
+        armIK: { rightTargetLocal: [-0.14, 1.08, 0.34], rightWeight: 0.85 },
+        rightProp: 'phone',
+        leftProp: 'none',
+        payingAtKiosk: false,
+        paymentApproved: false,
+        payingAtLocker: false,
+        lockerPaymentApproved: false,
+        ignorePhoneBenchHitbox: stepSeat > 0.35,
+      };
+    }
+
+    // 17.6s+: SEATED CALMLY on Oak Phone Lounge Seat 1 charging smartphone (ZERO idle twitching!)
     return {
-      userPos: [
-        THREE.MathUtils.lerp(0.24, 0.88, stepBack),
-        0.31,
-        THREE.MathUtils.lerp(0.54, 0.78, stepBack),
-      ],
-      userYaw: lerpAngle(-3.04, -2.52, stepBack),
-      userClip: stepBack < 0.96 ? 'stroll' : 'idle_breathe',
+      userPos: [0.94, 0.31, 0.22],
+      userYaw: -0.14,
+      userClip: 'sit_chair_idle',
       userVisible: true,
       usbPlugProgress: 1,
       usbCharging: !powerOutage,
@@ -2066,13 +2092,14 @@ export function samplePhoneSequence(
       slot0Borrowed: false,
       holdingPowerBank: false,
       powerBankCharging: false,
-      armIK: { rightTargetLocal: [-0.14, 1.18, 0.35], rightWeight: 0.96 },
+      armIK: { rightTargetLocal: [-0.12, 1.04, 0.34], rightWeight: 0.82 },
       rightProp: 'phone',
       leftProp: 'none',
       payingAtKiosk: false,
       paymentApproved: false,
       payingAtLocker: false,
       lockerPaymentApproved: false,
+      ignorePhoneBenchHitbox: true,
     };
   }
 
@@ -2238,40 +2265,39 @@ export function samplePhoneSequence(
     };
   }
 
-  // 16.0 -> 17.6s: Step out cleanly to sunlit courtyard edge holding Power Bank (L hand) + Phone (R hand)!
-  if (t < 17.6) {
-    const u = cruiseEase(16.0, 17.6, t);
+  // 16.0 -> 19.2s: Walk smoothly along open front promenade over to Phone Lounge Seat 2 ([1.50, 0.31, 0.22])!
+  if (t < 19.2) {
+    const u = cruiseEase(16.0, 19.2, t);
+    const midZ = u < 0.5 ? THREE.MathUtils.lerp(0.62, 1.12, u * 2) : THREE.MathUtils.lerp(1.12, 0.22, (u - 0.5) * 2);
+    const ux = THREE.MathUtils.lerp(3.86, 1.50, u);
     return {
-      userPos: [
-        THREE.MathUtils.lerp(3.86, 3.74, u),
-        0.31,
-        THREE.MathUtils.lerp(0.62, 1.18, u),
-      ],
-      userYaw: lerpAngle(Math.PI, -0.35, u),
-      userClip: u > 0.96 ? 'idle_breathe' : 'stroll',
+      userPos: [ux, 0.31, midZ],
+      userYaw: u < 0.82 ? -Math.PI * 0.52 : lerpAngle(-Math.PI * 0.52, 0.14, (u - 0.82) / 0.18),
+      userClip: u > 0.95 ? 'sit_chair_idle' : 'walk',
       userVisible: true,
       usbPlugProgress: 0,
       usbCharging: false,
       lockerDoorOpen: false,
       slot0Borrowed: true,
       holdingPowerBank: true,
-      powerBankCharging: u > 0.6,
-      armIK: { leftTargetLocal: [0.16, 1.14, 0.33], rightTargetLocal: [-0.14, 1.18, 0.35], leftWeight: 0.9, rightWeight: 0.92 },
+      powerBankCharging: u > 0.55,
+      armIK: { leftTargetLocal: [0.16, 1.06, 0.30], rightTargetLocal: [-0.14, 1.08, 0.32], leftWeight: 0.82, rightWeight: 0.82 },
       rightProp: 'phone',
       leftProp: 'powerbank',
       payingAtKiosk: false,
       paymentApproved: false,
       payingAtLocker: false,
       lockerPaymentApproved: false,
+      ignorePhoneBenchHitbox: u > 0.72,
     };
   }
 
-  // 17.6 -> 22.8s: CHARGING SMARTPHONE USING THE BORROWED POWER BANK!
-  if (t < 22.8) {
+  // 19.2 -> 24.4s: SEATED CALMLY on Oak Phone Lounge Seat 2 charging smartphone from borrowed Power Bank!
+  if (t < 24.4) {
     return {
-      userPos: [3.74, 0.31, 1.18],
-      userYaw: -0.35,
-      userClip: 'idle_breathe',
+      userPos: [1.50, 0.31, 0.22],
+      userYaw: 0.14,
+      userClip: 'sit_chair_idle',
       userVisible: true,
       usbPlugProgress: 0,
       usbCharging: false,
@@ -2279,27 +2305,26 @@ export function samplePhoneSequence(
       slot0Borrowed: true,
       holdingPowerBank: true,
       powerBankCharging: !powerOutage,
-      armIK: { leftTargetLocal: [0.16, 1.14, 0.33], rightTargetLocal: [-0.14, 1.18, 0.35], leftWeight: 0.92, rightWeight: 0.92 },
+      armIK: { leftTargetLocal: [0.16, 1.04, 0.30], rightTargetLocal: [-0.14, 1.04, 0.32], leftWeight: 0.82, rightWeight: 0.82 },
       rightProp: 'phone',
       leftProp: 'powerbank',
       payingAtKiosk: false,
       paymentApproved: false,
       payingAtLocker: false,
       lockerPaymentApproved: false,
+      ignorePhoneBenchHitbox: true,
     };
   }
 
-  // 22.8 -> 24.4s: Done charging! Walk cleanly back to [3.60, 0.31, 0.56] to return Power Bank #1!
-  if (t < 24.4) {
-    const u = cruiseEase(22.8, 24.4, t);
+  // 24.4 -> 27.6s: Finished! Stand up cleanly and walk along open promenade back to Locker ([3.86, 0.31, 0.62])!
+  if (t < 27.6) {
+    const u = cruiseEase(24.4, 27.6, t);
+    const midZ = u < 0.5 ? THREE.MathUtils.lerp(0.22, 1.14, u * 2) : THREE.MathUtils.lerp(1.14, 0.62, (u - 0.5) * 2);
+    const ux = THREE.MathUtils.lerp(1.50, 3.86, u);
     return {
-      userPos: [
-        THREE.MathUtils.lerp(3.74, 3.86, u),
-        0.31,
-        THREE.MathUtils.lerp(1.18, 0.62, u),
-      ],
-      userYaw: lerpAngle(-0.35, Math.PI, u),
-      userClip: u > 0.96 ? 'idle_breathe' : 'stroll',
+      userPos: [ux, 0.31, midZ],
+      userYaw: u < 0.84 ? Math.PI * 0.52 : lerpAngle(Math.PI * 0.52, Math.PI, (u - 0.84) / 0.16),
+      userClip: u > 0.96 ? 'idle_breathe' : 'walk',
       userVisible: true,
       usbPlugProgress: 0,
       usbCharging: false,
@@ -2307,22 +2332,23 @@ export function samplePhoneSequence(
       slot0Borrowed: true,
       holdingPowerBank: true,
       powerBankCharging: false,
-      armIK: { leftTargetLocal: [0.15, 1.08, 0.28], leftWeight: 0.85 },
+      armIK: { leftTargetLocal: [0.15, 1.06, 0.28], leftWeight: 0.82 },
       rightProp: 'none',
       leftProp: 'powerbank',
       payingAtKiosk: false,
       paymentApproved: false,
       payingAtLocker: false,
       lockerPaymentApproved: false,
+      ignorePhoneBenchHitbox: u < 0.25,
     };
   }
 
-  // 24.4 -> 25.6s: RIGHT HAND GRABS DOOR HANDLE [3.42, 1.18, 0.14] & PULLS DOOR OPEN!
-  if (t < 25.6) {
-    const doorOpen = t >= 24.85;
-    const reachHandle = smoothstep(24.40, 24.82, t);
-    const pullProg = smoothstep(24.85, 25.45, t);
-    const releaseW = 1.0 - smoothstep(25.35, 25.60, t);
+  // 27.6 -> 28.8s: RIGHT HAND GRABS DOOR HANDLE [3.42, 1.18, 0.14] & PULLS DOOR OPEN!
+  if (t < 28.8) {
+    const doorOpen = t >= 28.05;
+    const reachHandle = smoothstep(27.60, 28.02, t);
+    const pullProg = smoothstep(28.05, 28.65, t);
+    const releaseW = 1.0 - smoothstep(28.55, 28.80, t);
     const handleAngle = pullProg * (-Math.PI * 0.42);
     const relX = 3.42 - 3.31;
     const relZ = 0.14 - (-0.025);
@@ -2356,11 +2382,11 @@ export function samplePhoneSequence(
     };
   }
 
-  // 25.6 -> 27.6s: Step close ([3.62, 0.44]), lean in & PHYSICALLY PLACE POWER BANK BACK IN SLOT #1!
-  if (t < 27.6) {
-    const returned = t >= 26.70;
-    const stepIn = smoothstep(25.6, 26.0, t) * (1.0 - smoothstep(27.05, 27.55, t));
-    const reachW = smoothstep(25.95, 26.55, t) * (1.0 - smoothstep(26.90, 27.45, t));
+  // 28.8 -> 30.8s: Step close ([3.82, 0.48]), lean in & PHYSICALLY PLACE POWER BANK BACK IN SLOT #1!
+  if (t < 30.8) {
+    const returned = t >= 29.90;
+    const stepIn = smoothstep(28.8, 29.2, t) * (1.0 - smoothstep(30.25, 30.75, t));
+    const reachW = smoothstep(29.15, 29.75, t) * (1.0 - smoothstep(30.10, 30.65, t));
     return {
       userPos: [
         THREE.MathUtils.lerp(3.86, 3.82, stepIn),
@@ -2368,7 +2394,7 @@ export function samplePhoneSequence(
         THREE.MathUtils.lerp(0.62, 0.48, stepIn),
       ],
       userYaw: Math.PI,
-      userClip: (t < 25.98 || (t > 27.08 && t < 27.52)) ? 'stroll' : 'idle_breathe',
+      userClip: (t < 29.18 || (t > 30.28 && t < 30.72)) ? 'stroll' : 'idle_breathe',
       userVisible: true,
       usbPlugProgress: 0,
       usbCharging: false,
@@ -2386,11 +2412,11 @@ export function samplePhoneSequence(
     };
   }
 
-  // 27.6 -> 28.8s: RIGHT HAND PUSHES GLASS DOOR SHUT!
-  if (t < 28.8) {
-    const doorOpen = t < 27.85;
-    const reachW = smoothstep(27.60, 27.85, t) * (1.0 - smoothstep(28.45, 28.78, t));
-    const closeProg = smoothstep(27.85, 28.60, t);
+  // 30.8 -> 32.0s: RIGHT HAND PUSHES GLASS DOOR SHUT!
+  if (t < 32.0) {
+    const doorOpen = t < 31.05;
+    const reachW = smoothstep(30.80, 31.05, t) * (1.0 - smoothstep(31.65, 31.98, t));
+    const closeProg = smoothstep(31.05, 31.80, t);
     const handleAngle = (1.0 - closeProg) * (-Math.PI * 0.42);
     const relX = 3.42 - 3.31;
     const relZ = 0.14 - (-0.025);
@@ -2419,9 +2445,9 @@ export function samplePhoneSequence(
     };
   }
 
-  // 28.8 -> 36.8s: Walks naturally down the right 3-step travertine stairs back into the hidden East Side Alley!
-  if (t < 36.8) {
-    const u = cruiseEase(28.8, 36.8, t);
+  // 32.0 -> 40.0s: Walks naturally down the right 3-step travertine stairs back into the hidden East Side Alley!
+  if (t < 40.0) {
+    const u = cruiseEase(32.0, 40.0, t);
     const revU = 1.0 - u;
     PHONE_LOCKER_CURVE.getPointAt(revU, TMP_A);
     PHONE_LOCKER_CURVE.getTangentAt(revU, TMP_T);

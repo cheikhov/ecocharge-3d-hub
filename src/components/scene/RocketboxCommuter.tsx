@@ -575,6 +575,25 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
     leftProp: 'none',
   });
   const ikCmdRef = useRef<ArmIKCommand>({});
+  const calmSnapshotClipRef = useRef<string>('');
+  const calmPoseQuatsRef = useRef<Map<THREE.Object3D, THREE.Quaternion>>(new Map());
+
+  const captureCalmSnapshot = useCallback((clipTag: string) => {
+    const bones = bonesRef.current;
+    const map = new Map<THREE.Object3D, THREE.Quaternion>();
+    const list: Array<THREE.Object3D | null> = [
+      bones.spine, bones.spine1, bones.head,
+      bones.lThigh, bones.lCalf, bones.lFoot,
+      bones.rThigh, bones.rCalf, bones.rFoot,
+      bones.lUpper, bones.lFore, bones.lHand,
+      bones.rUpper, bones.rFore, bones.rHand,
+    ];
+    for (const b of list) {
+      if (b) map.set(b, b.quaternion.clone());
+    }
+    calmPoseQuatsRef.current = map;
+    calmSnapshotClipRef.current = clipTag;
+  }, []);
   const leftWRef = useRef(0);
   const rightWRef = useRef(0);
 
@@ -609,13 +628,20 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
     const fadeDur = isLocomotionClip(prevName) && isLocomotionClip(resolvedName) ? 0.22 : isLocomotionClip(resolvedName) ? 0.18 : 0.28;
     const action = animator.play(clip, { loop: true, fade: fadeDur });
     if (action) {
-      // Ping-pong short idle_breathe/sit clips so there is ZERO end-to-start loop snap!
-      if (resolvedName === 'idle_breathe') {
-        action.setLoop(THREE.LoopPingPong, Infinity);
-        action.timeScale = initialTimeScale ?? 0.72;
+      // Lock standing & sitting idle poses onto a serene neutral rest frame (zero LoopPingPong reversal snaps or random GLB twitches!).
+      // Snapshot exact neutral bone quaternions once faded in so applyWorldPitch/IK NEVER accumulate drift!
+      if (resolvedName === 'idle_breathe' || resolvedName === 'idle') {
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+        action.time = Math.min(0.35, clip.duration * 0.25);
+        action.timeScale = 0;
+        calmSnapshotClipRef.current = '';
       } else if (resolvedName === 'sit_chair_idle') {
-        action.setLoop(THREE.LoopPingPong, Infinity);
-        action.timeScale = initialTimeScale ?? 0.65;
+        action.setLoop(THREE.LoopOnce, 1);
+        action.clampWhenFinished = true;
+        action.time = Math.min(0.45, clip.duration * 0.30);
+        action.timeScale = 0;
+        calmSnapshotClipRef.current = '';
       } else {
         action.setLoop(THREE.LoopRepeat, Infinity);
         // Align normalized stride phase when blending stroll <-> walk so feet never stutter mid-stride
@@ -816,12 +842,16 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
 
           const action = animator.play(initialClip, { loop: true, fade: 0 });
           if (action) {
-            if (initialResolved === 'idle_breathe') {
-              action.setLoop(THREE.LoopPingPong, Infinity);
-              action.timeScale = 0.72;
+            if (initialResolved === 'idle_breathe' || initialResolved === 'idle') {
+              action.setLoop(THREE.LoopOnce, 1);
+              action.clampWhenFinished = true;
+              action.time = Math.min(0.35, initialClip.duration * 0.25);
+              action.timeScale = 0;
             } else if (initialResolved === 'sit_chair_idle') {
-              action.setLoop(THREE.LoopPingPong, Infinity);
-              action.timeScale = 0.65;
+              action.setLoop(THREE.LoopOnce, 1);
+              action.clampWhenFinished = true;
+              action.time = Math.min(0.45, initialClip.duration * 0.30);
+              action.timeScale = 0;
             } else {
               action.setLoop(THREE.LoopRepeat, Infinity);
               action.timeScale = 1.0;
@@ -959,12 +989,13 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
       // 3. True ground-matched locomotion selection & exact stride-speed timeScale coupling
       const wantClip = desiredClipRef.current;
       const isCrouching = (ikCmdRef.current.crouch ?? 0) > 0.12;
+      const isSitRequested = wantClip === 'sit_chair_idle' || wantClip === 'sit_table_idle';
       const isStandingIdle = wantClip === 'idle_breathe' || wantClip === 'idle';
       const wantsLoco = isLocomotionClip(wantClip);
 
-      // Automatically engage walking when a standing-idle commuter is genuinely translating (e.g. step-in/step-back)
-      if (isStandingIdle && !isCrouching) {
-        if (smoothSpeedRef.current > 0.24) {
+      // Automatically engage walking ONLY when a standing-idle commuter is genuinely translating (never while seated!)
+      if (isStandingIdle && !isCrouching && !isSitRequested) {
+        if (smoothSpeedRef.current > 0.26) {
           walkOverrideActiveRef.current = true;
         } else if (smoothSpeedRef.current < 0.10) {
           walkOverrideActiveRef.current = false;
@@ -973,7 +1004,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         walkOverrideActiveRef.current = false;
       }
 
-      const driveLocomotion = wantsLoco || walkOverrideActiveRef.current;
+      const driveLocomotion = (wantsLoco || walkOverrideActiveRef.current) && !isSitRequested;
       if (driveLocomotion && !isCrouching) {
         if (smoothSpeedRef.current < 0.04) {
           idleHoldTimeRef.current += animDt;
@@ -981,9 +1012,9 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
           idleHoldTimeRef.current = 0;
         }
 
-        if (idleHoldTimeRef.current > 0.18) {
-          applyClipNow('idle_breathe', 0.72);
-          easing.damp(smoothTimeScaleRef, 'current', 0.72, 0.14, animDt);
+        if (idleHoldTimeRef.current > 0.22) {
+          applyClipNow('idle_breathe', 0);
+          smoothTimeScaleRef.current = 0;
         } else {
           const optimalClip = pickOptimalLocomotionClip(
             smoothSpeedRef.current,
@@ -1029,10 +1060,14 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
       } else {
         idleHoldTimeRef.current = 0;
         applyClipNow(wantClip);
-        const idleScale = wantClip === 'idle_breathe' ? 0.72 : wantClip === 'sit_chair_idle' ? 0.65 : 1.0;
-        easing.damp(smoothTimeScaleRef, 'current', idleScale, 0.14, animDt);
-        if (activeActionRef.current) {
-          activeActionRef.current.timeScale = smoothTimeScaleRef.current;
+        const isCalmIdle = wantClip === 'idle_breathe' || wantClip === 'idle' || wantClip === 'sit_chair_idle';
+        if (isCalmIdle) {
+          // Lock idle frame completely calm (timeScale = 0) so ZERO random twitches/snaps can ever occur!
+          smoothTimeScaleRef.current = 0;
+          if (activeActionRef.current) activeActionRef.current.timeScale = 0;
+        } else {
+          easing.damp(smoothTimeScaleRef, 'current', 1.0, 0.14, animDt);
+          if (activeActionRef.current) activeActionRef.current.timeScale = smoothTimeScaleRef.current;
         }
       }
     }
@@ -1045,9 +1080,32 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
     const bones = bonesRef.current;
     const cmd = ikCmdRef.current;
     if (grp && initializedRef.current && grp.visible) {
+      const isCalmPoseNow =
+        currentClipRef.current === 'idle_breathe' ||
+        currentClipRef.current === 'idle' ||
+        currentClipRef.current === 'sit_chair_idle';
+      if (isCalmPoseNow) {
+        const act = activeActionRef.current;
+        const fadedIn = !act || act.getEffectiveWeight() > 0.985;
+        if (fadedIn && calmSnapshotClipRef.current !== currentClipRef.current) {
+          captureCalmSnapshot(currentClipRef.current);
+        }
+        // ALWAYS restore clean snapshot quaternions before lean/crouch/IK so timeScale=0 NEVER accumulates drift!
+        if (calmSnapshotClipRef.current === currentClipRef.current) {
+          calmPoseQuatsRef.current.forEach((q, bone) => {
+            bone.quaternion.copy(q);
+          });
+        }
+      } else {
+        calmSnapshotClipRef.current = '';
+      }
       const yaw = grp.rotation.y;
       const cosY = Math.cos(yaw);
       const sinY = Math.sin(yaw);
+      // Only modify spine/legs/IK once pure neutral snapshot is locked (never bake lean into snapshot during fade-in!)
+      if (isCalmPoseNow && calmSnapshotClipRef.current !== currentClipRef.current) {
+        return;
+      }
 
       // Compute natural knee-bend crouch + forward waist/spine bend BEFORE 2-Bone Arm IK
       // so hips drop cleanly with feet glued to the deck and hands physically reach every socket!
@@ -1116,11 +1174,20 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         applyWorldPitch(bones.rCalf, rKnee);
       }
 
-      // 2. Natural forward waist/spine bend + downward head look toward socket!
-      if (smoothLeanRef.current > 0.01 && bones.spine) {
-        applyWorldPitch(bones.spine, smoothLeanRef.current * 0.55);
-        applyWorldPitch(bones.spine1, smoothLeanRef.current * 0.45);
-        applyWorldPitch(bones.head, smoothLeanRef.current * 0.30);
+      // 2. Natural forward waist/spine bend + serene ultra-smooth idle breathing (zero random twitching!)
+      const isCalmPose =
+        currentClipRef.current === 'idle_breathe' ||
+        currentClipRef.current === 'idle' ||
+        currentClipRef.current === 'sit_chair_idle';
+      const breathPhase = state.clock.elapsedTime * 1.32 + timeOffset * 3.7;
+      const breathPitch = isCalmPose ? Math.sin(breathPhase) * 0.011 : 0;
+      const totalLean = smoothLeanRef.current + breathPitch;
+      if (Math.abs(totalLean) > 0.002 && bones.spine) {
+        applyWorldPitch(bones.spine, totalLean * 0.55);
+        applyWorldPitch(bones.spine1, totalLean * 0.45);
+        if (smoothLeanRef.current > 0.01) {
+          applyWorldPitch(bones.head, smoothLeanRef.current * 0.30);
+        }
       }
 
       // 3. Natural upper-chest & head turn-in when steering a bike or e-scooter around a corner!
