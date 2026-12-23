@@ -289,7 +289,7 @@ export const PowerBankLocker: React.FC = () => {
     }
 
     if (doorPivotRef.current) {
-      // Swing open to -1.52 rad (~-87 deg): clears Slot #0 cleanly while keeping angle within 0..1.52 rad
+      // Swing open to -1.52 rad (~-87 deg): parks the glass door clear at x <= 3.35 so user never clips it when grabbing Slot #0!
       const targetRot = wantOpen ? -1.52 : 0;
       doorPivotRef.current.rotation.y = THREE.MathUtils.damp(doorPivotRef.current.rotation.y, targetRot, 8.5, dt);
       LIVE_PAYMENT_STATE.lockerDoorAngle = THREE.MathUtils.clamp(

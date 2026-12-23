@@ -84,8 +84,8 @@ export type RocketboxClipName =
   | 'phone_text'
   | 'knock_door';
 
-export type RightHandProp = 'none' | 'phone' | 'card' | 'cash' | 'charger';
-export type LeftHandProp = 'none' | 'laptop' | 'powerbank';
+export type RightHandProp = 'none' | 'phone' | 'card' | 'cash' | 'charger' | 'powerbank';
+export type LeftHandProp = 'none' | 'laptop' | 'powerbank' | 'phone';
 
 export interface ArmIKCommand {
   /** Target in Station Local Space (same parent group as the commuter!) */
@@ -335,12 +335,15 @@ function solveTwoBoneArmIK(
 
 interface AttachedHandMeshes {
   phone: THREE.Group;
+  phoneL: THREE.Group;
   phoneScreenMat: THREE.MeshStandardMaterial;
+  phoneLScreenMat: THREE.MeshStandardMaterial;
   card: THREE.Group;
   cash: THREE.Group;
   charger: THREE.Group;
   laptop: THREE.Group;
   powerBank: THREE.Group;
+  powerBankR: THREE.Group;
 }
 
 function buildHandPropMeshes(): AttachedHandMeshes {
@@ -468,7 +471,20 @@ function buildHandPropMeshes(): AttachedHandMeshes {
   powerBank.add(pbLed);
   powerBank.visible = false;
 
-  return { phone, phoneScreenMat, card, cash, charger, laptop, powerBank };
+  const powerBankR = powerBank.clone(true);
+  powerBankR.position.set(0.068, 0.028, 0.010);
+  powerBankR.visible = false;
+
+  const phoneL = phone.clone(true);
+  phoneL.position.set(0.068, 0.022, -0.016);
+  const phoneLScreenMat = phoneScreenMat.clone();
+  phoneL.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (m.isMesh && m.material === phoneScreenMat) m.material = phoneLScreenMat;
+  });
+  phoneL.visible = false;
+
+  return { phone, phoneL, phoneScreenMat, phoneLScreenMat, card, cash, charger, laptop, powerBank, powerBankR };
 }
 
 export interface RocketboxCommuterProps {
@@ -678,11 +694,15 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
     meshes.card.visible = rp === 'card';
     meshes.cash.visible = rp === 'cash';
     meshes.charger.visible = rp === 'charger';
+    meshes.powerBankR.visible = rp === 'powerbank';
     meshes.laptop.visible = lp === 'laptop';
     meshes.powerBank.visible = lp === 'powerbank';
+    meshes.phoneL.visible = lp === 'phone';
     if (cmd.phoneGlowColor) {
       meshes.phoneScreenMat.color.set(cmd.phoneGlowColor);
       meshes.phoneScreenMat.emissive.set(cmd.phoneGlowColor);
+      meshes.phoneLScreenMat.color.set(cmd.phoneGlowColor);
+      meshes.phoneLScreenMat.emissive.set(cmd.phoneGlowColor);
     }
   }, []);
 
@@ -809,10 +829,12 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
           (rHand as THREE.Object3D).add(propMeshes.card);
           (rHand as THREE.Object3D).add(propMeshes.cash);
           (rHand as THREE.Object3D).add(propMeshes.charger);
+          (rHand as THREE.Object3D).add(propMeshes.powerBankR);
         }
         if (lHand) {
           (lHand as THREE.Object3D).add(propMeshes.laptop);
           (lHand as THREE.Object3D).add(propMeshes.powerBank);
+          (lHand as THREE.Object3D).add(propMeshes.phoneL);
         }
         handPropsMeshesRef.current = propMeshes;
 
@@ -1218,8 +1240,8 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         } else {
           smoothLeftTargetRef.current.lerp(V_T, 1 - Math.exp(-16 * dt));
         }
-        // Left elbow pole: firmly left (+X local), down (-Y), slightly back (-Z local) -> never flips!
-        V_POLE.set(cosY * 0.65 - sinY * 0.30, -0.78, -sinY * 0.65 - cosY * 0.30);
+        // Left elbow pole: outward-left (+X local) & mostly down (-Y) so cross-body & handlebar grips never fold behind back!
+        V_POLE.set(cosY * 0.42 - sinY * 0.10, -0.90, -sinY * 0.42 - cosY * 0.10);
         solveTwoBoneArmIK(bones.lUpper, bones.lFore, bones.lHand, smoothLeftTargetRef.current, V_POLE, leftWRef.current);
       } else {
         smoothLeftInitRef.current = false;
@@ -1239,8 +1261,8 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         } else {
           smoothRightTargetRef.current.lerp(V_T, 1 - Math.exp(-16 * dt));
         }
-        // Right elbow pole: firmly right (-X local), down (-Y), slightly back (-Z local) -> never flips!
-        V_POLE.set(-cosY * 0.65 - sinY * 0.30, -0.78, sinY * 0.65 - cosY * 0.30);
+        // Right elbow pole: outward-right (-X local) & mostly down (-Y) so cross-body & handlebar grips never fold behind back!
+        V_POLE.set(-cosY * 0.42 - sinY * 0.10, -0.90, sinY * 0.42 - cosY * 0.10);
         solveTwoBoneArmIK(bones.rUpper, bones.rFore, bones.rHand, smoothRightTargetRef.current, V_POLE, rightWRef.current);
       } else {
         smoothRightInitRef.current = false;
@@ -1269,6 +1291,8 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
           curlHandFingers(bones.rFingers, 0.22, 0.52, 0.35, 0.28);
         } else if (rightProp === 'charger') {
           curlHandFingers(bones.rFingers, 0.45, 0.82, 0.62, 0.42);
+        } else if (rightProp === 'powerbank' && rightWRef.current > 0.15) {
+          curlHandFingers(bones.rFingers, 0.36, 0.78, 0.58, 0.38);
         } else if (rightWRef.current > 0.45 && cmd.rightTargetStation) {
           curlHandFingers(bones.rFingers, 0.65, 0.96, 0.78, 0.52);
         } else {
@@ -1285,6 +1309,14 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
           V_CUR.set(0, -1, 0);
           orientHandBoneWorld(bones.lHand, V_DES, V_CUR, leftWRef.current);
           curlHandFingers(bones.lFingers, 0.34, 0.78, 0.58, 0.36);
+        } else if (leftProp === 'phone' && leftWRef.current > 0.15) {
+          bones.lHand.getWorldPosition(V_HAND_W);
+          V_EYES_W.set(0, 1.56, 0.04);
+          grp.localToWorld(V_EYES_W);
+          V_DES.subVectors(V_EYES_W, V_HAND_W).normalize();
+          V_CUR.set(0, -1, 0);
+          orientHandBoneWorld(bones.lHand, V_DES, V_CUR, leftWRef.current);
+          curlHandFingers(bones.lFingers, 0.28, 0.80, 0.62, 0.36);
         } else if (leftProp === 'laptop') {
           curlHandFingers(bones.lFingers, 0.42, 0.75, 0.55, 0.32);
         } else if (leftWRef.current > 0.45 && cmd.leftTargetStation) {
