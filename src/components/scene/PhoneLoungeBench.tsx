@@ -10,7 +10,7 @@ import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
  * Seat top sits at exact local y = 0.47 m to match OakChargingStationSet & Rocketbox sit_chair_idle.
  */
 export const PhoneLoungeBench: React.FC<{ position?: [number, number, number] }> = ({
-  position = [1.22, 0.31, 0.14],
+  position = [1.18, 0.31, 0.14],
 }) => {
   const { powerOutage, viewMode } = useStationStore();
   const isXray = viewMode === 'xray';

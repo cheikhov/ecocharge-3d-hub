@@ -305,12 +305,17 @@ export const UseScenarios: React.FC = React.memo(() => {
   const prevDcPluggedRef = useRef(false);
   const prevUsbPluggedRef = useRef(false);
 
+  const isQueueAll = activeScenario === 'all';
+  const bikeWaitSec = isQueueAll ? 14.2 : 0;
+  const scooterWaitSec = isQueueAll ? 22.8 : 0;
+  const laptopWaitSec = isQueueAll ? 4.2 : 0;
+
   // 1. Bike Rider 60fps driver — Hitbox-resolved + Handlebar IK + NFC Payment + Hands-On Plug-In!
   const animateBikeRider = useCallback(
     (group: THREE.Group, api: CommuterFrameAPI) => {
       bikeApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - bikeAnim.startedAt);
-      const frame = sampleBikeSequence(elapsed, bikeAnim.mode, bikeIsParked, powerOutage);
+      const frame = sampleBikeSequence(elapsed, bikeAnim.mode, bikeIsParked, powerOutage, bikeWaitSec);
       bikeFrameRef.current = frame;
       group.visible = frame.riderVisible;
 
@@ -338,7 +343,7 @@ export const UseScenarios: React.FC = React.memo(() => {
         phoneGlowColor: frame.isCharging ? '#22c55e' : '#38bdf8',
       });
     },
-    [bikeAnim.mode, bikeAnim.startedAt, bikeIsParked, scooterIsParked, powerOutage]
+    [bikeAnim.mode, bikeAnim.startedAt, bikeIsParked, scooterIsParked, powerOutage, bikeWaitSec]
   );
 
   // 2. E-Scooter Rider 60fps driver — Hitbox-resolved + Handlebar IK + Card Payment + Hands-On Plug-In!
@@ -346,7 +351,7 @@ export const UseScenarios: React.FC = React.memo(() => {
     (group: THREE.Group, api: CommuterFrameAPI) => {
       scooterApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - scooterAnim.startedAt);
-      const frame = sampleScooterSequence(elapsed, scooterAnim.mode, scooterIsParked, powerOutage);
+      const frame = sampleScooterSequence(elapsed, scooterAnim.mode, scooterIsParked, powerOutage, scooterWaitSec);
       scooterFrameRef.current = frame;
       group.visible = frame.riderVisible;
 
@@ -373,7 +378,7 @@ export const UseScenarios: React.FC = React.memo(() => {
         phoneGlowColor: frame.isCharging ? '#22c55e' : '#38bdf8',
       });
     },
-    [scooterAnim.mode, scooterAnim.startedAt, scooterIsParked, bikeIsParked, powerOutage]
+    [scooterAnim.mode, scooterAnim.startedAt, scooterIsParked, bikeIsParked, powerOutage, scooterWaitSec]
   );
 
   // 3. Laptop User 60fps driver — Hitbox-resolved + Carries OWN Laptop & Charger + Cash Payment + Hands-On 2-Stage Plug-In!
@@ -381,7 +386,7 @@ export const UseScenarios: React.FC = React.memo(() => {
     (group: THREE.Group, api: CommuterFrameAPI) => {
       laptopApiRef.current = api;
       const elapsed = Math.max(0, performance.now() / 1000 - laptopAnim.startedAt);
-      const frame = sampleLaptopSequence(elapsed, laptopAnim.mode, powerOutage);
+      const frame = sampleLaptopSequence(elapsed, laptopAnim.mode, powerOutage, laptopWaitSec);
       laptopFrameRef.current = frame;
       group.visible = frame.userVisible;
 
@@ -405,7 +410,7 @@ export const UseScenarios: React.FC = React.memo(() => {
       api.setArmIK(frame.armIK);
       api.setHandProps({ rightProp: frame.rightProp, leftProp: frame.leftProp });
     },
-    [laptopAnim.mode, laptopAnim.startedAt, bikeIsParked, scooterIsParked, powerOutage]
+    [laptopAnim.mode, laptopAnim.startedAt, bikeIsParked, scooterIsParked, powerOutage, laptopWaitSec]
   );
 
   // 4. Dedicated Phone USB User — ALWAYS stays on Kiosk USB side (never teleports to Power Bank!)
@@ -497,15 +502,15 @@ export const UseScenarios: React.FC = React.memo(() => {
     // Reuse frames sampled by each avatar's animate* callback to halve sample*Sequence calls per frame.
     const bf = showBikeUser
       ? (bikeFrameRef.current ??
-        sampleBikeSequence(Math.max(0, nowSec - bikeAnim.startedAt), bikeAnim.mode, bikeIsParked, powerOutage))
+        sampleBikeSequence(Math.max(0, nowSec - bikeAnim.startedAt), bikeAnim.mode, bikeIsParked, powerOutage, bikeWaitSec))
       : null;
     const sf = showScooterUser
       ? (scooterFrameRef.current ??
-        sampleScooterSequence(Math.max(0, nowSec - scooterAnim.startedAt), scooterAnim.mode, scooterIsParked, powerOutage))
+        sampleScooterSequence(Math.max(0, nowSec - scooterAnim.startedAt), scooterAnim.mode, scooterIsParked, powerOutage, scooterWaitSec))
       : null;
     const lf = showLaptopUser
       ? (laptopFrameRef.current ??
-        sampleLaptopSequence(Math.max(0, nowSec - laptopAnim.startedAt), laptopAnim.mode, powerOutage))
+        sampleLaptopSequence(Math.max(0, nowSec - laptopAnim.startedAt), laptopAnim.mode, powerOutage, laptopWaitSec))
       : null;
     const pf = showPhoneUser
       ? (phoneFrameRef.current ??
