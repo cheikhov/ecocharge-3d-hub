@@ -5,7 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
 import { LIVE_HAND_POSITIONS } from '../../utils/collisionHitboxes';
 import { soundFx } from '../../utils/sound';
-import { sampleBikeSequence } from '../../utils/stationChoreographies';
+import { BIKE_QUEUE_WAIT_SEC, sampleBikeSequence } from '../../utils/stationChoreographies';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
 import { ColabVehicleGlb } from './ColabVehicleGlb';
@@ -94,7 +94,8 @@ export const BikeBay: React.FC = React.memo(() => {
     const dt = Math.min(delta, 0.05);
     const nowSec = performance.now() / 1000;
     const elapsed = Math.max(0, nowSec - bikeAnim.startedAt);
-    const choreo = sampleBikeSequence(elapsed, bikeAnim.mode, animateSequence, powerOutage);
+    const bikeWaitSec = activeScenario === 'all' ? BIKE_QUEUE_WAIT_SEC : 0;
+    const choreo = sampleBikeSequence(elapsed, bikeAnim.mode, animateSequence, powerOutage, bikeWaitSec);
 
     // 1. Electromechanical Front-Wheel Clamping Jaws
     const shouldClamp = animateSequence ? choreo.clampClosed : bikeClampClosed;

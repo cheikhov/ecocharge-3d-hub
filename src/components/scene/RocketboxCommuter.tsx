@@ -103,6 +103,8 @@ export interface ArmIKCommand {
   crouch?: number;
   /** Natural upper-spine & head yaw turn-in (radians, +left / -right) when steering a bike or scooter into a curve! */
   headTurn?: number;
+  /** Outward thigh splay angle (radians, e.g. 0.22 when straddling an e-bike saddle) */
+  thighSpread?: number;
 }
 
 export interface HandPropsCommand {
@@ -1151,6 +1153,16 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         Q_TARGET_L.copy(Q_PARENT_W).invert().multiply(Q_BONE_W);
         bone.quaternion.copy(Q_TARGET_L);
       };
+      const applyWorldRoll = (bone: THREE.Object3D | null, rad: number) => {
+        if (!bone || !bone.parent || Math.abs(rad) < 0.002) return;
+        bone.parent.updateMatrixWorld(true);
+        bone.parent.getWorldQuaternion(Q_PARENT_W);
+        bone.getWorldQuaternion(Q_BONE_W);
+        Q_LEAN_W.setFromAxisAngle(V_FWD_W, rad);
+        Q_BONE_W.premultiply(Q_LEAN_W);
+        Q_TARGET_L.copy(Q_PARENT_W).invert().multiply(Q_BONE_W);
+        bone.quaternion.copy(Q_TARGET_L);
+      };
       const applyWorldYaw = (bone: THREE.Object3D | null, rad: number) => {
         if (!bone || !bone.parent || Math.abs(rad) < 0.002) return;
         bone.parent.updateMatrixWorld(true);
@@ -1178,6 +1190,12 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         applyWorldPitch(bones.rThigh, -cTheta);
         applyWorldPitch(bones.rCalf, 2 * cTheta);
         applyWorldPitch(bones.rFoot, -cTheta);
+      } else if ((cmd.thighSpread ?? 0) > 0.005) {
+        const sp = THREE.MathUtils.clamp(cmd.thighSpread ?? 0, 0, 0.45);
+        applyWorldRoll(bones.lThigh, sp);
+        applyWorldRoll(bones.rThigh, -sp);
+        applyWorldPitch(bones.lCalf, 0.12);
+        applyWorldPitch(bones.rCalf, 0.12);
       } else if (
         isLocomotionClip(currentClipRef.current) &&
         !activeClipHasLegTracksRef.current &&

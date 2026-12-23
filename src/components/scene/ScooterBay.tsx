@@ -5,7 +5,7 @@ import { useFrame } from '@react-three/fiber';
 import { useStationStore } from '../../store/useStationStore';
 import { LIVE_HAND_POSITIONS } from '../../utils/collisionHitboxes';
 import { soundFx } from '../../utils/sound';
-import { sampleScooterSequence } from '../../utils/stationChoreographies';
+import { SCOOTER_QUEUE_WAIT_SEC, sampleScooterSequence } from '../../utils/stationChoreographies';
 import { NORMAL_SUBTLE, useAnodizedBrushedMetalPbr } from '../../utils/pbrMaps';
 import { createBaySignTexture } from '../../utils/textures';
 import { ColabVehicleGlb } from './ColabVehicleGlb';
@@ -94,7 +94,8 @@ export const ScooterBay: React.FC = React.memo(() => {
     const dt = Math.min(delta, 0.05);
     const nowSec = performance.now() / 1000;
     const elapsed = Math.max(0, nowSec - scooterAnim.startedAt);
-    const choreo = sampleScooterSequence(elapsed, scooterAnim.mode, animateSequence, powerOutage);
+    const scooterWaitSec = activeScenario === 'all' ? SCOOTER_QUEUE_WAIT_SEC : 0;
+    const choreo = sampleScooterSequence(elapsed, scooterAnim.mode, animateSequence, powerOutage, scooterWaitSec);
 
     // 1. Automated Stem/Wheel Clamp Jaws
     const shouldClamp = animateSequence ? choreo.clampClosed : scooterClampClosed;

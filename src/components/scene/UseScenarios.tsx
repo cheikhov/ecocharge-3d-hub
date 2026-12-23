@@ -10,6 +10,9 @@ import {
   resolveCommuterHitbox,
 } from '../../utils/collisionHitboxes';
 import {
+  BIKE_QUEUE_WAIT_SEC,
+  LAPTOP_QUEUE_WAIT_SEC,
+  SCOOTER_QUEUE_WAIT_SEC,
   getStationSurfaceY,
   sampleBikeSequence,
   sampleLaptopSequence,
@@ -306,11 +309,11 @@ export const UseScenarios: React.FC = React.memo(() => {
   const prevUsbPluggedRef = useRef(false);
 
   const isQueueAll = activeScenario === 'all';
-  const bikeWaitSec = isQueueAll ? 14.2 : 0;
-  const scooterWaitSec = isQueueAll ? 22.8 : 0;
-  const laptopWaitSec = isQueueAll ? 4.2 : 0;
+  const bikeWaitSec = isQueueAll ? BIKE_QUEUE_WAIT_SEC : 0;
+  const scooterWaitSec = isQueueAll ? SCOOTER_QUEUE_WAIT_SEC : 0;
+  const laptopWaitSec = isQueueAll ? LAPTOP_QUEUE_WAIT_SEC : 0;
 
-  // 1. Bike Rider 60fps driver — Hitbox-resolved + Handlebar IK + NFC Payment + Hands-On Plug-In!
+  // 1. Bike Rider 60fps driver — Hitbox-resolved + Two-Hand Riding + NFC Payment + Hands-On Plug-In!
   const animateBikeRider = useCallback(
     (group: THREE.Group, api: CommuterFrameAPI) => {
       bikeApiRef.current = api;
@@ -319,20 +322,22 @@ export const UseScenarios: React.FC = React.memo(() => {
       bikeFrameRef.current = frame;
       group.visible = frame.riderVisible;
 
-      const [rx, rz] = resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
-        agentId: 'bike',
-        radius: 0.24,
-        ignoreIds: frame.ignoreBikeHitbox ? ['docked_bike'] : [],
-        bikeDocked: frame.clampClosed,
-        scooterDocked: scooterIsParked,
-      });
+      const [rx, rz] = frame.useExactRiderY
+        ? [frame.riderPos[0], frame.riderPos[2]]
+        : resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
+            agentId: 'bike',
+            radius: 0.24,
+            ignoreIds: frame.ignoreBikeHitbox ? ['docked_bike'] : [],
+            bikeDocked: frame.clampClosed,
+            scooterDocked: scooterIsParked,
+          });
 
       LIVE_AGENT_POSITIONS.bike.x = rx;
       LIVE_AGENT_POSITIONS.bike.z = rz;
       LIVE_AGENT_POSITIONS.bike.active = frame.riderVisible;
 
-      // Ground strictly to the EXACT 3D surface under resolved (rx, rz) — NEVER steps on air!
-      const groundedY = getStationSurfaceY(rx, rz);
+      // Exact saddle/deck elevation while riding; strict ground surface elevation when walking!
+      const groundedY = frame.useExactRiderY ? frame.riderPos[1] : getStationSurfaceY(rx, rz);
       group.position.set(rx, groundedY, rz);
       group.rotation.y = frame.riderYaw;
       api.switchClip(frame.riderClip);
@@ -346,7 +351,7 @@ export const UseScenarios: React.FC = React.memo(() => {
     [bikeAnim.mode, bikeAnim.startedAt, bikeIsParked, scooterIsParked, powerOutage, bikeWaitSec]
   );
 
-  // 2. E-Scooter Rider 60fps driver — Hitbox-resolved + Handlebar IK + Card Payment + Hands-On Plug-In!
+  // 2. E-Scooter Rider 60fps driver — Hitbox-resolved + Two-Hand Riding + Card Payment + Hands-On Plug-In!
   const animateScooterRider = useCallback(
     (group: THREE.Group, api: CommuterFrameAPI) => {
       scooterApiRef.current = api;
@@ -355,19 +360,21 @@ export const UseScenarios: React.FC = React.memo(() => {
       scooterFrameRef.current = frame;
       group.visible = frame.riderVisible;
 
-      const [rx, rz] = resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
-        agentId: 'scooter',
-        radius: 0.24,
-        ignoreIds: frame.ignoreScooterHitbox ? ['docked_scooter'] : [],
-        bikeDocked: bikeIsParked,
-        scooterDocked: frame.clampClosed,
-      });
+      const [rx, rz] = frame.useExactRiderY
+        ? [frame.riderPos[0], frame.riderPos[2]]
+        : resolveCommuterHitbox(frame.riderPos[0], frame.riderPos[2], {
+            agentId: 'scooter',
+            radius: 0.24,
+            ignoreIds: frame.ignoreScooterHitbox ? ['docked_scooter'] : [],
+            bikeDocked: bikeIsParked,
+            scooterDocked: frame.clampClosed,
+          });
 
       LIVE_AGENT_POSITIONS.scooter.x = rx;
       LIVE_AGENT_POSITIONS.scooter.z = rz;
       LIVE_AGENT_POSITIONS.scooter.active = frame.riderVisible;
 
-      const groundedY = getStationSurfaceY(rx, rz);
+      const groundedY = frame.useExactRiderY ? frame.riderPos[1] : getStationSurfaceY(rx, rz);
       group.position.set(rx, groundedY, rz);
       group.rotation.y = frame.riderYaw;
       api.switchClip(frame.riderClip);
