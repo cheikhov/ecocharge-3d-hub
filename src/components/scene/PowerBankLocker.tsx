@@ -262,20 +262,21 @@ export const PowerBankLocker: React.FC = () => {
 
   const shouldDoorBeOpen = lockerDoorOpen || inspectingPowerBank || pulseOpen;
 
-  // Synchronize hinged glass locker door DIRECTLY from hand-grab timing in samplePhoneSequence('powerbank'):
-  // Latch unlocks upon card payment approval, but door ONLY swings open once the user's hand grips the
-  // vertical brushed-aluminum handle at station [3.42, 1.18, 0.14], stays open during extract/return,
-  // and swings shut as the user closes it. Writes LIVE_PAYMENT_STATE.lockerDoorAngle (0..1.52 rad).
+  // Synchronize hinged glass locker door DIRECTLY from hand-grab angle in samplePhoneSequence('powerbank'):
+  // Hinges sit on the LEFT edge (-0.415) matching station.glb, pull handle sits on the RIGHT FREE EDGE (+0.33)
+  // so the door opens FROM THE HANDLE SIDE (0 -> -1.52 rad) in 1:1 lockstep with the user's hand!
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05);
     const showPb = activeScenario === 'all' || activeScenario === 'phone';
     let choreoDoor = false;
+    let choreoAngle: number | undefined;
     let slot0Borrowed = false;
     let latchUnlocked = false;
     if (showPb && powerBankAnim.active) {
       const elapsed = Math.max(0, performance.now() / 1000 - powerBankAnim.startedAt);
       const pFrame = samplePhoneSequence(elapsed, 'powerbank', powerOutage);
       choreoDoor = pFrame.lockerDoorOpen;
+      choreoAngle = pFrame.lockerDoorAngle;
       slot0Borrowed = pFrame.slot0Borrowed;
       latchUnlocked = pFrame.lockerPaymentApproved || pFrame.lockerDoorOpen;
     }
@@ -289,9 +290,17 @@ export const PowerBankLocker: React.FC = () => {
     }
 
     if (doorPivotRef.current) {
-      // Swing open to -1.52 rad (~-87 deg): parks the glass door clear at x <= 3.35 so user never clips it when grabbing Slot #0!
-      const targetRot = wantOpen ? -1.52 : 0;
-      doorPivotRef.current.rotation.y = THREE.MathUtils.damp(doorPivotRef.current.rotation.y, targetRot, 8.5, dt);
+      // Exact hand-driven door angle during Power Bank animation (zero lag / zero glass phasing!)
+      const targetRot =
+        shouldDoorBeOpen
+          ? -1.52
+          : choreoAngle !== undefined
+            ? choreoAngle
+            : wantOpen
+              ? -1.52
+              : 0;
+      const dampRate = choreoAngle !== undefined && !shouldDoorBeOpen ? 24 : 8.5;
+      doorPivotRef.current.rotation.y = THREE.MathUtils.damp(doorPivotRef.current.rotation.y, targetRot, dampRate, dt);
       LIVE_PAYMENT_STATE.lockerDoorAngle = THREE.MathUtils.clamp(
         Math.abs(doorPivotRef.current.rotation.y),
         0,
@@ -411,45 +420,45 @@ export const PowerBankLocker: React.FC = () => {
               envMapIntensity={1.4}
             />
           </mesh>
-          <RoundedBox args={[0.84, 0.036, 0.022]} radius={0.008} smoothness={2} position={[0, 0.55, 0.006]}>
+          <RoundedBox args={[0.82, 0.036, 0.022]} radius={0.008} smoothness={2} position={[0, 0.55, 0.006]}>
             <meshStandardMaterial color="#232a35" metalness={0.85} roughness={0.28} />
           </RoundedBox>
-          <RoundedBox args={[0.84, 0.036, 0.022]} radius={0.008} smoothness={2} position={[0, -0.55, 0.006]}>
+          <RoundedBox args={[0.82, 0.036, 0.022]} radius={0.008} smoothness={2} position={[0, -0.55, 0.006]}>
             <meshStandardMaterial color="#232a35" metalness={0.85} roughness={0.28} />
           </RoundedBox>
-          {/* Vertical Brushed-Aluminum Architectural Pull Handle mounted to Glass Door
-              Handle grip center hits exact station [3.42, 1.18, 0.14] when door is closed!
-              (inner group origin is station [3.72, 1.15, -0.025] -> local [-0.30, +0.03, +0.165]) */}
-          <group position={[-0.30, 0.03, 0]}>
+          {/* Vertical Brushed-Aluminum Architectural Pull Handle mounted on the RIGHT FREE EDGE of the Glass Door
+              (Opposite the LEFT hinges at -0.415 so the door swings open cleanly FROM THE HANDLE SIDE!)
+              Handle grip center hits exact station [4.05, 1.18, 0.043] when door is closed! */}
+          <group position={[0.33, 0.03, 0]}>
             {/* Anodized Door-Glass Mounting Flange Plates (flush on front glass face z = +0.007) */}
             {[-0.095, 0.095].map((sy, idx) => (
-              <group key={idx} position={[0, sy, 0.011]}>
+              <group key={idx} position={[0, sy, 0.010]}>
                 <mesh rotation={[Math.PI / 2, 0, 0]}>
-                  <cylinderGeometry args={[0.016, 0.018, 0.008, 16]} />
+                  <cylinderGeometry args={[0.015, 0.017, 0.007, 16]} />
                   <meshStandardMaterial color="#1e2530" metalness={0.82} roughness={0.28} />
                 </mesh>
-                {/* Brushed Aluminum Standoff Arm connecting glass door out to handle grip bar at z = +0.165 */}
-                <mesh position={[0, 0, 0.077]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-                  <cylinderGeometry args={[0.0085, 0.0095, 0.154, 14]} />
+                {/* Sleek Brushed Aluminum Standoff Arm connecting glass face to grip bar at z = +0.068 */}
+                <mesh position={[0, 0, 0.029]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+                  <cylinderGeometry args={[0.0075, 0.0085, 0.058, 14]} />
                   <meshStandardMaterial color="#b0bac6" metalness={0.92} roughness={0.20} />
                 </mesh>
               </group>
             ))}
-            {/* Vertical Brushed-Aluminum Cylindrical Grip Bar (center at station [3.42, 1.18, 0.14]) */}
-            <mesh position={[0, 0, 0.165]} castShadow>
-              <cylinderGeometry args={[0.012, 0.012, 0.25, 18]} />
+            {/* Vertical Brushed-Aluminum Cylindrical Grip Bar (center at station [4.05, 1.18, 0.043]) */}
+            <mesh position={[0, 0, 0.068]} castShadow>
+              <cylinderGeometry args={[0.0115, 0.0115, 0.24, 18]} />
               <meshStandardMaterial color="#cbd5e1" metalness={0.92} roughness={0.18} />
             </mesh>
             {/* Chamfered Handle End Caps */}
-            {[-0.128, 0.128].map((ey, idx) => (
-              <mesh key={idx} position={[0, ey, 0.165]}>
-                <sphereGeometry args={[0.012, 12, 10]} />
+            {[-0.122, 0.122].map((ey, idx) => (
+              <mesh key={idx} position={[0, ey, 0.068]}>
+                <sphereGeometry args={[0.0115, 12, 10]} />
                 <meshStandardMaterial color="#94a3b8" metalness={0.92} roughness={0.22} />
               </mesh>
             ))}
             {/* Integrated Magnetic Latch Lock-Status LED */}
-            <mesh position={[0, 0.142, 0.165]}>
-              <sphereGeometry args={[0.009, 12, 10]} />
+            <mesh position={[0, 0.136, 0.068]}>
+              <sphereGeometry args={[0.0085, 12, 10]} />
               <meshStandardMaterial
                 ref={handleLedRef}
                 color={shouldDoorBeOpen ? '#38bdf8' : '#22c55e'}
