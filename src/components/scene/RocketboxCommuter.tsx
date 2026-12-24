@@ -103,6 +103,8 @@ export interface ArmIKCommand {
   crouch?: number;
   /** Natural upper-spine & head yaw turn-in (radians, +left / -right) when steering a bike or scooter into a curve! */
   headTurn?: number;
+  /** Natural upper-torso yaw turn (radians, +left / -right) so arms reach both handlebar grips cleanly while legs walk straight! */
+  spineYaw?: number;
   /** Outward thigh splay angle (radians, e.g. 0.22 when straddling an e-bike saddle) */
   thighSpread?: number;
 }
@@ -540,6 +542,7 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
   const smoothLeanRef = useRef(0);
   const smoothCrouchRef = useRef(0);
   const smoothHeadTurnRef = useRef(0);
+  const smoothSpineYawRef = useRef(0);
   const innerGroupRef = useRef<THREE.Group>(null);
   const smoothYawRef = useRef(rotationY);
   const yawInitRef = useRef(false);
@@ -1137,9 +1140,11 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
       const wantLean = Math.max(cmd.torsoLean ?? 0, climbLean);
       const wantCrouch = THREE.MathUtils.clamp(cmd.crouch ?? 0, 0, 0.62);
       const wantHeadTurn = THREE.MathUtils.clamp(cmd.headTurn ?? 0, -0.55, 0.55);
+      const wantSpineYaw = THREE.MathUtils.clamp(cmd.spineYaw ?? 0, -0.85, 0.85);
       easing.damp(smoothLeanRef, 'current', wantLean, 0.12, dt);
       easing.damp(smoothCrouchRef, 'current', wantCrouch, 0.12, dt);
       easing.damp(smoothHeadTurnRef, 'current', wantHeadTurn, 0.14, dt);
+      easing.damp(smoothSpineYawRef, 'current', wantSpineYaw, 0.12, dt);
 
       V_FWD_W.set(sinY, 0, cosY).normalize();
       V_RIGHT_W.set(cosY, 0, -sinY).normalize();
@@ -1230,7 +1235,13 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         }
       }
 
-      // 3. Natural upper-chest & head turn-in when steering a bike or e-scooter around a corner!
+      // 3. Natural upper-torso yaw turn (e.g., walking beside a bike/scooter with both hands on grips) & head look-in!
+      if (Math.abs(smoothSpineYawRef.current) > 0.005) {
+        applyWorldYaw(bones.spine, smoothSpineYawRef.current * 0.45);
+        applyWorldYaw(bones.spine1, smoothSpineYawRef.current * 0.55);
+        // Counter-rotate head partially so the commuter keeps looking forward along the path!
+        applyWorldYaw(bones.head, -smoothSpineYawRef.current * 0.55);
+      }
       if (Math.abs(smoothHeadTurnRef.current) > 0.005) {
         applyWorldYaw(bones.spine1, smoothHeadTurnRef.current * 0.35);
         applyWorldYaw(bones.head, smoothHeadTurnRef.current * 0.65);
@@ -1243,6 +1254,9 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
       rightWRef.current = THREE.MathUtils.damp(rightWRef.current, wantR, 10, dt);
 
       const stationParent = grp.parent;
+      const torsoYaw = yaw + smoothSpineYawRef.current;
+      const cosT = Math.cos(torsoYaw);
+      const sinT = Math.sin(torsoYaw);
 
       if (leftWRef.current > 0.02 && bones.lUpper && bones.lFore && bones.lHand) {
         if (cmd.leftTargetStation && stationParent) {
@@ -1258,8 +1272,8 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         } else {
           smoothLeftTargetRef.current.lerp(V_T, 1 - Math.exp(-16 * dt));
         }
-        // Left elbow pole: outward-left (+X local) & mostly down (-Y) so cross-body & handlebar grips never fold behind back!
-        V_POLE.set(cosY * 0.42 - sinY * 0.10, -0.90, -sinY * 0.42 - cosY * 0.10);
+        // Left elbow pole aligned to rotated torso: outward-left (+X torso) & mostly down (-Y) so elbows never tuck behind chest!
+        V_POLE.set(cosT * 0.48 - sinT * 0.12, -0.88, -sinT * 0.48 - cosT * 0.12);
         solveTwoBoneArmIK(bones.lUpper, bones.lFore, bones.lHand, smoothLeftTargetRef.current, V_POLE, leftWRef.current);
       } else {
         smoothLeftInitRef.current = false;
@@ -1279,8 +1293,8 @@ export const RocketboxCommuter: React.FC<RocketboxCommuterProps> = React.memo(({
         } else {
           smoothRightTargetRef.current.lerp(V_T, 1 - Math.exp(-16 * dt));
         }
-        // Right elbow pole: outward-right (-X local) & mostly down (-Y) so cross-body & handlebar grips never fold behind back!
-        V_POLE.set(-cosY * 0.42 - sinY * 0.10, -0.90, sinY * 0.42 - cosY * 0.10);
+        // Right elbow pole aligned to rotated torso: outward-right (-X torso) & mostly down (-Y) so elbows never tuck behind chest!
+        V_POLE.set(-cosT * 0.48 - sinT * 0.12, -0.88, sinT * 0.48 - cosT * 0.12);
         solveTwoBoneArmIK(bones.rUpper, bones.rFore, bones.rHand, smoothRightTargetRef.current, V_POLE, rightWRef.current);
       } else {
         smoothRightInitRef.current = false;

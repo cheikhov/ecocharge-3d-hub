@@ -20,8 +20,9 @@ interface ArchitecturalRampProps {
 }
 
 const ANODIZED_OBSIDIAN = '#252c35';
-const BASALT_SLOPE = '#2e3540';
-const CONCRETE_LANE = '#b8bfc7';
+// Unified dark-charcoal honed basalt matching BasePlinth station deck & steps seamlessly!
+const BASALT_SLOPE = '#39414d';
+const CONCRETE_LANE = '#3b434f';
 const RUBBER_SLATE = '#1d232b';
 
 /**
@@ -284,8 +285,8 @@ export const ArchitecturalRamp: React.FC<ArchitecturalRampProps> = React.memo(
               normalScale={NORMAL_SUBTLE}
               roughnessMap={concretePbr.roughnessMap}
               roughness={0.9}
-              metalness={0.0}
-              envMapIntensity={0.34}
+              metalness={0.04}
+              envMapIntensity={0.42}
             />
           </mesh>
         )}

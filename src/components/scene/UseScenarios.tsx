@@ -747,26 +747,30 @@ export const UseScenarios: React.FC = React.memo(() => {
         personalSchukoPlugRef.current.position.set(plugX, plugY, plugZ);
       }
 
-      const brickY = THREE.MathUtils.lerp(0.82, 0.335, Math.min(1, lf.wallPlugProgress * 1.15));
-      const brickZ = THREE.MathUtils.lerp(0.38, 0.34, lf.wallPlugProgress);
+      // Rest laptop AC power brick neatly on the right corner of the oak desk (y = 1.021) — NEVER drops onto the ground!
+      const brickX = THREE.MathUtils.lerp(-0.62, -0.78, Math.min(1, lf.wallPlugProgress * 1.15));
+      const brickY = THREE.MathUtils.lerp(0.92, 1.021, Math.min(1, lf.wallPlugProgress * 1.15));
+      const brickZ = THREE.MathUtils.lerp(0.38, 0.33, lf.wallPlugProgress);
       if (personalBrickRef.current) {
         personalBrickRef.current.visible = wallVisible;
-        personalBrickRef.current.position.set(-0.56, brickY, brickZ);
+        personalBrickRef.current.position.set(brickX, brickY, brickZ);
+        personalBrickRef.current.rotation.set(0, 2.75, 0);
       }
 
-      // Cord exits cleanly from back strain-relief boot of molded Schuko plug (+Z = +0.056)
+      // Clean suspended AC cord from molded Schuko plug (+Z = +0.056) straight up to desk brick (stays >= 35cm off floor!)
       P0.set(plugX, plugY, plugZ + 0.056);
-      P1.set(plugX - 0.10, plugY - 0.14, plugZ + 0.16);
-      P2.set(-0.48, brickY + 0.12, brickZ - 0.08);
-      P3.set(-0.56, brickY, brickZ);
+      P1.set(plugX - 0.14, Math.max(0.68, plugY - 0.04), plugZ + 0.14);
+      P2.set(brickX + 0.16, Math.max(0.86, brickY - 0.12), brickZ - 0.04);
+      P3.set(brickX, brickY, brickZ);
       updateInstancedCord(personalWallCordRef.current, P0, P1, P2, P3, wallVisible);
       updateInstancedPulses(personalAcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);
 
-      P0.set(-0.56, brickY, brickZ);
-      P1.set(-0.70, 0.48, 0.36);
-      let tipX = THREE.MathUtils.lerp(-0.70, -0.92, lf.laptopPlugProgress);
-      let tipY = THREE.MathUtils.lerp(0.96, 1.01, lf.laptopPlugProgress);
-      let tipZ = THREE.MathUtils.lerp(0.42, 0.39, lf.laptopPlugProgress);
+      // Clean desktop DC cord running neatly across the oak table surface into the laptop DC port (never hangs to ground!)
+      P0.set(brickX, brickY, brickZ);
+      P1.set(brickX - 0.06, 1.026, brickZ + 0.03);
+      let tipX = THREE.MathUtils.lerp(-0.76, -0.92, lf.laptopPlugProgress);
+      let tipY = THREE.MathUtils.lerp(1.03, 1.015, lf.laptopPlugProgress);
+      let tipZ = THREE.MathUtils.lerp(0.39, 0.39, lf.laptopPlugProgress);
       if (lf.laptopPlugProgress > 0.01 && lf.laptopPlugProgress < 0.99 && LIVE_HAND_POSITIONS.laptopRightValid) {
         const lock =
           THREE.MathUtils.smoothstep(lf.laptopPlugProgress, 0.01, 0.14) *
@@ -779,7 +783,7 @@ export const UseScenarios: React.FC = React.memo(() => {
         personalDcPlugRef.current.visible = dcVisible;
         personalDcPlugRef.current.position.set(tipX, tipY, tipZ);
       }
-      P2.set(-0.82, 0.80, 0.38);
+      P2.set(-0.86, 1.026, 0.38);
       P3.set(tipX, tipY, tipZ);
       updateInstancedCord(personalDcCordRef.current, P0, P1, P2, P3, dcVisible);
       updateInstancedPulses(personalDcPulsesRef.current, P0, P1, P2, P3, lf.isCharging, pulseT);

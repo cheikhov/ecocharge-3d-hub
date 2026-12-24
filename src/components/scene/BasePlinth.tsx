@@ -9,13 +9,14 @@ const DECK_WIDTH = 7.22;
 const DECK_DEPTH = 3.04;
 const DECK_CENTER_Z = 0.04;
 
-// Unified architectural product-render palette matching station.glb & ArchitecturalRamp
+// Unified architectural product-render palette matching station.glb, BasePlinth deck & ArchitecturalRamp
 const ANODIZED_SLATE = '#252c35';
 const BRUSHED_TRIM = '#6e7987';
-const TREAD_INSERT = '#1f252d';
-const CONCRETE_STEP_TOP = '#bfc5cc';
-const CONCRETE_STEP_MID = '#b4bbc3';
-const CONCRETE_STEP_LOW = '#aab1ba';
+const TREAD_INSERT = '#1b2028';
+// Exact honed dark-charcoal basalt step tones matching the station deck (#2c333d..#313944)
+const CONCRETE_STEP_TOP = '#3b434f';
+const CONCRETE_STEP_MID = '#373f4a';
+const CONCRETE_STEP_LOW = '#333b45';
 
 /** Lightweight seeded PRNG so procedural basalt speckles never shimmer or change between builds */
 function mulberry32(seed: number): () => number {
@@ -266,8 +267,8 @@ const ArchitecturalStairSet: React.FC<StairSetProps> = React.memo(
                 normalScale={NORMAL_SUBTLE}
                 roughnessMap={stepPbr.roughnessMap}
                 roughness={0.9}
-                metalness={0.0}
-                envMapIntensity={0.34}
+                metalness={0.04}
+                envMapIntensity={0.42}
               />
             </RoundedBox>
 
